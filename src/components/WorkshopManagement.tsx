@@ -97,6 +97,8 @@ export function WorkshopManagement({
   const [form, setForm] = useState(blank);
   const [task, setTask] = useState<Workshop | null>(null);
   const [roster, setRoster] = useState<Workshop | null>(null);
+  const [transfer, setTransfer] = useState<{ employeeId: string; name: string; role: string } | null>(null);
+  const [destination, setDestination] = useState("");
   const [periodTask, setPeriodTask] = useState(false);
   const [taskStart, setTaskStart] = useState(date);
   const [taskEnd, setTaskEnd] = useState(date);
@@ -108,17 +110,17 @@ export function WorkshopManagement({
     queryKey: ["workshop-management-permission"],
     queryFn: async () => {
       const { data: auth } = await supabase.auth.getUser();
-      if (!auth.user) return false;
+      if (!auth.user) return [];
       const { data, error } = await supabase
         .from("user_roles")
         .select("role")
         .eq("user_id", auth.user.id);
       if (error) throw error;
-      return (
-        data?.some((r) => ["admin", "hr", "supervisor", "data_entry"].includes(r.role)) ?? false
-      );
+      return data?.map(({ role }) => role) ?? [];
     },
   });
+  const canTransfer = permission.data?.some((role) => ["admin", "hr", "supervisor"].includes(role));
+  const canManage = canTransfer || permission.data?.includes("data_entry");
   const query = useQuery({
     queryKey: ["workshop-management", date],
     queryFn: async () => {
@@ -193,6 +195,28 @@ export function WorkshopManagement({
   const all = [...(data?.workshops ?? [])].sort(
     (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, "ar"),
   );
+  const destinations = all.filter((w) => w.is_active && w.id !== roster?.id);
+  const transferEmployee = () => {
+    if (!transfer || !canTransfer || busy || !destinations.some((w) => w.id === destination)) return;
+    void run(async () => {
+      const { error } = await supabase.rpc("set_employee_profile_workshop", {
+        p_employee: transfer.employeeId,
+        p_workshop: destination,
+        p_role: transfer.role,
+      });
+      if (error) throw error;
+      setTransfer(null);
+      await Promise.all(
+        [
+          "employee-workshop-assignment",
+          "daily-workshop-members",
+          "daily-workshop-all-active-members",
+          "daily-workshop-unassigned-punches",
+          "workshop-inventory-search",
+        ].map((key) => qc.invalidateQueries({ queryKey: [key] })),
+      );
+    });
+  };
   const scoped = all.filter(
     (w) =>
       !siteId ||
@@ -231,7 +255,7 @@ export function WorkshopManagement({
       .map((m) => m.employee_id),
   );
   const reorder = (source: string, target: string) => {
-    if (source === target || busy || !permission.data) return;
+    if (source === target || busy || !canManage) return;
     const order = reorderWorkshopIds(
       all.map((w) => w.id),
       source,
@@ -273,7 +297,7 @@ export function WorkshopManagement({
               }}
             />
           )}
-          {permission.data && (
+          {canManage && (
             <Button onClick={() => openEdit()}>
               <Plus className="ml-2 h-4 w-4" />{ui("ورشة جديدة")}</Button>
           )}
@@ -301,7 +325,7 @@ export function WorkshopManagement({
           {archived ? ui("عرض الورش النشطة") : ui("الأرشيف")}
         </Button>
       </div>
-      {permission.data && (
+      {canManage && (
         <p className="text-xs text-muted-foreground">{ui("اسحب البطاقة لترتيب الورش، أو استخدم أسهم الترتيب. يُحفظ الترتيب لجميع المستخدمين.")}</p>
       )}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -317,7 +341,7 @@ export function WorkshopManagement({
           return (
             <article
               key={w.id}
-              draggable={permission.data && !busy}
+              draggable={canManage && !busy}
               onDragStart={(e) => {
                 setDragId(w.id);
                 e.dataTransfer.setData("text/plain", w.id);
@@ -342,7 +366,7 @@ export function WorkshopManagement({
                     {w.supervisor_name || ui("لم يُحدد مسؤول الفريق")}
                   </p>
                 </div>
-                {permission.data && (
+                {canManage && (
                   <GripVertical className="h-5 w-5 shrink-0 cursor-grab text-muted-foreground" />
                 )}
               </div>
@@ -382,7 +406,7 @@ export function WorkshopManagement({
                   <Button size="sm" variant="outline" onClick={() => onSelect(w.id)}>
                     <UsersRound className="ml-1 h-4 w-4" />{ui("إدارة الكادر")}</Button>
                 )}
-                {permission.data && (
+                {canManage && (
                   <>
                     <Button disabled={busy} size="sm" variant="ghost" onClick={() => openEdit(w)}>
                       <Pencil className="ml-1 h-4 w-4" />{ui("تعديل")}</Button>
@@ -672,7 +696,10 @@ export function WorkshopManagement({
       <Dialog
         open={!!roster}
         onOpenChange={(open) => {
-          if (!open) setRoster(null);
+          if (!open && !busy) {
+            setRoster(null);
+            setTransfer(null);
+          }
         }}
       >
         <DialogContent dir={direction()} className="max-h-[90dvh] overflow-y-auto gap-6 sm:max-w-3xl">
@@ -680,9 +707,35 @@ export function WorkshopManagement({
             <DialogTitle>{ui("كادر ")}{roster?.name} · {date}
             </DialogTitle>
           </DialogHeader>
+          {transfer && (
+            <section className="space-y-4 rounded-lg border p-4">
+              <p className="break-words font-medium">{ui("نقل الموظف")} · {transfer.name}</p>
+              <Label className="flex flex-col gap-3 leading-6">
+                {ui("الورشة المستلمة")}
+                <select
+                  className="min-w-0 rounded-md border bg-background p-2"
+                  value={destination}
+                  disabled={busy}
+                  onChange={(event) => setDestination(event.target.value)}
+                >
+                  <option value="">{ui("اختر ورشة")}</option>
+                  {destinations.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                </select>
+              </Label>
+              <div className="flex flex-wrap gap-2">
+                <Button disabled={busy || !destination} onClick={transferEmployee}>{ui("تأكيد النقل")}</Button>
+                <Button variant="outline" disabled={busy} onClick={() => setTransfer(null)}>{ui("إلغاء")}</Button>
+              </div>
+            </section>
+          )}
           {roster && (
             <WorkshopRoster
               key={roster.id}
+              onTransfer={canTransfer && destinations.length ? (member, name) => {
+                setDestination("");
+                setTransfer({ employeeId: member.employee_id, name, role: member.role_label ?? "" });
+              } : undefined}
+              transferDisabled={busy || !!transfer}
               members={data!.members.filter((m) => m.workshop_id === roster.id)}
               lines={data!.lines.filter((l) => l.report_id === reports.get(roster.id)?.id)}
               sites={data!.sites}

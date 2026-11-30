@@ -105,8 +105,12 @@ export function WorkshopRoster({
   members,
   lines,
   sites,
+  onTransfer,
+  transferDisabled,
 }: {
   members: Member[];
+  onTransfer?: (member: Member, name: string) => void;
+  transferDisabled?: boolean;
   lines: Line[];
   sites: WorkshopSiteOption[];
 }) {
@@ -177,6 +181,17 @@ export function WorkshopRoster({
                   <p className="mt-1 text-xs text-muted-foreground">
                     {row.employee?.employee_no} · {row.role_label || ui("بدون تخصص")}
                   </p>
+                  {onTransfer && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="mt-2"
+                      disabled={transferDisabled}
+                      onClick={() => onTransfer(row, row.employee?.full_name ?? ui("موظف غير متاح"))}
+                    >
+                      {ui("نقل الموظف")}
+                    </Button>
+                  )}
                 </td>
                 <td className="p-3">
                   <Badge variant={row.hit?.attended ? "default" : "secondary"}>
