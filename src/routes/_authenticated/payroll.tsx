@@ -1,3 +1,4 @@
+import { sanitizeSpreadsheetRows } from "@/lib/spreadsheet-export";
 import { direction, displayLocale, language, ui } from "@/lib/ui-language";
 import { payrollSlipReportsDb, type PayrollSlipRow } from "@/lib/payroll-slip-reports-client";
 import { useDirectorySearch } from "@/hooks/use-directory-search";
@@ -661,24 +662,24 @@ function PayrollPage() {
   const exportExcel = (kind: "employees" | Vehicle["vehicle_class"] | "machinery" = "employees") => {
     const workbook = XLSX.utils.book_new();
     if (kind === "machinery") {
-      const sheet = XLSX.utils.json_to_sheet(machineryRows().map(({ machine, operatingDays, total: net }) => ({
+      const sheet = XLSX.utils.json_to_sheet(sanitizeSpreadsheetRows(machineryRows().map(({ machine, operatingDays, total: net }) => ({
         "رمز الآلية": machine.code, "رقم الأصل": machine.asset_number ?? "", الآلية: machine.name,
         "أيام التشغيل": operatingDays, "الإيجار اليومي": Number(machine.daily_rent ?? 0), "إجمالي المستحق": net,
-      })));
+      }))));
       XLSX.utils.book_append_sheet(workbook, sheet, "رواتب الآليات");
       XLSX.writeFile(workbook, `رواتب_الآليات_${month}.xlsx`);
       return;
     }
     if (kind !== "employees") {
       const vehicleSheet = XLSX.utils.json_to_sheet(
-        vehicleRows(kind).map(({ vehicle, operatingDays, total: net }) => ({
+        sanitizeSpreadsheetRows(vehicleRows(kind).map(({ vehicle, operatingDays, total: net }) => ({
           "رقم المركبة": vehicle.vehicle_no,
           "اسم / نوع المركبة": vehicle.name,
           "أيام التشغيل": operatingDays,
           "الأجر اليومي": Number(vehicle.daily_rate),
           "صافي المستحق": net,
           العملة: vehicle.currency,
-        })),
+        }))),
       );
       vehicleSheet["!cols"] = [
         { wch: 18 },
@@ -718,7 +719,7 @@ function PayrollPage() {
         العملة: "IQD",
       }),
     );
-    const sheet = XLSX.utils.json_to_sheet(sheetRows);
+    const sheet = XLSX.utils.json_to_sheet(sanitizeSpreadsheetRows(sheetRows));
     sheet["!cols"] = [
       { wch: 16 },
       { wch: 30 },
@@ -744,7 +745,7 @@ function PayrollPage() {
       "صافي المستحق": roundMoney(net),
       العملة: "IQD",
     }));
-    const sheet = XLSX.utils.json_to_sheet(sheetRows);
+    const sheet = XLSX.utils.json_to_sheet(sanitizeSpreadsheetRows(sheetRows));
     sheet["!cols"] = [
       { wch: 30 },
       { wch: 16 },

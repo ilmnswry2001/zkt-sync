@@ -211,3 +211,23 @@ test("pagination propagates database failures instead of returning a partial rep
     /تعذر قراءة البيانات/,
   );
 });
+
+test("mobile checkout completes attendance while overtime requires an approved override", () => {
+  const friday = "2026-11-27";
+  const punches = [
+    { verify_time: friday + "T08:00:00+03:00", source: "mobile_self", self_event_type: "check_in" },
+    { verify_time: friday + "T18:00:00+03:00", source: "mobile_self", self_event_type: "check_out" },
+  ];
+  const [pending] = buildAttendanceDays(
+    [friday], punches, [], "16:00", friday, "daily", 0, [],
+    [{ work_date: friday, overtime_hours: 2 }],
+  );
+  const [approved] = buildAttendanceDays(
+    [friday], punches,
+    [{ work_date: friday, status: "present", notes: null, overtime_hours: 2 }],
+    "16:00", friday, "daily",
+  );
+  assert.equal(pending.status, "present");
+  assert.equal(pending.overtime_hours, 0);
+  assert.equal(approved.overtime_hours, 2);
+});

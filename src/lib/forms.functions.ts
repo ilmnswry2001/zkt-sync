@@ -70,32 +70,22 @@ export const createForm = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => createSchema.parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const powers = data.kind === "leave" ? await actorPowers(supabase, userId) : null;
+    const { data: authorized, error: authorizationError } = await supabase.rpc(
+      "can_submit_employee_form",
+      { p_employee: data.employee_id, p_kind: data.kind },
+    );
+    if (authorizationError) throw new Error(authorizationError.message);
+    if (!authorized) throw new Response("غير مصرح بتقديم استمارة لهذا الموظف", { status: 403 });
+    const { data: callerEmployeeId, error: identityError } = await supabase.rpc("current_employee_id");
+    if (identityError) throw new Error(identityError.message);
     const { data: emp, error: empError } = await supabase
       .from("employees")
-      .select("id, department_id, email")
+      .select("id, department_id")
       .eq("id", data.employee_id)
       .maybeSingle();
     if (empError) throw new Error(empError.message);
     if (!emp) throw new Error("الموظف غير موجود");
-    const needsProfile = data.kind === "early_exit" || data.kind === "overtime" ||
-      (data.kind === "leave" && !powers?.hr && !powers?.dataEntry);
-    const { data: profile, error: profileError } = needsProfile
-      ? await supabase.from("profiles").select("email").eq("id", userId).maybeSingle()
-      : { data: null, error: null };
-    if (profileError) throw new Error(profileError.message);
-    if (
-      data.kind === "leave" &&
-      !powers?.hr &&
-      !powers?.dataEntry &&
-      (!profile?.email ||
-        !emp.email ||
-        emp.email.trim().toLowerCase() !== profile.email.trim().toLowerCase())
-    ) {
-      throw new Error("يمكنك تقديم طلب إجازة لنفسك فقط");
-    }
-    const isOwnRequest = !!profile?.email && !!emp.email &&
-      emp.email.trim().toLowerCase() === profile.email.trim().toLowerCase();
+    const isOwnRequest = callerEmployeeId === data.employee_id;
     const baghdadParts = new Intl.DateTimeFormat("en-GB", {
       timeZone: "Asia/Baghdad", year: "numeric", month: "2-digit", day: "2-digit",
       hour: "2-digit", minute: "2-digit", hourCycle: "h23",
@@ -159,11 +149,6 @@ export const createForm = createServerFn({ method: "POST" })
       if (attendanceError) throw new Error(attendanceError.message);
       if (!checkIn?.length) throw new Error("سجّل حضورك أولاً قبل طلب الوقت الإضافي");
       selfOvertimeHours = Math.floor(elapsedMinutes / 30) / 2;
-    } else if (data.kind === "overtime" && !isOwnRequest) {
-      const requesterPowers = await actorPowers(supabase, userId);
-      if (!requesterPowers.admin && !requesterPowers.hr && !requesterPowers.dataEntry && !requesterPowers.manager) {
-        throw new Error("يمكنك تقديم طلب وقت إضافي لنفسك فقط");
-      }
     }
     if (isOwnRequest && (data.kind === "early_exit" || data.kind === "overtime")) {
       const { data: existingRequest, error: existingRequestError } = await (supabase as any)
@@ -226,7 +211,7 @@ export const createForm = createServerFn({ method: "POST" })
           ? `${part("hour")}:${part("minute")}`
           : data.check_out || null,
         reason: data.reason,
-        status: data.kind === "leave" || data.kind === "early_exit" ? "pending_manager" : "pending_execution",
+        status: data.kind === "leave" || data.kind === "early_exit" || isOwnRequest ? "pending_manager" : "pending_execution",
         created_by: userId,
       })
       .select("id, form_no")
@@ -252,6 +237,13 @@ export const actOnForm = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     if (!form) throw new Error("الاستمارة غير موجودة");
 
+    if (data.action === "approve" || data.action === "execute") {
+      const { data: callerEmployeeId, error: identityError } = await supabase.rpc("current_employee_id");
+      if (identityError) throw new Error(identityError.message);
+      if (form.kind !== "leave" && form.employee_id === callerEmployeeId) {
+        throw new Response("يتطلب اعتماد الاستمارة مسؤولاً مستقلاً", { status: 403 });
+      }
+    }
     const powers = await actorPowers(supabase, userId);
     const canManageDepartment =
       powers.admin || powers.hr || powers.globalManager ||
@@ -263,16 +255,12 @@ export const actOnForm = createServerFn({ method: "POST" })
       const pendingLeave =
         form.kind === "leave" &&
         ["pending_manager", "pending_ceo", "pending_execution"].includes(form.status);
-      const [{ data: employee }, { data: profile }] = await Promise.all([
-        supabase.from("employees").select("email").eq("id", form.employee_id).maybeSingle(),
-        supabase.from("profiles").select("email").eq("id", userId).maybeSingle(),
-      ]);
+      const { data: callerEmployeeId, error: identityError } = await supabase.rpc("current_employee_id");
+      if (identityError) throw new Error(identityError.message);
       if (
         !pendingLeave ||
         form.created_by !== userId ||
-        !employee?.email ||
-        !profile?.email ||
-        employee.email.trim().toLowerCase() !== profile.email.trim().toLowerCase()
+        callerEmployeeId !== form.employee_id
       ) {
         throw new Error("لا يمكنك سحب هذا الطلب بعد انتقاله إلى مرحلة غير قابلة للسحب");
       }

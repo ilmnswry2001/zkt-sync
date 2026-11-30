@@ -65,7 +65,7 @@ function ProfilePage() {
   useEffect(() => {
     if (!profileQuery.data) return;
     setFullName(profileQuery.data.full_name ?? user?.user_metadata?.full_name ?? user?.email ?? "");
-    setEmail(profileQuery.data.email ?? user?.email ?? "");
+    setEmail(user?.email ?? "");
   }, [profileQuery.data, user?.email, user?.user_metadata]);
 
   const linkedEmployeeQuery = useQuery({
@@ -94,7 +94,6 @@ function ProfilePage() {
         .from("profiles")
         .update({
           full_name: nextName,
-          email: nextEmail || user.email || null,
         })
         .eq("id", user.id)
         .select("id")

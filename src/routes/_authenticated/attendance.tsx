@@ -42,7 +42,7 @@ import {
   UsersRound,
   Smartphone,
 } from "lucide-react";
-import { printReport } from "@/lib/report-print";
+import { escapeHtml, printReport } from "@/lib/report-print";
 import { toast } from "sonner";
 import { readLocalCatalog, type CatalogItem, type CatalogKind } from "@/lib/report-catalog";
 import { normalizeStaffAssignments } from "@/lib/planning-staff";
@@ -514,11 +514,11 @@ function AttendancePage() {
     const sourceRows = report?.lines ?? rows;
     const workers = sourceRows.filter((row) => row.kind === "worker_specialty");
     const equipment = sourceRows.filter((row) => row.kind === "equipment_type");
-    const workerTable = `<table><thead><tr><th>التخصص</th><th>العدد</th></tr></thead><tbody>${workers.map((row) => `<tr><td>${row.item_name}</td><td>${row.total_count}</td></tr>`).join("")}</tbody></table>`;
-    const equipmentTable = `<table><thead><tr><th>الآلية / المركبة</th><th>الإجمالي</th><th>عاملة</th><th>متوقفة</th></tr></thead><tbody>${equipment.map((row) => `<tr><td>${row.item_name}</td><td>${row.total_count}</td><td>${row.working_count}</td><td>${row.idle_count}</td></tr>`).join("")}</tbody></table>`;
+    const workerTable = `<table><thead><tr><th>التخصص</th><th>العدد</th></tr></thead><tbody>${workers.map((row) => `<tr><td>${escapeHtml(row.item_name)}</td><td>${escapeHtml(row.total_count)}</td></tr>`).join("")}</tbody></table>`;
+    const equipmentTable = `<table><thead><tr><th>الآلية / المركبة</th><th>الإجمالي</th><th>عاملة</th><th>متوقفة</th></tr></thead><tbody>${equipment.map((row) => `<tr><td>${escapeHtml(row.item_name)}</td><td>${escapeHtml(row.total_count)}</td><td>${escapeHtml(row.working_count)}</td><td>${escapeHtml(row.idle_count)}</td></tr>`).join("")}</tbody></table>`;
     const ok = printReport(
       "تقرير الموقع اليومي",
-      `<div class="meta"><span><b>الموقع:</b> ${reportSite?.name ?? "-"}</span><span><b>التاريخ:</b> ${reportDate}</span></div><h2>العاملون</h2>${workerTable}<h2>الآليات والمركبات</h2>${equipmentTable}${reportNotes ? `<div class="note"><b>الملاحظات:</b> ${reportNotes}</div>` : ""}`,
+      `<div class="meta"><span><b>الموقع:</b> ${escapeHtml(reportSite?.name ?? "-")}</span><span><b>التاريخ:</b> ${escapeHtml(reportDate)}</span></div><h2>العاملون</h2>${workerTable}<h2>الآليات والمركبات</h2>${equipmentTable}${reportNotes ? `<div class="note"><b>الملاحظات:</b> ${escapeHtml(reportNotes)}</div>` : ""}`,
     );
     if (!ok) toast.error(ui("اسمح للنوافذ المنبثقة لتصدير التقرير"));
   };

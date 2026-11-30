@@ -193,9 +193,18 @@ export const getEmployeeMonthly = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => monthSchema.parse(d))
   .handler(async ({ data, context }) => {
-    const { supabase } = context;
+    const { supabase, userId } = context;
+    const [roles, employee] = await Promise.all([
+      supabase.from("user_roles").select("role").eq("user_id", userId),
+      supabase.rpc("current_employee_id"),
+    ]);
+    if (roles.error || employee.error) throw new Error("تعذر التحقق من صلاحية قراءة الراتب");
+    if (!roles.data?.some(({ role }) => ["admin", "hr", "accountant"].includes(role)) &&
+        employee.data !== data.employee_id) {
+      throw new Response("غير مصرح بقراءة هذا التقرير", { status: 403 });
+    }
     const { dates, start, endDate, logStart, logEnd } = monthRange(data.month);
-    const { data: emp, error } = await supabase
+    const { data: visibleEmployee, error } = await supabase
       .from("employees")
       .select(
         "id, employee_no, full_name, position, base_salary, pay_type, salary_type, departments(name), sites!employees_site_id_fkey(name, ctr_code), shifts(name, start_time, end_time, grace_minutes), wage_rates(title, daily_rate, monthly_rate, overtime_hour_rate, currency)",
@@ -203,6 +212,14 @@ export const getEmployeeMonthly = createServerFn({ method: "GET" })
       .eq("id", data.employee_id)
       .maybeSingle();
     if (error) throw new Error(error.message);
+    let emp = visibleEmployee;
+    if (!emp && roles.data?.some(({ role }) => role === "accountant")) {
+      const { data: scopedEmployee, error: lookupError } = await supabase.rpc(
+        "monthly_employee_report_identity", { p_employee: data.employee_id },
+      );
+      if (lookupError) throw new Error(lookupError.message);
+      emp = scopedEmployee as typeof visibleEmployee;
+    }
     if (!emp) throw new Error("الموظف غير موجود");
 
     const [logs, overrides, additions, penalties, leaveOverrides, weeklySchedules, storedOvertime, wageRates] = await Promise.all([

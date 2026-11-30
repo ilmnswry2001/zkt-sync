@@ -200,14 +200,26 @@ export function buildAttendanceDays(
     const dailyRestDay = payType === "daily" && (friday || officialHolidays.has(date));
     const override = manualDays.get(date);
     const manualOvertime = Number(override?.overtime_hours ?? 0);
-    const calculatedOvertime = attendance.inferred_checkout ? undefined : storedOvertimeByDate.get(date);
+    // A mobile checkout completes attendance. Its overtime comes from an approved override.
+    const hasMobileCheckout = times.some((punch) =>
+      punch.source === "mobile_self" && punch.self_event_type !== "check_in");
+    const overtimeAttendance = hasMobileCheckout
+      ? summarizeAttendancePunches(
+          times.filter((punch) => punch.source !== "mobile_self" || punch.self_event_type === "check_in"),
+          schedule?.end_time ?? shiftEnd,
+          schedule?.grace_minutes ?? graceMinutes,
+        )
+      : attendance;
+    const calculatedOvertime = hasMobileCheckout || attendance.inferred_checkout
+      ? undefined
+      : storedOvertimeByDate.get(date);
     let overtime = manualOvertime > 0
       ? manualOvertime
       : complete
-        ? calculatedOvertime == null ? attendance.overtime_hours : Number(calculatedOvertime)
+        ? calculatedOvertime == null ? overtimeAttendance.overtime_hours : Number(calculatedOvertime)
         : 0;
     // دوام فعلي يوم الجمعة يُمنح 10 ساعات وقت إضافي لأي موظف
-    if (friday && complete && manualOvertime <= 0) overtime = FRIDAY_OVERTIME_HOURS;
+    if (friday && overtimeAttendance.complete && manualOvertime <= 0) overtime = FRIDAY_OVERTIME_HOURS;
     if (dailyRestDay && !complete) overtime = 0;
     const hasAnyPunch = attendance.has_punch;
     const auto: ComputedStatus | null =

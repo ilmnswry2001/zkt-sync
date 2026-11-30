@@ -5317,6 +5317,8 @@ export type Database = {
         }
         Returns: number
       }
+      monthly_employee_report_identity: { Args: { p_employee: string }; Returns: Json }
+      can_submit_employee_form: { Args: { p_employee: string; p_kind: string }; Returns: boolean }
       current_employee_id: { Args: never; Returns: string }
       employee_user_id: { Args: { _employee_id: string }; Returns: string }
       execute_absence_penalty: {

@@ -1,3 +1,4 @@
+import { sanitizeSpreadsheetValue } from "@/lib/spreadsheet-export";
 import { direction, ui } from "@/lib/ui-language";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -327,18 +328,21 @@ export function ElectronicFormsWorkspace({
                   disabled={!chosen.length}
                   onClick={async () => {
                     const x = await import("xlsx");
-                    const ws = x.utils.json_to_sheet(
-                      chosen.map((r) => ({
-                        المرجع: r.reference_code,
-                        الحالة: statuses[r.status],
-                        ...Object.fromEntries(
-                          Object.entries(r.data).map(([k, v]) => [
-                            k,
-                            typeof v === "object" ? JSON.stringify(v) : String(v),
-                          ]),
-                        ),
+                    const rows = chosen.map((r) => ({
+                      ...r.data,
+                      المرجع: r.reference_code,
+                      الحالة: statuses[r.status],
+                    }));
+                    const columns = [...new Set(["المرجع", "الحالة", ...rows.flatMap(Object.keys)])];
+                    const ws = x.utils.aoa_to_sheet([
+                      columns.map(sanitizeSpreadsheetValue),
+                      ...rows.map((row) => columns.map((key) => {
+                        const value = (row as Record<string, unknown>)[key];
+                        return sanitizeSpreadsheetValue(
+                          value == null ? "" : typeof value === "object" ? JSON.stringify(value) : value,
+                        );
                       })),
-                    );
+                    ]);
                     const book = x.utils.book_new();
                     x.utils.book_append_sheet(book, ws, "Forms");
                     x.writeFile(book, "forms." + ext);
