@@ -61,7 +61,12 @@ export const importEmployees = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) => schema.parse(data))
   .handler(async ({ data, context }) => {
-    const { supabase } = context;
+    const { supabase, userId } = context;
+
+    const { data: roleRows, error: roleError } = await supabase
+      .from("user_roles").select("role").eq("user_id", userId).in("role", ["admin", "hr"]);
+    if (roleError) throw new Error("تعذر التحقق من الصلاحيات");
+    if (!roleRows?.length) throw new Error("لا تملك صلاحية استيراد الموظفين");
 
     const employeeNos = [...new Set(data.rows.map((row) => row.employee_no.trim()))];
     const { data: existingEmployees, error: existingError } = await supabase

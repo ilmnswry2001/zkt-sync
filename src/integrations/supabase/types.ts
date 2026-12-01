@@ -6446,6 +6446,7 @@ export type Database = {
       }
       is_admin: { Args: { _user_id: string }; Returns: boolean }
       is_maintenance_staff: { Args: { _user_id: string }; Returns: boolean }
+      is_own_advance: { Args: { _advance_id: string }; Returns: boolean }
       issue_employee_clearance: {
         Args: { _employee_id: string; _notes?: string }
         Returns: string

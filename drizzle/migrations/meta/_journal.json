@@ -64,6 +64,20 @@
       "when": 1794137757805,
       "tag": "0008_plan_approve_permission",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796094071417,
+      "tag": "0009_harden_self_service_security",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796094108639,
+      "tag": "0010_leave_balance_confirmed_identity",
+      "breakpoints": true
     }
   ]
 }
