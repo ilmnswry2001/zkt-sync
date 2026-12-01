@@ -325,7 +325,7 @@ export function EmployeeProfileContent({
   const changeWorkshop = useMutation({
     mutationFn: async ({target,role}:{target:string;role:string}) => {
       const {error} = await supabase.rpc("set_employee_profile_workshop",{
-        p_employee:employeeId,p_workshop:target==="none"?null:target,p_role:role.trim() || null,
+        p_employee:employeeId,p_workshop:(target==="none"?null:target) as unknown as string,p_role:(role.trim() || null) as unknown as string,
       });
       if (error) throw error;
     },

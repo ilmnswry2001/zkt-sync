@@ -78,6 +78,13 @@
       "when": 1796094108639,
       "tag": "0010_leave_balance_confirmed_identity",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796094290746,
+      "tag": "0011_form_and_report_identity_functions",
+      "breakpoints": true
     }
   ]
 }

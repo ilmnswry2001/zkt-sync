@@ -600,7 +600,7 @@ function PayrollPage() {
       if (action === "pay") {
         const reference=window.prompt(ui("رقم مرجع التحويل أو سند الصرف (اختياري)"));
         if(reference===null) return;
-        const {error}=await supabase.rpc("pay_payroll_with_advances",{p_run:payrollRun!.id,p_method:paymentMethod,p_reference:reference||null});
+        const {error}=await supabase.rpc("pay_payroll_with_advances",{p_run:payrollRun!.id,p_method:paymentMethod,p_reference:reference||undefined});
         if(error) throw error;
         return;
       }

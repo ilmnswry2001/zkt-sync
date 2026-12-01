@@ -589,7 +589,7 @@ export function WorkshopManagement({
                   p_ids: taskIds,
                   p_start: periodTask ? taskStart : date,
                   p_end: periodTask ? taskEnd : date,
-                  p_site: taskSite || null,
+                  p_site: (taskSite || null) as unknown as string,
                   p_activity: activity.trim(),
                   p_apply: applyTask,
                 });

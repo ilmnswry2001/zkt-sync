@@ -220,7 +220,7 @@ test("mobile checkout completes attendance while overtime requires an approved o
   ];
   const [pending] = buildAttendanceDays(
     [friday], punches, [], "16:00", friday, "daily", 0, [],
-    [{ work_date: friday, overtime_hours: 2 }],
+    [{ employee_id: "e1", work_date: friday, overtime_hours: 2 }],
   );
   const [approved] = buildAttendanceDays(
     [friday], punches,

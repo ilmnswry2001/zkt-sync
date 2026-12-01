@@ -6270,6 +6270,10 @@ export type Database = {
         Args: { _user_id?: string }
         Returns: boolean
       }
+      can_submit_employee_form: {
+        Args: { p_employee: string; p_kind: string }
+        Returns: boolean
+      }
       can_use_staff_dispatch: { Args: never; Returns: boolean }
       close_employee_advance: {
         Args: { p_action: string; p_advance_id: string; p_reason: string }
@@ -6605,6 +6609,10 @@ export type Database = {
       }
       material_request_warehouse_review: {
         Args: { _items: Json; _request_id: string }
+        Returns: Json
+      }
+      monthly_employee_report_identity: {
+        Args: { p_employee: string }
         Returns: Json
       }
       normalize_ar_name: { Args: { _s: string }; Returns: string }

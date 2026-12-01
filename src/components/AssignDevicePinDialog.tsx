@@ -48,7 +48,7 @@ export function AssignDevicePinDialog({
       const { data, error } = await supabase.rpc("assign_unmatched_device_pin", {
         p_record_id: record.id,
         p_employee_id: employee.id,
-        p_previous_pin: employee.attendance_device_id,
+        p_previous_pin: employee.attendance_device_id as unknown as string,
       });
       if (error) throw error;
       return data;
