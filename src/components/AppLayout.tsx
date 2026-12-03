@@ -100,6 +100,7 @@ const nav = [
   { to: "/wages", label: "الأجور", icon: Wallet, access: "finance" },
   { to: "/payroll", label: "الرواتب", icon: Wallet, access: "finance" },
   { to: "/advances", label: "السلف", icon: Wallet, access: "finance" },
+  { to: "/vehicle-tracking", label: "تتبع المركبات", icon: MapPinned },
   { to: "/vehicles", label: "المركبات", icon: Truck, access: "hr" },
   { to: "/fuel", label: "إدارة الوقود", icon: Fuel, access: "hr" },
   { to: "/maintenance", label: "الصيانة", icon: Wrench, access: "maintenance" },
@@ -142,6 +143,7 @@ const NAV_GROUPS = [
     icon: Users,
     tos: ["/employees", "/hiring-requests", "/departments", "/leaves", "/penalties", "/attendance-forms", "/forms", "/certifications"],
   },
+  { key: "tracking", label: "المتابعة", icon: MapPinned, tos: ["/vehicle-tracking"] },
   {
     key: "vehicles",
     label: "الأسطول والآليات",
@@ -282,6 +284,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       (item.to === "/planning" && pathname === "/project-plans"),
   );
   const visibleNav = nav.filter((item) => {
+    if (item.to === "/vehicle-tracking" && !roles.some((r) => ["admin", "hr", "site_admin", "security_guard"].includes(r))) return false;
     if (item.to === "/staff-dispatch" && !canUseStaffDispatch(roles)) return false;
     if (item.to !== "/system-map" && !canAccessSection(item.to) && !(item.to === "/attendance-forms" && canAccessSection("/forms"))) return false;
     if ("access" in item && item.access === "admin" && !isAdmin) return false;

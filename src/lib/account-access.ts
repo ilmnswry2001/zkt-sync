@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Database } from "@/integrations/supabase/types";
 
-type Role = Database["public"]["Enums"]["app_role"];
+type Role = Database["public"]["Enums"]["app_role"] | "security_guard";
 
 export const accountRoles = {
   admin: ["مدير النظام", "إدارة النظام والحسابات والصلاحيات"],
@@ -9,6 +9,7 @@ export const accountRoles = {
   supervisor: ["مشرف", "متابعة التقارير والمهام بحسب النطاق"],
   data_entry: ["مدخل بيانات", "إدخال التقارير والمهام المسموحة"],
   department_manager: ["مدير قسم", "إدارة ومتابعة فريق قسم محدد"],
+  security_guard: ["حارس", "تسجيل حركة المركبات في نقطة الحراسة"],
   site_admin: ["إداري موقع", "إدارة الموقع ومهامه"],
   engineer: ["مهندس", "الخطط وطلبات المواد والمعدات"],
   planning_officer: ["مسؤول تخطيط", "مراجعة الخطط وطلبات المواد والمعدات"],
@@ -21,6 +22,7 @@ export const accountRoles = {
 
 export const roleKeys = Object.keys(accountRoles) as [Role, ...Role[]];
 export const initialRolePages: Partial<Record<Role, string>> = {
+  security_guard: "/vehicle-tracking",
   engineer: "/planning",
   planning_officer: "/planning",
   warehouse_keeper: "/warehouses",

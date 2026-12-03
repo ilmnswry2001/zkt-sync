@@ -8,6 +8,7 @@ export type AppRole =
   | "hr"
   | "supervisor"
   | "data_entry"
+  | "security_guard"
   | "site_admin"
   | "department_manager"
   | "engineer"
@@ -81,7 +82,10 @@ export function useAuth() {
   const isAdmin = roles.includes("admin");
   const isEngineer = roles.includes("engineer") && !isAdmin;
   const canDispatch = canUseStaffDispatch(roles);
+  const canTrack = roles.some((r) => ["hr", "security_guard", "site_admin"].includes(r));
+  const trackingSections = canTrack ? ["/vehicle-tracking"] : [];
   const roleSections = [
+    ...trackingSections,
     ...(canDispatch ? ["/staff-dispatch"] : []),
     ...(roles.some((role) => ["hr", "supervisor", "site_admin"].includes(role)) ? ["/mobile-sync"] : []),
     ...(roles.includes("planning_officer") || roles.some((role) => ["supervisor", "department_manager", "site_admin"].includes(role)) || isCompanyManager
@@ -99,7 +103,7 @@ export function useAuth() {
     : isAdmin
       ? null
       : isEngineer
-        ? ["/project-plans", "/planning", "/requests", ...(canDispatch ? ["/staff-dispatch"] : [])]
+        ? ["/project-plans", "/planning", "/requests", ...trackingSections, ...(canDispatch ? ["/staff-dispatch"] : [])]
         : allowedSections
           ? [...new Set([...allowedSections, ...roleSections])]
           : null;
@@ -110,11 +114,12 @@ export function useAuth() {
   );
   const sections = hasWorkflowOnlyRole && baseSections === null
     ? roleSections.filter((section) =>
+        section === "/vehicle-tracking" ||
         (roles.includes("planning_officer") && (section === "/planning" || section === "/staff-dispatch")) ||
         (roles.includes("warehouse_keeper") && section === "/warehouses") ||
           section === "/requests",
       )
-    : baseSections;
+    : roles.length === 1 && roles[0] === "security_guard" ? ["/vehicle-tracking"] : baseSections;
 
   return {
     user,

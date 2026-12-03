@@ -50,6 +50,7 @@ import { Route as AuthenticatedTasksRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedTeamFollowUpRouteImport } from './routes/_authenticated/team-follow-up'
 import { Route as AuthenticatedTeamTasksRouteImport } from './routes/_authenticated/team-tasks'
 import { Route as AuthenticatedUploadRouteImport } from './routes/_authenticated/upload'
+import { Route as AuthenticatedVehicleTrackingRouteImport } from './routes/_authenticated/vehicle-tracking'
 import { Route as AuthenticatedVehiclesRouteImport } from './routes/_authenticated/vehicles'
 import { Route as AuthenticatedWagesRouteImport } from './routes/_authenticated/wages'
 import { Route as AuthenticatedWarehousesRouteImport } from './routes/_authenticated/warehouses'
@@ -282,6 +283,12 @@ const AuthenticatedUploadRoute = AuthenticatedUploadRouteImport.update({
   path: '/upload',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedVehicleTrackingRoute =
+  AuthenticatedVehicleTrackingRouteImport.update({
+    id: '/vehicle-tracking',
+    path: '/vehicle-tracking',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedVehiclesRoute = AuthenticatedVehiclesRouteImport.update({
   id: '/vehicles',
   path: '/vehicles',
@@ -402,6 +409,7 @@ export interface FileRoutesByFullPath {
   '/team-follow-up': typeof AuthenticatedTeamFollowUpRoute
   '/team-tasks': typeof AuthenticatedTeamTasksRoute
   '/upload': typeof AuthenticatedUploadRoute
+  '/vehicle-tracking': typeof AuthenticatedVehicleTrackingRoute
   '/vehicles': typeof AuthenticatedVehiclesRoute
   '/wages': typeof AuthenticatedWagesRoute
   '/warehouses': typeof AuthenticatedWarehousesRoute
@@ -458,6 +466,7 @@ export interface FileRoutesByTo {
   '/team-follow-up': typeof AuthenticatedTeamFollowUpRoute
   '/team-tasks': typeof AuthenticatedTeamTasksRoute
   '/upload': typeof AuthenticatedUploadRoute
+  '/vehicle-tracking': typeof AuthenticatedVehicleTrackingRoute
   '/vehicles': typeof AuthenticatedVehiclesRoute
   '/wages': typeof AuthenticatedWagesRoute
   '/warehouses': typeof AuthenticatedWarehousesRoute
@@ -517,6 +526,7 @@ export interface FileRoutesById {
   '/_authenticated/team-follow-up': typeof AuthenticatedTeamFollowUpRoute
   '/_authenticated/team-tasks': typeof AuthenticatedTeamTasksRoute
   '/_authenticated/upload': typeof AuthenticatedUploadRoute
+  '/_authenticated/vehicle-tracking': typeof AuthenticatedVehicleTrackingRoute
   '/_authenticated/vehicles': typeof AuthenticatedVehiclesRoute
   '/_authenticated/wages': typeof AuthenticatedWagesRoute
   '/_authenticated/warehouses': typeof AuthenticatedWarehousesRoute
@@ -576,6 +586,7 @@ export interface FileRouteTypes {
     | '/team-follow-up'
     | '/team-tasks'
     | '/upload'
+    | '/vehicle-tracking'
     | '/vehicles'
     | '/wages'
     | '/warehouses'
@@ -632,6 +643,7 @@ export interface FileRouteTypes {
     | '/team-follow-up'
     | '/team-tasks'
     | '/upload'
+    | '/vehicle-tracking'
     | '/vehicles'
     | '/wages'
     | '/warehouses'
@@ -690,6 +702,7 @@ export interface FileRouteTypes {
     | '/_authenticated/team-follow-up'
     | '/_authenticated/team-tasks'
     | '/_authenticated/upload'
+    | '/_authenticated/vehicle-tracking'
     | '/_authenticated/vehicles'
     | '/_authenticated/wages'
     | '/_authenticated/warehouses'
@@ -1009,6 +1022,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedUploadRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/vehicle-tracking': {
+      id: '/_authenticated/vehicle-tracking'
+      path: '/vehicle-tracking'
+      fullPath: '/vehicle-tracking'
+      preLoaderRoute: typeof AuthenticatedVehicleTrackingRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/vehicles': {
       id: '/_authenticated/vehicles'
       path: '/vehicles'
@@ -1186,6 +1206,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedTeamFollowUpRoute: typeof AuthenticatedTeamFollowUpRoute
   AuthenticatedTeamTasksRoute: typeof AuthenticatedTeamTasksRoute
   AuthenticatedUploadRoute: typeof AuthenticatedUploadRoute
+  AuthenticatedVehicleTrackingRoute: typeof AuthenticatedVehicleTrackingRoute
   AuthenticatedVehiclesRoute: typeof AuthenticatedVehiclesRoute
   AuthenticatedWagesRoute: typeof AuthenticatedWagesRoute
   AuthenticatedWarehousesRoute: typeof AuthenticatedWarehousesRoute
@@ -1231,6 +1252,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedTeamFollowUpRoute: AuthenticatedTeamFollowUpRoute,
   AuthenticatedTeamTasksRoute: AuthenticatedTeamTasksRoute,
   AuthenticatedUploadRoute: AuthenticatedUploadRoute,
+  AuthenticatedVehicleTrackingRoute: AuthenticatedVehicleTrackingRoute,
   AuthenticatedVehiclesRoute: AuthenticatedVehiclesRoute,
   AuthenticatedWagesRoute: AuthenticatedWagesRoute,
   AuthenticatedWarehousesRoute: AuthenticatedWarehousesRoute,
