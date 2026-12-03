@@ -13,10 +13,11 @@ export const saveAttendancePushSubscription = createServerFn({ method: "POST" })
     keys: z.object({ p256dh: z.string().min(16).max(256), auth: z.string().min(8).max(128) }),
   }).parse(input))
   .handler(async ({ data, context }) => {
-    const email = typeof context.claims.email === "string" ? context.claims.email : null;
-    if (!email) throw new Error("حسابك لا يحتوي على بريد إلكتروني");
+    const { data: employeeId, error: idError } = await (context.supabase as any).rpc("current_employee_id");
+    if (idError) throw new Error(idError.message);
+    if (!employeeId) throw new Error("لا يوجد سجل موظف نشط مرتبط بحسابك");
     const { data: employee, error: employeeError } = await context.supabase.from("employees")
-      .select("id").eq("email", email).eq("status", "active").maybeSingle();
+      .select("id").eq("id", employeeId).eq("status", "active").maybeSingle();
     if (employeeError) throw new Error(employeeError.message);
     if (!employee) throw new Error("لا يوجد سجل موظف نشط مرتبط بحسابك");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

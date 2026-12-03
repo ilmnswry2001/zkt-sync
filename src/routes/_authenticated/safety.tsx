@@ -307,7 +307,7 @@ function SafetyCenter() {
 
 function PhotoLink({ attachment }: { attachment: any }) {
   const [url, setUrl] = useState("");
-  const open = async () => { const { data, error } = await supabase.storage.from("hse-report-photos").createSignedUrl(attachment.storage_path, 120); if (error) toast.error(ui(errText(error))); else { setUrl(data.signedUrl); window.open(data.signedUrl, "_blank", "noopener,noreferrer"); } };
+  const open = async () => { const { data, error } = await supabase.storage.from("hse-report-photos").download(attachment.storage_path); if (error || !data) { toast.error(ui(errText(error))); return; } if (url) URL.revokeObjectURL(url); const objectUrl = URL.createObjectURL(data); setUrl(objectUrl); window.open(objectUrl, "_blank", "noopener,noreferrer"); window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000); };
   return <Button type="button" size="sm" variant="outline" onClick={() => void open()}>{attachment.file_name}{url ? ui(" · فتح") : ui(" · عرض الصورة")}</Button>;
 }
 

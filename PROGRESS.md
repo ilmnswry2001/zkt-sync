@@ -188,3 +188,8 @@
 - 2026-12-01 Fixed typecheck errors; added can_submit_employee_form and monthly_employee_report_identity (repo migration 20261130120000 does not match live DB, not applied). Typecheck clean, tests pass.
 
 - [ميزة] 2026-12-03 — يعرض سجل وتقارير الجرد اليومي للورش مصدر أول بصمة دخول مؤهلة ووقتها بتوقيت بغداد، مع عمودين في الطباعة وحالة واضحة عند غياب البصمة. نجحت اختبارات الورش الستة وفحص TypeScript وفحص فروق Git. لم تُختبر الطباعة بصرياً على بيانات الإنتاج.
+
+## 2026-12-03 — Security fixes (17 selected findings)
+- Employee identity now comes only from the admin-managed account link; users cannot change their own link.
+- Self-dealing blocks on advances/installments (admins included), clearances, certifications, workshop members/report lines, own HSE report review; leave types admin-only; task assignment needs department_manager; receipt exclusion approver = caller; mobile self attendance excluded from verified project execution; push subscription uses linked employee; HSE photos opened via authenticated download.
+- Verified: migration applied; function definitions checked in DB.
