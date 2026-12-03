@@ -1,4 +1,9 @@
 {
+  "تسجيل يدوي": "Manual entry",
+  "تعذر تحميل تفاصيل البصمات": "Could not load punch details",
+  "جارٍ تحميل تفاصيل البصمات…": "Loading punch details…",
+  "لا توجد بصمة دخول": "No check-in punch",
+  "جهاز الدخول": "Check-in device",
   "تأكيد النقل": "Confirm transfer",
   "الورشة المستلمة": "Destination workshop",
   "نقل الموظف": "Transfer employee",
@@ -5162,7 +5167,7 @@
   "وقت الخروج": "Time to get out",
   "وقت الخروج المطلوب": "Time to get out",
   "وقت الخروج المطلوب:": "Time for exit:",
-  "وقت الدخول": "Time to get in",
+  "وقت الدخول": "Check-in time",
   "وقت الرفع": "Time to lift",
   "وقت الرفع (بغداد)": "Time for lifting, Baghdad",
   "وقت الرفع إلى": "Time to lift up",

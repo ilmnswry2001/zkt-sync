@@ -186,3 +186,5 @@
 ## 2026-12-01 Security hardening
 - Blocked self-edits of attendance/day-status/advance installments, forced initial ticket/HSE status, confirmed-email identity, revoked employee_user_id, role check on importEmployees. Tests: see bun test.
 - 2026-12-01 Fixed typecheck errors; added can_submit_employee_form and monthly_employee_report_identity (repo migration 20261130120000 does not match live DB, not applied). Typecheck clean, tests pass.
+
+- [ميزة] 2026-12-03 — يعرض سجل وتقارير الجرد اليومي للورش مصدر أول بصمة دخول مؤهلة ووقتها بتوقيت بغداد، مع عمودين في الطباعة وحالة واضحة عند غياب البصمة. نجحت اختبارات الورش الستة وفحص TypeScript وفحص فروق Git. لم تُختبر الطباعة بصرياً على بيانات الإنتاج.

@@ -60,6 +60,7 @@ type Device = {
 };
 type AttendancePunch = {
   id: string;
+  source: string;
   employee_id: string | null;
   employee_no: string;
   verify_time: string;
@@ -113,21 +114,29 @@ function activeRosterMembers(rows: RosterRow[]): Member[] {
   }));
 }
 
-async function loadAttendancePunches(date: string, column: "device_id" | "employee_no", scopeIds: readonly string[]) {
+async function loadAttendancePunches(
+  date: string,
+  column: "device_id" | "employee_no" | "employee_id",
+  scopeIds: readonly string[],
+  legacyOnly = false,
+) {
   const start = new Date(`${date}T00:00:00+03:00`);
   const end = new Date(start.getTime() + 86400000);
   const punches: AttendancePunch[] = [];
   const ids = [...new Set(scopeIds)];
   for (let offset = 0; offset < ids.length; offset += 100) {
     const batch = ids.slice(offset, offset + 100);
-    punches.push(...await loadAllRows<AttendancePunch>((from, to) => supabase
-      .from("attendance_logs")
-      .select("id, employee_id, employee_no, verify_time, device_id, status, verify_type, self_event_type, is_suspicious")
-      .in(column, batch)
-      .gte("verify_time", start.toISOString()).lt("verify_time", end.toISOString())
-      .eq("is_suspicious", false)
-      .or("self_event_type.eq.check_in,and(self_event_type.is.null,or(status.eq.0,and(status.is.null,verify_type.eq.0)))")
-      .order("verify_time").order("id").range(from, to)));
+    punches.push(...await loadAllRows<AttendancePunch>((from, to) => {
+      const query = supabase
+        .from("attendance_logs")
+        .select("id, source, employee_id, employee_no, verify_time, device_id, status, verify_type, self_event_type, is_suspicious")
+        .in(column, batch)
+        .gte("verify_time", start.toISOString()).lt("verify_time", end.toISOString())
+        .eq("is_suspicious", false)
+        .or("self_event_type.eq.check_in,and(self_event_type.is.null,or(status.eq.0,and(status.is.null,verify_type.eq.0)))")
+        .order("verify_time").order("id").range(from, to);
+      return legacyOnly ? query.is("employee_id", null) : query;
+    }));
   }
   return punches.sort((a, b) => a.verify_time.localeCompare(b.verify_time) || a.id.localeCompare(b.id));
 }
@@ -393,6 +402,56 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
     () => new Map(devices.map((device) => [device.id, device])),
     [devices],
   );
+  const reportAttendees = useMemo(
+    () => reportQuery.data?.lines.filter((line) => line.attended) ?? [],
+    [reportQuery.data?.lines],
+  );
+  const reportCheckIns = useQuery({
+    queryKey: ["daily-workshop-report-check-ins", date, reportAttendees.map(
+      ({ id, employee_id, employee_no_snapshot }) => [id, employee_id, employee_no_snapshot],
+    )],
+    enabled: tab === "reports" && !!date && reportAttendees.length > 0,
+    queryFn: async () => {
+      const [linked, legacy] = await Promise.all([
+        loadAttendancePunches(date, "employee_id", reportAttendees.flatMap((line) => line.employee_id || [])),
+        loadAttendancePunches(date, "employee_no", reportAttendees.flatMap((line) => line.employee_no_snapshot || []), true),
+      ]);
+      const byEmployee = new Map<string, AttendancePunch>();
+      const byNumber = new Map<string, AttendancePunch>();
+      for (const punch of linked) {
+        if (punch.employee_id && !byEmployee.has(punch.employee_id)) byEmployee.set(punch.employee_id, punch);
+      }
+      for (const punch of legacy) {
+        if (!byNumber.has(punch.employee_no)) byNumber.set(punch.employee_no, punch);
+      }
+      return reportAttendees.map((line) => {
+        const linkedPunch = byEmployee.get(line.employee_id);
+        const legacyPunch = byNumber.get(line.employee_no_snapshot);
+        const punch = !linkedPunch || (legacyPunch && Date.parse(legacyPunch.verify_time) < Date.parse(linkedPunch.verify_time))
+          ? legacyPunch
+          : linkedPunch;
+        return [line.id, punch] as const;
+      });
+    },
+  });
+  const reportPunchByLine = useMemo(() => new Map(reportCheckIns.data), [reportCheckIns.data]);
+  const detailsLoading = reportAttendees.length > 0 && (reportCheckIns.isPending || devicesQuery.isPending);
+  const detailsError = reportAttendees.length > 0 && (reportCheckIns.isError || devicesQuery.isError);
+  const checkInDetails = (line: AttendanceLine) => {
+    const punch = reportPunchByLine.get(line.id);
+    if (!punch) return null;
+    const deviceName = punch.device_id
+      ? deviceById.get(punch.device_id)?.name ?? ui("جهاز غير محدد")
+      : punch.source === "mobile_self" ? ui("الحضور الذاتي")
+      : punch.source === "manual" ? ui("تسجيل يدوي")
+      : ui("جهاز غير محدد");
+    return {
+      deviceName,
+      time: new Date(punch.verify_time).toLocaleTimeString(displayLocale(), {
+        timeZone: "Asia/Baghdad", hour: "2-digit", minute: "2-digit", hour12: false,
+      }),
+    };
+  };
   const punchByEmployeeId = useMemo(() => {
     const punchesByEmployee = new Map<string, { deviceName: string; time: string }>();
     for (const punch of attendancePunches) {
@@ -815,6 +874,7 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
     .filter((e) => selectedUnmatchedEmployeeIds.includes(e.id));
   const reports = reportQuery.data?.reports ?? [];
   const printDailyReport = () => {
+    if (detailsLoading || detailsError) return;
     const savedReports = reports.filter((report) => printIds.includes(report.id));
     if (!savedReports.length) return toast.error(ui("يرجى اختيار ورشة واحدة على الأقل"));
     const selectedReportIds = new Set(savedReports.map((report) => report.id));
@@ -828,7 +888,7 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
           name: workshop?.name ?? "ورشة",
           date,
           notes: report.notes,
-          lines,
+          lines: lines.map((line) => ({ ...line, checkIn: checkInDetails(line) })),
         });
       })
       .join("");
@@ -1434,7 +1494,7 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
                       setIncludePrintSummary(false);
                       setPrintOpen(true);
                     }}
-                    disabled={!reportQuery.data?.reports.length}
+                    disabled={!reportQuery.data?.reports.length || detailsLoading || detailsError}
                   >
                     <Printer className="ml-2 h-4 w-4" />{ui("طباعة التقرير")}</Button>
                   <Dialog open={printOpen} onOpenChange={setPrintOpen}>
@@ -1475,7 +1535,7 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
                         {ui("إرفاق ملخص الحاضرين")}
                       </label>
                       <DialogFooter>
-                        <Button onClick={printDailyReport}>{ui("تأكيد وطباعة (")}{printIds.length}{ui(" ورش)")}</Button>
+                        <Button disabled={detailsLoading || detailsError} onClick={printDailyReport}>{ui("تأكيد وطباعة (")}{printIds.length}{ui(" ورش)")}</Button>
                         <Button variant="outline" onClick={() => setPrintOpen(false)}>{ui("إلغاء")}</Button>
                       </DialogFooter>
                     </DialogContent>
@@ -1498,6 +1558,18 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
                   <p className="mt-1 text-2xl font-bold text-emerald-600">{totalPresent}</p>
                 </div>
               </div>
+              {detailsLoading && !detailsError && (
+                <p role="status" className="text-sm text-muted-foreground">{ui("جارٍ تحميل تفاصيل البصمات…")}</p>
+              )}
+              {detailsError && (
+                <div className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+                  <p role="alert">{ui("تعذر تحميل تفاصيل البصمات")}</p>
+                  <Button variant="outline" size="sm" onClick={() => {
+                    void reportCheckIns.refetch();
+                    void devicesQuery.refetch();
+                  }}>{ui("إعادة المحاولة")}</Button>
+                </div>
+              )}
               {(reportQuery.data?.reports ?? []).map((report) => {
                 const workshop = workshops.find((item) => item.id === report.workshop_id);
                 const lines = (reportQuery.data?.lines ?? []).filter(
@@ -1517,11 +1589,19 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
                       <Badge variant="secondary">{date}</Badge>
                     </div>
                     <div className="mt-3 flex flex-wrap gap-2">
-                      {present.map((line) => (
-                        <Badge key={line.id} className="bg-emerald-600">
-                          {line.employee_name_snapshot} · {line.role_label || ui("بدون صفة")}
-                        </Badge>
-                      ))}
+                      {present.map((line) => {
+                        const checkIn = checkInDetails(line);
+                        return (
+                          <div key={line.id} className="min-w-0 max-w-full rounded-lg border bg-muted/40 px-3 py-2 text-sm">
+                            <p className="break-words font-medium">{line.employee_name_snapshot} · {line.role_label || ui("بدون صفة")}</p>
+                            {!detailsLoading && !detailsError && (
+                              <p className="break-words text-xs text-muted-foreground">
+                                {checkIn ? <>{checkIn.deviceName} · <bdi>{checkIn.time}</bdi></> : ui("لا توجد بصمة دخول")}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })}
                       {!present.length && (
                         <span className="text-sm text-muted-foreground">{ui("لم يتم تسجيل حضور أي موظف.")}</span>
                       )}
