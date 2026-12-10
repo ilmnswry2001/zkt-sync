@@ -6009,6 +6009,77 @@ export type Database = {
           },
         ]
       }
+      vehicle_movements: {
+        Row: {
+          arrived_at: string | null
+          direction: string
+          id: number
+          location_name: string
+          request_id: string
+          scanned_at: string
+          scanned_by: string
+          scanner_name: string
+          site_id: string | null
+          vehicle_id: string
+          vehicle_name: string
+          vehicle_no: string
+          workshop_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          arrived_at?: string | null
+          direction: string
+          id?: never
+          location_name: string
+          request_id: string
+          scanned_at?: string
+          scanned_by: string
+          scanner_name: string
+          site_id?: string | null
+          vehicle_id: string
+          vehicle_name: string
+          vehicle_no: string
+          workshop_id?: string | null
+        }
+        Update: {
+          arrived_at?: string | null
+          direction?: string
+          id?: never
+          location_name?: string
+          request_id?: string
+          scanned_at?: string
+          scanned_by?: string
+          scanner_name?: string
+          site_id?: string | null
+          vehicle_id?: string
+          vehicle_name?: string
+          vehicle_no?: string
+          workshop_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_movements_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: false
+            referencedRelation: "sites"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_movements_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_movements_workshop_id_fkey"
+            columns: ["workshop_id"]
+            isOneToOne: false
+            referencedRelation: "daily_workshops"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       vehicle_passenger_assignments: {
         Row: {
           created_at: string
@@ -6048,6 +6119,64 @@ export type Database = {
             columns: ["vehicle_id"]
             isOneToOne: false
             referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vehicle_tracking_codes: {
+        Row: {
+          token: string
+          vehicle_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          token?: string
+          vehicle_id: string
+        }
+        Update: {
+          token?: string
+          vehicle_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_tracking_codes_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: true
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vehicle_tracking_posts: {
+        Row: {
+          site_id: string | null
+          user_id: string
+          workshop_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          site_id?: string | null
+          user_id: string
+          workshop_id?: string | null
+        }
+        Update: {
+          site_id?: string | null
+          user_id?: string
+          workshop_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_tracking_posts_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: false
+            referencedRelation: "sites"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_tracking_posts_workshop_id_fkey"
+            columns: ["workshop_id"]
+            isOneToOne: false
+            referencedRelation: "daily_workshops"
             referencedColumns: ["id"]
           },
         ]
@@ -6753,6 +6882,7 @@ export type Database = {
         Args: { p_employee: string }
         Returns: Json
       }
+      my_vehicle_post: { Args: Record<PropertyKey, never>; Returns: string }
       normalize_ar_name: { Args: { _s: string }; Returns: string }
       normalize_payroll_specialty: {
         Args: { p_title: string }
@@ -7013,6 +7143,30 @@ export type Database = {
         }
         Returns: Json
       }
+      scan_vehicle: {
+        Args: { p_direction: string; p_request: string; p_token: string }
+        Returns: {
+          arrived_at: string | null
+          direction: string
+          id: number
+          location_name: string
+          request_id: string
+          scanned_at: string
+          scanned_by: string
+          scanner_name: string
+          site_id: string | null
+          vehicle_id: string
+          vehicle_name: string
+          vehicle_no: string
+          workshop_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "vehicle_movements"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       search_inventory_workshops: {
         Args: { p_date: string; p_offset?: number; p_term: string }
         Returns: {
@@ -7156,6 +7310,7 @@ export type Database = {
         | "maintenance_manager"
         | "maintenance_admin"
         | "accountant"
+        | "security_guard"
       day_status: "present" | "absent" | "leave" | "holiday" | "rest"
       device_status: "active" | "inactive" | "maintenance"
       employee_status: "active" | "inactive" | "terminated"
@@ -7309,6 +7464,7 @@ export const Constants = {
         "maintenance_manager",
         "maintenance_admin",
         "accountant",
+        "security_guard",
       ],
       day_status: ["present", "absent", "leave", "holiday", "rest"],
       device_status: ["active", "inactive", "maintenance"],
