@@ -1682,6 +1682,37 @@ export type Database = {
           },
         ]
       }
+      employee_inactivity_settings: {
+        Row: {
+          enabled: boolean
+          id: boolean
+          last_run_at: string | null
+          last_run_count: number | null
+          threshold_days: number
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          enabled?: boolean
+          id?: boolean
+          last_run_at?: string | null
+          last_run_count?: number | null
+          threshold_days?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          enabled?: boolean
+          id?: boolean
+          last_run_at?: string | null
+          last_run_count?: number | null
+          threshold_days?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       employee_monthly_evaluations: {
         Row: {
           created_at: string
@@ -2124,6 +2155,7 @@ export type Database = {
           appointment_decision: string | null
           appointment_decision_date: string | null
           attendance_device_id: string | null
+          auto_inactivated_at: string | null
           bank_account: string | null
           bank_name: string | null
           base_salary: number | null
@@ -2214,6 +2246,7 @@ export type Database = {
           appointment_decision?: string | null
           appointment_decision_date?: string | null
           attendance_device_id?: string | null
+          auto_inactivated_at?: string | null
           bank_account?: string | null
           bank_name?: string | null
           base_salary?: number | null
@@ -2303,6 +2336,7 @@ export type Database = {
           appointment_decision?: string | null
           appointment_decision_date?: string | null
           attendance_device_id?: string | null
+          auto_inactivated_at?: string | null
           bank_account?: string | null
           bank_name?: string | null
           base_salary?: number | null
@@ -6455,6 +6489,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      apply_employee_inactivity_rule: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       approve_self_attendance_early_exit: {
         Args: { p_form_id: string }
         Returns: undefined

@@ -32,6 +32,7 @@ import {
   type CatalogKind,
 } from "@/lib/report-catalog";
 import { getDefaultWage } from "@/lib/wage-defaults";
+import { EmployeeInactivitySettings } from "@/components/EmployeeInactivitySettings";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({ meta: [{ title: ui("الإعدادات") }] }),
@@ -550,6 +551,7 @@ function SettingsPage() {
               <Button onClick={() => toast.success(ui("تم حفظ الإعدادات الأساسية"))}>{ui("حفظ الإعدادات")}</Button>
             </CardContent>
           </Card>
+          <EmployeeInactivitySettings />
         </TabsContent>
       </Tabs>
     </div>

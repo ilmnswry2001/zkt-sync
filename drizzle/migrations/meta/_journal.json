@@ -92,6 +92,13 @@
       "when": 1796305523907,
       "tag": "0012_security_self_dealing_identity_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796933575676,
+      "tag": "0013_employee_inactivity_rule",
+      "breakpoints": true
     }
   ]
 }
