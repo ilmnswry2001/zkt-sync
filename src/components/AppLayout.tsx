@@ -24,7 +24,6 @@ import {
   FileWarning,
   Fuel,
   Settings2,
-  Sparkles,
   Award,
   Menu,
   X,
@@ -48,8 +47,9 @@ import {
   Network,
   ShieldAlert,
   Radar,
+  Search,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
@@ -452,8 +452,51 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     });
   };
   const [customizerOpen, setCustomizerOpen] = useState(false);
+  const [navSearch, setNavSearch] = useState("");
+  const navSearchRef = useRef<HTMLInputElement>(null);
+  const dir = direction();
+  const normalizedNavSearch = navSearch.trim().toLowerCase();
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        if (sidebarCollapsed && window.innerWidth >= 768) {
+          setSidebarCollapsed(false);
+          window.localStorage.setItem("zkt-sidebar-collapsed-v2", "false");
+        }
+        window.setTimeout(() => navSearchRef.current?.focus(), 40);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [sidebarCollapsed]);
+
+  const filteredGroups = useMemo(() => {
+    if (!normalizedNavSearch) return mergedGroups;
+    return mergedGroups
+      .map((group) => {
+        const groupMatches = ui(group.label).toLowerCase().includes(normalizedNavSearch);
+        const items = groupMatches
+          ? group.items
+          : group.items.filter((item) => ui(item.label).toLowerCase().includes(normalizedNavSearch));
+        return { ...group, items };
+      })
+      .filter((group) => group.items.length > 0);
+  }, [mergedGroups, normalizedNavSearch]);
+
+  const activeGroup = useMemo(
+    () =>
+      mergedGroups.find((group) =>
+        group.items.some((item) => pathname === item.to || pathname.startsWith(item.to + "/")),
+      ),
+    [mergedGroups, pathname],
+  );
+
+  const displayUserName = profileName || user?.user_metadata?.full_name || ui("حسابي");
+  const userInitial = displayUserName.trim().charAt(0) || "م";
   const delayByTo = new Map<string, number>(
-    visibleNav.map((item, index): [string, number] => [item.to, index * 28]),
+    visibleNav.map((item, index): [string, number] => [item.to, index * 24]),
   );
   const editorItems = useMemo(
     () =>
@@ -465,7 +508,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     [resolveGroupKey],
   );
   return (
-    <div dir={direction()} className="app-shell flex min-h-screen bg-background">
+    <div dir={dir} className="app-shell flex min-h-screen bg-background">
       <button
         aria-label={ui("إغلاق القائمة")}
         aria-hidden={!mobileSidebarOpen}
@@ -478,14 +521,20 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       />
       <aside
         className={cn(
-          "app-sidebar fixed inset-y-0 start-0 z-40 flex h-screen w-[min(19rem,calc(100vw-1.5rem))] shrink-0 flex-col overflow-hidden border-e border-sidebar-border bg-sidebar text-sidebar-foreground shadow-xl transition-[width,transform] duration-300 ease-in-out md:translate-x-0",
+          "app-sidebar fixed inset-y-0 start-0 z-40 flex h-screen w-[min(19.5rem,calc(100vw-1.5rem))] shrink-0 flex-col overflow-hidden border-e border-sidebar-border/90 bg-sidebar/95 text-sidebar-foreground backdrop-blur-xl transition-[width,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:translate-x-0",
           mobileSidebarOpen ? "translate-x-0" : "max-md:rtl:translate-x-full max-md:ltr:-translate-x-full",
-          sidebarCollapsed ? "md:w-16" : "md:w-72",
+          sidebarCollapsed ? "md:w-[4.5rem]" : "md:w-72",
         )}
       >
         <TooltipProvider delayDuration={100}>
-          <div className="flex min-h-16 items-center gap-3 border-b border-sidebar-border px-3 py-3">
-            <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/15">
+          {/* Brand Header */}
+          <div
+            className={cn(
+              "flex min-h-[4.25rem] items-center gap-3 border-b border-sidebar-border/80 px-3.5 py-3",
+              sidebarCollapsed && "md:justify-center md:px-2",
+            )}
+          >
+            <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm ring-1 ring-primary/20">
               <Fingerprint className="h-5 w-5" />
               <span className="absolute -bottom-0.5 -left-0.5 h-2.5 w-2.5 rounded-full border-2 border-sidebar bg-emerald-500" />
             </div>
@@ -500,47 +549,43 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                     if (event.key === "Escape") setIsEditingWorkspaceName(false);
                   }}
                   aria-label={ui("اسم النظام")}
-                  className="w-full rounded-md border border-sidebar-border bg-sidebar px-2 py-1 text-sm font-bold text-sidebar-foreground outline-none"
+                  className="w-full rounded-lg border border-primary/40 bg-background px-2.5 py-1 text-sm font-bold text-foreground outline-none"
                 />
               ) : (
-                <h1 className="truncate text-sm font-bold">{workspaceName}</h1>
+                <div className="flex items-center gap-1.5">
+                  <h1 className="truncate text-[15px] font-bold tracking-tight">{workspaceName}</h1>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingWorkspaceName(true)}
+                    aria-label={ui("تعديل اسم النظام")}
+                    title={ui("تعديل اسم النظام")}
+                    className="rounded-md p-1 text-sidebar-foreground/45 transition-colors hover:bg-sidebar-accent/30 hover:text-sidebar-foreground"
+                  >
+                    <Settings2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               )}
-              <p className="mt-1 truncate text-[11px] text-sidebar-foreground/55">{ui("إدارة الموارد والمشاريع")}</p>
+              <p className="mt-0.5 truncate text-[11px] font-medium text-sidebar-foreground/55">
+                {ui("منظومة الموارد والمشاريع")}
+              </p>
             </div>
             <div className="flex shrink-0 items-center gap-1">
+              {isEditingWorkspaceName && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className={cn("h-8 w-8", sidebarCollapsed && "md:hidden")}
+                  onClick={saveWorkspaceName}
+                  aria-label={ui("حفظ اسم النظام")}
+                  title={ui("حفظ اسم النظام")}
+                >
+                  <ClipboardCheck className="h-4 w-4 text-primary" />
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 size="icon"
-                className={cn(
-                  "h-8 w-8 text-sidebar-foreground/65 hover:bg-muted",
-                  sidebarCollapsed && "md:hidden",
-                )}
-                onClick={() =>
-                  isEditingWorkspaceName ? saveWorkspaceName() : setIsEditingWorkspaceName(true)
-                }
-                aria-label={isEditingWorkspaceName ? ui("حفظ اسم النظام") : ui("تعديل اسم النظام")}
-                title={isEditingWorkspaceName ? ui("حفظ اسم النظام") : ui("تعديل اسم النظام")}
-              >
-                <Settings2 className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="hidden h-8 w-8 text-sidebar-foreground/65 hover:bg-muted md:inline-flex"
-                onClick={toggleSidebar}
-                aria-label={sidebarCollapsed ? ui("توسيع القائمة") : ui("طي القائمة")}
-                title={sidebarCollapsed ? ui("توسيع القائمة") : ui("طي القائمة")}
-              >
-                {sidebarCollapsed ? (
-                  <ChevronLeft className="h-4 w-4" />
-                ) : (
-                  <ChevronRight className="h-4 w-4" />
-                )}
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8 text-sidebar-foreground/65 hover:bg-muted md:hidden"
+                className="h-8 w-8 text-sidebar-foreground/65 hover:bg-sidebar-accent/30 md:hidden"
                 onClick={() => setMobileSidebarOpen(false)}
                 aria-label={ui("إخفاء اللوحة الجانبية")}
                 title={ui("إخفاء اللوحة الجانبية")}
@@ -549,150 +594,219 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               </Button>
             </div>
           </div>
+
+          {/* Quick Section Search */}
+          <div className={cn("px-3 pt-3", sidebarCollapsed && "md:hidden")}>
+            <div className="relative">
+              <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-sidebar-foreground/45" />
+              <input
+                ref={navSearchRef}
+                type="search"
+                value={navSearch}
+                onChange={(event) => setNavSearch(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") setNavSearch("");
+                }}
+                placeholder={ui("بحث في الأقسام…")}
+                aria-label={ui("بحث سريع في القائمة")}
+                className="h-9 w-full rounded-xl border border-sidebar-border/80 bg-background/70 pe-12 ps-8 text-xs text-foreground placeholder:text-sidebar-foreground/45 focus:border-primary/50 focus:bg-background focus:outline-none"
+              />
+              {navSearch ? (
+                <button
+                  type="button"
+                  onClick={() => setNavSearch("")}
+                  aria-label={ui("مسح البحث")}
+                  className="absolute end-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-sidebar-foreground/50 hover:text-foreground"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              ) : (
+                <kbd
+                  dir="ltr"
+                  className="pointer-events-none absolute end-2 top-1/2 -translate-y-1/2 rounded border border-sidebar-border bg-muted/60 px-1.5 py-0.5 font-mono text-[9px] text-sidebar-foreground/50"
+                >
+                  Ctrl+K
+                </kbd>
+              )}
+            </div>
+          </div>
+
+          {/* Architectural Navigation Groups */}
           <nav
             aria-label={ui("التنقل الرئيسي")}
             className={cn(
-              "app-sidebar-nav flex-1 space-y-1.5 overflow-y-auto p-3",
+              "app-sidebar-nav flex-1 space-y-2 overflow-y-auto px-3 py-3",
               sidebarCollapsed && "md:px-2",
             )}
           >
-            <p
-              className={cn(
-                "px-3 pb-1 pt-2 text-[10px] font-bold text-sidebar-foreground/40",
-                sidebarCollapsed && "md:hidden",
-              )}
-            >{ui("القائمة الرئيسية")}</p>
-            {mergedGroups.map((group) => {
-              const isOpen = openGroups.includes(group.key);
-              const isGroupActive = group.items.some(
-                (item) => pathname === item.to || pathname.startsWith(item.to + "/"),
-              );
-              const GroupIcon = group.icon;
-              return (
-                <div key={group.key} dir={direction()} className="space-y-1">
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <button
-                        type="button"
-                        onClick={() => toggleGroup(group.key)}
-                        aria-label={ui(group.label)}
-                        aria-expanded={isOpen}
-                        className={cn(
-                          "mb-1.5 flex w-full items-center justify-between gap-2 rounded-xl border border-sidebar-accent/20 bg-sidebar-accent/15 px-3 py-2.5 text-xs font-bold text-sidebar-foreground transition-colors hover:bg-sidebar-accent/25",
-                          sidebarCollapsed && "md:justify-center md:px-0",
-                        )}
-                      >
-                        <span className="flex min-w-0 items-center gap-2">
-                          <GroupIcon className="h-4 w-4 shrink-0 text-primary" />
-                          <span className={cn(sidebarCollapsed && "md:hidden")}>{ui(group.label)}</span>
-                          <span
-                            className={cn(
-                              "rounded-full bg-background/70 px-1.5 py-0.5 text-[10px] font-bold",
-                              sidebarCollapsed && "md:hidden",
-                              isGroupActive && "text-primary",
-                            )}
-                          >
-                            {group.items.length}
-                          </span>
-                        </span>
-                        <ChevronDown
-                          className={cn(
-                            "h-3.5 w-3.5 shrink-0 transition-transform duration-300",
-                            isOpen && "rotate-180",
-                            sidebarCollapsed && "md:hidden",
-                          )}
-                        />
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent side="left" className={cn(!sidebarCollapsed && "hidden")}>
-                      {ui(group.label)}
-                    </TooltipContent>
-                  </Tooltip>
-                  <div
-                    className={cn(
-                      "grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
-                      isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+            {filteredGroups.length === 0 ? (
+              <p className={cn("px-2 py-6 text-center text-xs text-sidebar-foreground/55", sidebarCollapsed && "md:hidden")}>
+                {ui("لا توجد أقسام مطابقة")}
+              </p>
+            ) : (
+              filteredGroups.map((group, groupIndex) => {
+                const isOpen = normalizedNavSearch ? true : openGroups.includes(group.key);
+                const isGroupActive = group.items.some(
+                  (item) => pathname === item.to || pathname.startsWith(item.to + "/"),
+                );
+                const GroupIcon = group.icon;
+                return (
+                  <div key={group.key} dir={dir} className="space-y-1">
+                    {sidebarCollapsed && groupIndex > 0 && (
+                      <div className="mx-auto my-2 hidden h-px w-8 bg-sidebar-border/80 md:block" />
                     )}
-                  >
-                    <div className="overflow-hidden">
-                      <div
-                        className={cn(
-                          "my-1 ms-3.5 space-y-1 border-s-2 border-sidebar-border/60 ps-2.5",
-                          sidebarCollapsed && "md:my-0 md:ms-0 md:border-s-0 md:ps-0",
-                        )}
-                      >
-                        {group.items.map((item) => {
-                          const active = pathname === item.to || pathname.startsWith(item.to + "/");
-                          const Icon = item.icon;
-                          return (
-                            <Tooltip key={item.to}>
-                              <TooltipTrigger asChild>
-                                <Link
-                                  to={item.to as any}
-                                  onClick={() => {
-                                    if (window.innerWidth < 768) setMobileSidebarOpen(false);
-                                  }}
-                                  aria-label={ui(item.label)}
-                                  className={cn(
-                                    "group relative flex items-center gap-3 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors",
-                                    sidebarCollapsed && "md:justify-center md:gap-0 md:px-0 md:py-2.5",
-                                    active
-                                      ? "bg-primary/10 font-semibold text-primary"
-                                      : "text-sidebar-foreground/75 hover:bg-sidebar-accent/10 hover:text-sidebar-foreground",
-                                  )}
-                                  style={{
-                                    animationDelay: `${delayByTo.get(item.to) ?? 0}ms`,
-                                  }}
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          onClick={() => toggleGroup(group.key)}
+                          aria-label={ui(group.label)}
+                          aria-expanded={isOpen}
+                          className={cn(
+                            "group/hdr flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-[11px] font-bold transition-colors",
+                            isGroupActive
+                              ? "text-primary"
+                              : "text-sidebar-foreground/65 hover:text-sidebar-foreground",
+                            sidebarCollapsed && "md:justify-center md:px-0 md:py-2",
+                          )}
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <GroupIcon
+                              className={cn(
+                                "h-3.5 w-3.5 shrink-0 transition-colors",
+                                isGroupActive
+                                  ? "text-primary"
+                                  : "text-sidebar-foreground/50 group-hover/hdr:text-sidebar-foreground",
+                              )}
+                            />
+                            <span className={cn("truncate", sidebarCollapsed && "md:hidden")}>
+                              {ui(group.label)}
+                            </span>
+                          </span>
+                          <span className={cn("flex items-center gap-1.5", sidebarCollapsed && "md:hidden")}>
+                            <span
+                              className={cn(
+                                "rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
+                                isGroupActive
+                                  ? "bg-primary/12 text-primary"
+                                  : "text-sidebar-foreground/45",
+                              )}
+                            >
+                              {group.items.length}
+                            </span>
+                            <ChevronDown
+                              className={cn(
+                                "h-3.5 w-3.5 shrink-0 opacity-60 transition-transform duration-300",
+                                isOpen && "rotate-180",
+                              )}
+                            />
+                          </span>
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent side={dir === "rtl" ? "left" : "right"} className={cn(!sidebarCollapsed && "hidden")}>
+                        {ui(group.label)}
+                      </TooltipContent>
+                    </Tooltip>
+                    <div
+                      className={cn(
+                        "grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                        isOpen || sidebarCollapsed ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+                      )}
+                    >
+                      <div className="overflow-hidden">
+                        <div
+                          className={cn(
+                            "space-y-0.5 pb-1 ps-1",
+                            sidebarCollapsed && "md:space-y-1 md:ps-0",
+                          )}
+                        >
+                          {group.items.map((item) => {
+                            const active = pathname === item.to || pathname.startsWith(item.to + "/");
+                            const Icon = item.icon;
+                            return (
+                              <Tooltip key={item.to}>
+                                <TooltipTrigger asChild>
+                                  <Link
+                                    to={item.to as any}
+                                    onClick={() => {
+                                      if (window.innerWidth < 768) setMobileSidebarOpen(false);
+                                    }}
+                                    aria-label={ui(item.label)}
+                                    className={cn(
+                                      "group relative flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] transition-all duration-200",
+                                      sidebarCollapsed && "md:mx-auto md:h-10 md:w-10 md:justify-center md:gap-0 md:p-0",
+                                      active
+                                        ? "bg-card font-semibold text-foreground shadow-sm ring-1 ring-border/80 dark:bg-primary/15 dark:ring-primary/35"
+                                        : "font-medium text-sidebar-foreground/75 hover:bg-background/60 hover:text-foreground",
+                                    )}
+                                    style={{
+                                      animationDelay: `${delayByTo.get(item.to) ?? 0}ms`,
+                                    }}
+                                  >
+                                    {active && !sidebarCollapsed && (
+                                      <span className="sidebar-active-indicator absolute inset-y-2 start-1 w-[3px] rounded-full bg-primary" />
+                                    )}
+                                    <span
+                                      className={cn(
+                                        "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors",
+                                        sidebarCollapsed && "md:h-8 md:w-8",
+                                        active
+                                          ? "bg-primary/12 text-primary"
+                                          : "text-sidebar-foreground/60 group-hover:bg-muted/80 group-hover:text-foreground",
+                                      )}
+                                    >
+                                      <Icon className="h-4 w-4 shrink-0" />
+                                    </span>
+                                    <span className={cn("truncate", sidebarCollapsed && "md:hidden")}>
+                                      {ui(item.label)}
+                                    </span>
+                                  </Link>
+                                </TooltipTrigger>
+                                <TooltipContent
+                                  side={dir === "rtl" ? "left" : "right"}
+                                  className={cn(!sidebarCollapsed && "hidden")}
                                 >
-                                  {active && (
-                                    <span className="absolute inset-y-2 right-0 w-0.5 rounded-full bg-primary" />
-                                  )}
-                                  <Icon className="h-4 w-4 shrink-0 transition-transform duration-300 group-hover:scale-110" />
-                                  <span className={cn(sidebarCollapsed && "md:hidden")}>
-                                    {ui(item.label)}
-                                  </span>
-                                </Link>
-                              </TooltipTrigger>
-                              <TooltipContent
-                                side="left"
-                                className={cn(!sidebarCollapsed && "hidden")}
-                              >
-                                {ui(item.label)}
-                              </TooltipContent>
-                            </Tooltip>
-                          );
-                        })}
+                                  {ui(item.label)}
+                                </TooltipContent>
+                              </Tooltip>
+                            );
+                          })}
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </nav>
-          <div className="space-y-3 border-t border-sidebar-border/80 px-3 py-3">
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                <UserCircle2 className="h-5 w-5" />
+
+          {/* Footer Dock */}
+          <div className="space-y-2.5 border-t border-sidebar-border/80 bg-sidebar-accent/10 p-3">
+            <div className={cn("flex min-w-0 items-center gap-2.5", sidebarCollapsed && "md:justify-center")}>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-sm font-bold text-primary ring-1 ring-primary/15">
+                {userInitial}
               </span>
-              <div className={cn("min-w-0", sidebarCollapsed && "md:hidden")}>
-                <p className="truncate text-xs font-semibold">
-                  {profileName || user?.user_metadata?.full_name || ui("حسابي")}
-                </p>
-                <p className="mt-0.5 truncate text-[10px] text-sidebar-foreground/55">
-                  {isAdmin ? ui("مدير النظام") : isHR ? ui("الموارد البشرية") : roles[0] || ui("مستخدم")}
-                </p>
+              <div className={cn("min-w-0 flex-1", sidebarCollapsed && "md:hidden")}>
+                <p className="truncate text-xs font-bold">{displayUserName}</p>
+                <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-sidebar-foreground/60">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+                  <span className="truncate">
+                    {isAdmin ? ui("مدير النظام") : isHR ? ui("الموارد البشرية") : roles[0] || ui("مستخدم")}
+                  </span>
+                </div>
               </div>
             </div>
             <div
               className={cn(
-                "flex items-center gap-1",
-                sidebarCollapsed && "md:flex-col md:items-center",
+                "grid gap-1 rounded-xl border border-sidebar-border/80 bg-background/60 p-1",
+                isAdmin ? "grid-cols-4" : "grid-cols-3",
+                sidebarCollapsed && "md:grid-cols-1",
               )}
             >
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8 shrink-0 text-sidebar-foreground/65 hover:bg-muted"
+                className="h-8 w-full rounded-lg text-sidebar-foreground/70 hover:bg-card hover:text-foreground"
                 onClick={toggleTheme}
                 aria-label={themeMode === "dark" ? ui("تفعيل المظهر الفاتح") : ui("تفعيل المظهر الداكن")}
                 title={themeMode === "dark" ? ui("المظهر الفاتح") : ui("المظهر الداكن")}
@@ -703,7 +817,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-8 w-8 shrink-0 text-sidebar-foreground/65 hover:bg-muted"
+                  className="h-8 w-full rounded-lg text-sidebar-foreground/70 hover:bg-card hover:text-foreground"
                   onClick={() => setCustomizerOpen(true)}
                   aria-label={ui("تخصيص القائمة")}
                   title={ui("تخصيص القائمة")}
@@ -714,7 +828,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               <Button
                 variant="ghost"
                 size="icon"
-                className="hidden h-8 w-8 shrink-0 text-sidebar-foreground/65 hover:bg-muted md:inline-flex"
+                className="hidden h-8 w-full rounded-lg text-sidebar-foreground/70 hover:bg-card hover:text-foreground md:inline-flex"
                 onClick={toggleSidebar}
                 aria-label={sidebarCollapsed ? ui("توسيع القائمة") : ui("طي القائمة")}
                 title={sidebarCollapsed ? ui("توسيع القائمة") : ui("طي القائمة")}
@@ -728,7 +842,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8 shrink-0 text-sidebar-foreground/65 hover:bg-muted"
+                className="h-8 w-full rounded-lg text-sidebar-foreground/70 hover:bg-destructive/10 hover:text-destructive"
                 onClick={async () => {
                   await signOut();
                   navigate({ to: "/auth" });
@@ -739,25 +853,17 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 <LogOut className="h-4 w-4" />
               </Button>
             </div>
-            <div
-              title={ui("النظام متصل")}
-              className={cn(
-                "flex items-center gap-2 text-[10px] text-sidebar-foreground/55",
-                sidebarCollapsed && "md:hidden",
-              )}
-            >
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />{ui("النظام متصل")}</div>
           </div>
         </TooltipProvider>
       </aside>
       <main
         className={cn(
-          "app-main min-w-0 flex-1 overflow-auto transition-[margin] duration-300 ease-in-out",
-          sidebarCollapsed ? "md:ms-16" : "md:ms-72",
+          "app-main min-w-0 flex-1 overflow-auto transition-[margin] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+          sidebarCollapsed ? "md:ms-[4.5rem]" : "md:ms-72",
         )}
       >
-        <div className="mx-auto max-w-[1500px] p-4 sm:p-6 xl:p-8">
-          <header className="mb-7 flex items-center justify-between gap-4 rounded-2xl border border-white/70 bg-white/75 px-4 py-3 shadow-sm backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/70">
+        <div className="mx-auto max-w-[1520px] p-4 sm:p-6 xl:p-8">
+          <header className="mb-6 flex items-center justify-between gap-4 rounded-2xl border border-border/80 bg-card/85 px-4 py-3 shadow-sm backdrop-blur-md">
             <div className="flex min-w-0 items-center gap-3">
               <Button
                 variant="outline"
@@ -769,7 +875,15 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 <Menu className="h-4 w-4" />
               </Button>
               <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-muted-foreground">{ui("مساحة العمل ")}<span className="mx-1 text-primary">/</span>{ui(" الإدارة")}</p>
+                <p className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
+                  <span>{workspaceName}</span>
+                  {activeGroup && (
+                    <>
+                      <span className="text-border">/</span>
+                      <span>{ui(activeGroup.label)}</span>
+                    </>
+                  )}
+                </p>
                 <h2 className="truncate text-base font-bold sm:text-lg">
                   {ui(currentPage?.label) || ui("الملف الشخصي")}
                 </h2>
@@ -781,19 +895,19 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 <DropdownMenuTrigger asChild>
                   <Button
                     variant="outline"
-                    className="h-10 gap-2 rounded-xl border-border/70 bg-background/80 px-2.5 shadow-sm hover:bg-muted/70 sm:px-3"
+                    className="h-9 gap-2 rounded-xl border-border/80 bg-background/80 px-2.5 shadow-xs hover:bg-muted/70 sm:px-3"
                     aria-label={ui("قائمة الحساب الشخصي")}
                   >
-                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 text-primary">
-                      <UserCircle2 className="h-[18px] w-[18px]" />
+                    <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-primary/12 text-xs font-bold text-primary">
+                      {userInitial}
                     </span>
                     <span className="hidden max-w-32 truncate text-xs font-semibold sm:block">
-                      {profileName || user?.user_metadata?.full_name || ui("حسابي")}
+                      {displayUserName}
                     </span>
                     <ChevronDown className="hidden h-3.5 w-3.5 text-muted-foreground sm:block" />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-60" style={{ direction: "rtl" }}>
+                <DropdownMenuContent align="end" className="w-60" style={{ direction: dir }}>
                   <DropdownMenuLabel className="font-normal">
                     <div className="truncate text-sm font-semibold text-foreground">
                       {profileName || user?.user_metadata?.full_name || ui("صاحب الحساب")}
@@ -834,7 +948,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                     <Button
                       variant="outline"
                       size="icon"
-                      className="relative"
+                      className="relative h-9 w-9 rounded-xl"
                       aria-label={(ui("مركز التنبيهات: ") + (alertCount) + ui(" تنبيه"))}
                       title={ui("مركز التنبيهات")}
                     >
@@ -847,7 +961,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent
-                    dir={direction()}
+                    dir={dir}
                     align="end"
                     className="w-[min(22rem,calc(100vw-2rem))] p-0"
                   >
@@ -880,8 +994,6 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                   </PopoverContent>
                 </Popover>
               )}
-              <div className="hidden items-center gap-2 rounded-xl bg-primary/5 px-3 py-2 text-xs font-semibold text-primary sm:flex">
-                <Sparkles className="h-4 w-4" />{ui(" نظام إدارة موحد")}</div>
             </div>
           </header>
           {permissionError ? (
