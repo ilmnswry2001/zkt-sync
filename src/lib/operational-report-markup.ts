@@ -1,13 +1,13 @@
-import { ui } from "./ui-language";
+import { direction, ui } from "./ui-language";
 import { escapeHtml } from "./report-print";
-import { normalizeStaffAssignments } from "./planning-staff";
+import { normalizePersonName, normalizeStaffAssignments } from "./planning-staff";
 
 type ReportSpecialty = { specialty: string; quantity: number; notes?: string; heavy_equipment?: boolean; equipment_name?: string; equipment_quantity?: number };
 type ReportPlan = {
   id: string; site_name: string; request_date: string; requested_by_name: string; applicant_name: string;
   status: string; specialties: ReportSpecialty[]; assigned_staff: unknown;
   final_plan: { title?: string; notes?: string; specialties?: ReportSpecialty[] } | null;
-  engineer_notes?: string | null; management_notes?: string | null; planning_notes?: string | null;
+  request_notes?: string | null; engineer_notes?: string | null; management_notes?: string | null; planning_notes?: string | null;
 };
 
 function metric(label: string, value: unknown) {
@@ -18,30 +18,104 @@ function signatures(labels: string[]) {
   return `<div class="ops-signatures">${labels.map((label) => `<div><span>${escapeHtml(label)}</span><i></i></div>`).join("")}</div>`;
 }
 
-export function finalPlanReportMarkup(plan: ReportPlan, site?: { ctr_code?: string; location?: string | null }) {
-  const specialties = plan.final_plan?.specialties?.length ? plan.final_plan.specialties : plan.specialties;
-  const assignments = normalizeStaffAssignments(plan.assigned_staff);
-  const groups = specialties.map((item) => ({ item, group: assignments.find((group) => group.specialty === item.specialty) }));
-  const required = specialties.reduce((total, item) => total + Number(item.quantity || 0), 0);
-  const assigned = groups.reduce((total, { group }) => total + (group?.names.length ?? 0), 0);
-  const missing = groups.reduce((total, { item, group }) => total + Math.max(0, Number(item.quantity || 0) - (group?.names.length ?? 0)), 0);
-  const summary = groups.map(({ item, group }) => `<span><b>${escapeHtml(item.specialty)}</b><em>${group?.names.length ?? 0} / ${Number(item.quantity || 0)}</em></span>`).join("");
-  let rowNo = 0;
-  const rows = groups.map(({ item, group }) => {
-    const extras = [item.heavy_equipment ? `آلية: ${item.equipment_name || "مطلوبة"} · ${Math.max(1, Number(item.equipment_quantity) || 1)}` : "", item.notes].filter(Boolean).join(" · ");
-    const names = group?.names ?? [];
-    const heading = `<tr class="ops-group-row"><td colspan="5"><strong>${escapeHtml(item.specialty)}</strong><span>${ui("المطلوب ")}${Number(item.quantity || 0)} · الموزّع ${names.length}${extras ? ` · ${escapeHtml(extras)}` : ""}</span></td></tr>`;
-    return heading + (names.length ? names.map((name, index) => {
-      const employee = group?.employees.filter((employee) => employee.full_name === name)[names.slice(0, index).filter((previous) => previous === name).length];
-      return `<tr><td class="ops-num">${++rowNo}</td><td class="ops-name">${escapeHtml(name)}</td><td class="ops-num">${escapeHtml(employee?.employee_no || "—")}</td><td class="ops-phone">${escapeHtml(employee?.phone || "—")}</td><td>${escapeHtml(employee?.department_name || "—")}</td></tr>`;
-    }).join("") : `<tr><td colspan="5" class="ops-empty">${ui("لم تُدرج أسماء لهذا التخصص")}</td></tr>`);
+const planPrintText = (label: string) => escapeHtml(ui(label));
+const bidi = (value: unknown) => `<bdi>${escapeHtml(value)}</bdi>`;
+
+function planQuantity(value: unknown): number | null {
+  if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) return null;
+  const quantity = Number(value);
+  return Number.isSafeInteger(quantity) && quantity >= 0 ? quantity : null;
+}
+
+export function finalPlanReportMarkup(plan: ReportPlan, site?: { ctr_code?: string | null; location?: string | null }) {
+  const issued = plan.status === "finalized";
+  const original = new Map((plan.specialties ?? []).map(item => [normalizePersonName(item.specialty), item]));
+  const approved = new Map((issued ? plan.final_plan?.specialties ?? [] : []).map(item => [normalizePersonName(item.specialty), item]));
+  const assigned = new Map(normalizeStaffAssignments(plan.assigned_staff).map(group => [group.specialty, group]));
+  const specialties = [...new Set([...original.keys(), ...approved.keys(), ...assigned.keys()])].filter(Boolean);
+  const rows = specialties.map(specialty => {
+    const group = assigned.get(specialty);
+    const employees = group?.employees.filter(employee => Boolean(employee.full_name)) ?? [];
+    const employeeNames = new Set(employees.map(employee => employee.full_name.toLocaleLowerCase("ar")));
+    const legacyNames = group?.names.filter(name => !employeeNames.has(name.toLocaleLowerCase("ar"))) ?? [];
+    const people = [...employees.map(employee => ({ name: employee.full_name, number: employee.employee_no })),
+      ...legacyNames.map(name => ({ name, number: "" }))]
+      .sort((a, b) => a.name.localeCompare(b.name, "ar") || a.number.localeCompare(b.number));
+    return {
+      specialty, people,
+      original: planQuantity(original.get(specialty)?.quantity),
+      approved: planQuantity(approved.get(specialty)?.quantity),
+    };
+  });
+  const showBoth = issued && rows.some(row => row.original !== row.approved);
+  const quantity = (value: number | null) => value === null ? planPrintText("غير مدخل") : bidi(value);
+  const coverage = rows.map(row => {
+    const target = issued ? row.approved : row.original;
+    const count = row.people.length;
+    const remaining = target === null ? null : Math.max(0, target - count);
+    const label = target === null ? (issued ? "العدد المعتمد غير مدخل" : "لم يُطلب هذا التخصص")
+      : target === 0 && count === 0 ? "غير مطلوب"
+      : count === 0 ? "لم يُوزّع بعد"
+      : count < target ? "توزيع ناقص"
+      : count > target ? "أكثر من المطلوب" : "مكتمل";
+    return `<tr><th scope="row">${bidi(row.specialty)}</th>
+      ${showBoth ? `<td>${quantity(row.original)}</td>` : ""}
+      <td>${quantity(target)}</td><td>${bidi(count)}</td><td>${remaining === null ? "—" : bidi(remaining)}</td>
+      <td>${planPrintText(label)}</td></tr>`;
   }).join("");
-  const notes = [["ملاحظات المهندس", plan.engineer_notes], ["ملاحظات الخطة", plan.final_plan?.notes || plan.management_notes || plan.planning_notes]]
-    .filter(([, note]) => note && note !== "-").map(([label, note]) => `<div class="ops-note"><b>${label}</b><p>${escapeHtml(note)}</p></div>`).join("");
-  return `<section class="ops-report ops-sheet"><header class="ops-header"><div><span class="ops-kicker">${ui("EMAD_tc / إدارة المشاريع")}</span><h2>${escapeHtml(plan.final_plan?.title || `خطة العمل — ${plan.site_name}`)}</h2><p>${escapeHtml(plan.site_name)}${site?.location ? ` · ${escapeHtml(site.location)}` : ""}</p></div><div class="ops-document"><b>${plan.status === "finalized" ? "الخطة النهائية" : "كشف توزيع الكوادر"}</b><span>${escapeHtml(plan.request_date)}</span><small>${ui("مرجع ")}${escapeHtml(plan.id.slice(0, 8))}</small></div></header>
-  <div class="ops-details">${metric("طالب الخطة", plan.applicant_name || "—")}${metric("منشئ الطلب", plan.requested_by_name || "—")}${metric("كود التكلفة CTR", site?.ctr_code || "—")}</div>
-  <div class="ops-metrics">${metric("الكادر المطلوب", required)}${metric("الكادر الموزّع", assigned)}${metric("المتبقي", missing)}${metric("التخصصات", specialties.length)}</div>
-  <div class="ops-specialties">${summary}</div><h3>${ui("كشف الكادر")}</h3><table class="ops-roster"><thead><tr><th class="ops-num">#</th><th>${ui("اسم الموظف")}</th><th class="ops-num">${ui("الرقم الوظيفي")}</th><th>${ui("رقم الهاتف")}</th><th>${ui("القسم")}</th></tr></thead><tbody>${rows || '<tr><td colspan="5">لا توجد تخصصات</td></tr>'}</tbody></table>${notes}${signatures(["المهندس / طالب الخطة", "قسم التخطيط", "منسق الكوادر / الاعتماد"])}<footer class="ops-footer"><span>${ui("EMAD_tc · كشف الكوادر")}</span><span>${escapeHtml(plan.site_name)} / ${escapeHtml(plan.request_date)}</span></footer></section>`;
+  const roster = rows.flatMap(row => row.people.map(person =>
+    `<tr><td>${bidi(row.specialty)}</td><th scope="row">${bidi(person.name)}</th><td>${person.number ? bidi(person.number) : "—"}</td></tr>`,
+  )).join("");
+  const labels = ["التخصص", ...(showBoth ? ["الطلب الأصلي"] : []), issued ? "المعتمد" : "المطلوب", "المكلّف", "المتبقي", "الحالة"];
+  const scope = issued ? approved : original;
+  const equipmentUsesOriginal = issued && !Array.isArray(plan.final_plan?.specialties);
+  const equipment = [...(equipmentUsesOriginal ? original : scope).values()].filter(item => item.heavy_equipment);
+  const notes = [
+    ["ملاحظات الطلب", plan.request_notes], ["ملاحظات التخطيط", plan.planning_notes],
+    ["ملاحظات التوزيع", plan.management_notes], ["ملاحظات المهندس", plan.engineer_notes],
+    ["ملاحظات الإصدار", plan.final_plan?.notes],
+    ...[...scope.values()].map(item => [item.specialty, item.notes]),
+  ].filter(([, note], index, entries) => note?.trim() && note.trim() !== "-" &&
+    entries.findIndex(([, earlier]) => earlier?.trim() === note.trim()) === index);
+  const status = issued ? "خطة صادرة"
+    : plan.status === "requested" ? "لم تصدر · بانتظار موافقة التخطيط"
+    : plan.status === "planning_approved" ? "لم تصدر · قيد توزيع الكوادر"
+    : plan.status === "management_review" ? "لم تصدر · بانتظار الإصدار" : "الخطة لم تصدر";
+  const detail = (label: string, value: string) => `<div><dt>${planPrintText(label)}</dt><dd>${value}</dd></div>`;
+  const title = plan.final_plan?.title?.trim();
+  return `<section class="ops-report ops-sheet ops-plan" dir="${direction()}">
+    <header class="ops-plan-header">
+      <div><p class="ops-plan-brand"><bdi dir="ltr">EMAD_tc</bdi> · ${planPrintText("إدارة المشاريع")}</p>
+      <h2>${planPrintText("خطة عمل الموقع")}</h2>
+      <p class="ops-plan-project">${bidi(title || plan.site_name)}</p>
+      ${title && title !== plan.site_name ? `<p>${bidi(plan.site_name)}</p>` : ""}
+      ${site?.location ? `<p>${bidi(site.location)}</p>` : ""}</div>
+      <strong class="ops-plan-status">${planPrintText(status)}</strong>
+    </header>
+    <dl class="ops-plan-details">
+      ${detail("تاريخ التشغيل", `<time dir="ltr" datetime="${escapeHtml(plan.request_date)}">${escapeHtml(plan.request_date)}</time>`)}
+      ${detail("كود الموقع / CTR", site?.ctr_code ? bidi(site.ctr_code) : planPrintText("غير مدخل"))}
+      ${detail("طالب الخطة", bidi(plan.applicant_name || plan.requested_by_name || "—"))}
+    </dl>
+    <h3>${planPrintText("الكوادر المطلوبة")}</h3>
+    <table class="ops-plan-table ops-plan-coverage">
+      <colgroup><col class="ops-plan-trade">${labels.slice(1, -1).map(() => "<col>").join("")}<col class="ops-plan-state"></colgroup>
+      <thead><tr>${labels.map(label => `<th scope="col">${planPrintText(label)}</th>`).join("")}</tr></thead>
+      <tbody>${coverage || `<tr><td colspan="${labels.length}">${planPrintText("لا توجد تخصصات مطلوبة في هذه الخطة.")}</td></tr>`}</tbody>
+    </table>
+    <h3>${planPrintText("من المكلّف؟")}</h3>
+    ${!issued && roster ? `<p class="ops-plan-hint">${planPrintText("هذه الأسماء محفوظة في توزيع الخطة الحالية، والخطة لم تصدر بعد.")}</p>` : ""}
+    ${roster ? `<table class="ops-plan-table ops-plan-people">
+      <colgroup><col class="ops-plan-person-trade"><col><col class="ops-plan-person-number"></colgroup>
+      <thead><tr><th scope="col">${planPrintText("التخصص")}</th><th scope="col">${planPrintText("اسم المكلّف")}</th><th scope="col">${planPrintText("الرقم الوظيفي")}</th></tr></thead>
+      <tbody>${roster}</tbody>
+    </table>` : `<p class="ops-plan-empty">${planPrintText("لم يُكلّف أي شخص في هذه الخطة بعد.")}</p>`}
+    ${equipment.length ? `<h3>${planPrintText(equipmentUsesOriginal ? "الآليات المطلوبة أصلاً" : "الآليات")}</h3><table class="ops-plan-table"><thead><tr>
+      <th scope="col">${planPrintText("التخصص")}</th><th scope="col">${planPrintText("الآلية")}</th><th scope="col">${planPrintText("العدد")}</th>
+      </tr></thead><tbody>${equipment.map(item => `<tr><th scope="row">${bidi(item.specialty)}</th><td>${bidi(item.equipment_name || ui("غير محددة"))}</td><td>${quantity(planQuantity(item.equipment_quantity))}</td></tr>`).join("")}</tbody></table>` : ""}
+    ${notes.length ? `<h3>${planPrintText("الملاحظات")}</h3>${notes.map(([label, note]) => `<div class="ops-plan-note"><strong>${bidi(label)}</strong><p dir="auto">${escapeHtml(note)}</p></div>`).join("")}` : ""}
+    ${issued ? signatures(["طالب الخطة", "قسم التخطيط", "مسؤول توزيع الكوادر"].map(label => String(ui(label)))) : ""}
+  </section>`;
 }
 
 type WorkshopLine = { attended: boolean; role_label: string | null; employee_no_snapshot: string; employee_name_snapshot: string };

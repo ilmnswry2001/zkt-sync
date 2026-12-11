@@ -46,6 +46,48 @@ body:has(.ops-report) > h1 { display: none; }
 .ops-footer { display: flex; justify-content: space-between; gap: 15px; color: var(--report-muted); border-top: 1px solid var(--report-line); padding: 8px 0; font-size: 9px; break-inside: avoid; }
 @media print { body:has(.ops-report) { padding: 0; } .ops-report { print-color-adjust: exact; -webkit-print-color-adjust: exact; } @page { size: A4 portrait; margin: 12mm; } }
 
+.ops-plan {
+  --report-ink: #161616;
+  --report-paper: #fff;
+  --report-muted: #414141;
+  --report-line: #a7a7a7;
+  color: var(--report-ink);
+  font-size: 10pt;
+  overflow-wrap: anywhere;
+}
+body:has(.ops-plan) { background: #fff; }
+.ops-plan-header { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 31%); align-items: start; gap: 16px; border-bottom: 2px solid #222; padding-bottom: 10px; break-inside: avoid; }
+.ops-plan-header p { margin: 2px 0; color: var(--report-muted); }
+.ops-plan-header .ops-plan-brand { font-size: 9pt; }
+.ops-plan-header h2 { margin: 3px 0; font-size: 21pt; color: var(--report-ink); }
+.ops-plan-header .ops-plan-project { font-size: 12pt; font-weight: 700; color: var(--report-ink); }
+.ops-plan-status { padding: 5px 8px; border: 1px solid #525252; text-align: center; font-size: 9pt; }
+.ops-plan-details { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 10px 0 12px; break-inside: avoid; }
+.ops-plan-details > div { padding: 5px 8px; border: 1px solid var(--report-line); }
+.ops-plan-details dt { font-size: 8.5pt; color: var(--report-muted); }
+.ops-plan-details dd { margin: 2px 0 0; font-weight: 700; }
+.ops-plan h3 { font-size: 12pt; margin-block: 12px 5px; break-after: avoid; }
+.ops-plan .ops-plan-table { margin: 0 0 12px; table-layout: fixed; font-size: 9.5pt; color: var(--report-ink); }
+.ops-plan-table thead { display: table-header-group; }
+.ops-plan-table tr { break-inside: avoid; page-break-inside: avoid; background: white; }
+.ops-plan .ops-plan-table th, .ops-plan .ops-plan-table td { border-color: var(--report-line); padding: 4px 7px; vertical-align: middle; overflow-wrap: anywhere; }
+.ops-plan .ops-plan-table th { color: var(--report-ink); background: #fff; font-weight: 700; }
+.ops-plan .ops-plan-table thead th { background: #ededed; border-bottom: 1.5px solid #525252; }
+.ops-plan-coverage .ops-plan-trade { width: 30%; }
+.ops-plan-coverage .ops-plan-state { width: 22%; }
+.ops-plan-coverage :is(th, td):not(:first-child, :last-child) { text-align: center; }
+.ops-plan-people .ops-plan-person-trade { width: 29%; }
+.ops-plan-people .ops-plan-person-number { width: 20%; }
+.ops-plan-hint, .ops-plan-empty, .ops-plan-note p { color: var(--report-muted); }
+.ops-plan-hint { break-after: avoid; }
+.ops-plan-empty { padding: 6px 8px; border: 1px solid var(--report-line); }
+.ops-plan-note { padding: 4px 8px; margin-block: 4px; border-inline-start: 2px solid var(--report-line); }
+.ops-plan-note strong { display: block; break-after: avoid; }
+.ops-plan-note p { margin: 2px 0; white-space: pre-wrap; }
+.ops-plan .ops-signatures { margin-block: 10px 0; }
+.ops-plan .ops-signatures i { height: 23px; }
+.ops-plan + .ops-plan { break-before: page; page-break-before: always; }
+
 .ops-summary-header { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 10px 0 18px; border-bottom: 2px solid #173030; break-inside: avoid; }
 .ops-summary-header h2 { color: #173030; font-size: 28px; margin: 0 0 6px; }
 .ops-summary-header time { display: inline-block; color: #526567; font-size: 12px; font-variant-numeric: tabular-nums; }

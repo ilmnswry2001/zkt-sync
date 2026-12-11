@@ -57,7 +57,8 @@ import {
   parsePersonNames,
   type StaffAssignmentGroup,
 } from "@/lib/planning-staff";
-import { escapeHtml, printReport } from "@/lib/report-print";
+import { printReport } from "@/lib/report-print";
+import { finalPlanReportMarkup } from "@/lib/operational-report-markup";
 
 type Site = {
   id: string;
@@ -156,43 +157,6 @@ const siteStatusLabel: Record<string, string> = {
 
 function planCreatorLabel(plan: SiteWorkPlan) {
   return plan.requested_by_name?.trim() || "حساب غير محدد";
-}
-
-function planPdfMarkup(plan: SiteWorkPlan, site?: Site) {
-  const specialties = plan.final_plan?.specialties ?? plan.specialties ?? [];
-  const assigned = new Map(plan.assigned_staff.map((group) => [group.specialty, group.names]));
-  const totalRequired = specialties.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
-  const totalAssigned = specialties.reduce(
-    (sum, item) => sum + (assigned.get(item.specialty)?.length ?? 0),
-    0,
-  );
-  const rows = specialties
-    .map((item) => {
-      const names = assigned.get(item.specialty) ?? [];
-      const color = item.color || "#0f766e";
-      return `<tr>
-      <td style="border-right:5px solid ${escapeHtml(color)}"><strong>${escapeHtml(item.specialty)}</strong><br><span style="color:#64748b;font-size:11px">${item.heavy_equipment ? `آلية: ${escapeHtml(item.equipment_name || "مطلوبة")} · العدد ${Math.max(1, Number(item.equipment_quantity) || 1)}` : ""}</span></td>
-      <td style="text-align:center;font-weight:700">${Number(item.quantity || 0)}</td>
-      <td>${names.length ? names.map((name) => `<span class="name-chip" style="border-color:${escapeHtml(color)};color:${escapeHtml(color)}">${escapeHtml(name)}</span>`).join(" ") : '<span style="color:#94a3b8">لم يتم تخصيص أسماء</span>'}</td>
-    </tr>`;
-    })
-    .join("");
-
-  return `<section class="plan-sheet">
-    <header class="plan-header">
-      <div><div class="eyebrow">${ui("الخطة النهائية المعتمدة")}</div><h2>${escapeHtml(plan.final_plan?.title || `الخطة النهائية - ${plan.site_name}`)}</h2><p>${escapeHtml(plan.site_name)}${site?.ctr_code ? ` · CTR ${escapeHtml(site.ctr_code)}` : ""}</p></div>
-      <div class="status">${escapeHtml(planStatusLabel[plan.status])}</div>
-    </header>
-    <div class="meta-grid">
-      <div><span>${ui("تاريخ الخطة")}</span><strong>${escapeHtml(plan.request_date)}</strong></div>
-      <div><span>${ui("منشئ الخطة")}</span><strong>${escapeHtml(planCreatorLabel(plan))}</strong></div>
-      <div><span>${ui("طالب الخطة")}</span><strong>${escapeHtml(plan.applicant_name || "غير محدد")}</strong></div>
-      <div><span>${ui("إجمالي المطلوب")}</span><strong>${totalRequired}</strong></div>
-      <div><span>${ui("الأسماء المخصصة")}</span><strong>${totalAssigned}</strong></div>
-    </div>
-    <table class="plan-table"><thead><tr><th>${ui("التخصص")}</th><th>${ui("المطلوب")}</th><th>${ui("الأسماء المخصصة")}</th></tr></thead><tbody>${rows || `<tr><td colspan="3">${ui("لا توجد تخصصات")}</td></tr>`}</tbody></table>
-    <div class="note"><strong>${ui("ملاحظات المهندس:")}</strong> ${escapeHtml(plan.engineer_notes || plan.final_plan?.notes || plan.management_notes || plan.planning_notes || "لا توجد ملاحظات")}</div>
-  </section>`;
 }
 
 function newPlanSpecialty(index = 0): WorkPlanSpecialty {
@@ -526,7 +490,7 @@ export default function PlanningPage({ userId }: { userId: string }) {
   const exportPlanPdf = (plan: SiteWorkPlan) => {
     const ok = printReport(
       `الخطة النهائية - ${plan.site_name}`,
-      `<div class="pdf-report">${planPdfMarkup(
+      `<div class="pdf-report">${finalPlanReportMarkup(
         plan,
         sites.find((site) => site.id === plan.site_id),
       )}</div>`,
@@ -543,7 +507,7 @@ export default function PlanningPage({ userId }: { userId: string }) {
       "الخطط النهائية المعتمدة",
       `<div class="pdf-report">${finalPlans
         .map((plan) =>
-          planPdfMarkup(
+          finalPlanReportMarkup(
             plan,
             sites.find((site) => site.id === plan.site_id),
           ),
