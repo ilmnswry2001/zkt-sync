@@ -5215,6 +5215,7 @@ export type Database = {
       }
       stock_counts: {
         Row: {
+          status: string | null
           count_date: string
           created_at: string
           created_by: string | null
@@ -5224,6 +5225,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          status?: string | null
           count_date?: string
           created_at?: string
           created_by?: string | null
@@ -5232,6 +5234,7 @@ export type Database = {
           warehouse_id: string
         }
         Update: {
+          status?: string | null
           count_date?: string
           created_at?: string
           created_by?: string | null
@@ -5264,6 +5267,7 @@ export type Database = {
           movement_date: string
           movement_type: string
           notes: string | null
+          unit_cost: number | null
           qty_delta: number
           related_warehouse_id: string | null
           site_id: string | null
@@ -5284,6 +5288,7 @@ export type Database = {
           movement_date?: string
           movement_type: string
           notes?: string | null
+          unit_cost?: number | null
           qty_delta: number
           related_warehouse_id?: string | null
           site_id?: string | null
@@ -5303,6 +5308,7 @@ export type Database = {
           movement_date?: string
           movement_type?: string
           notes?: string | null
+          unit_cost?: number | null
           qty_delta?: number
           related_warehouse_id?: string | null
           site_id?: string | null
@@ -6550,6 +6556,12 @@ export type Database = {
         Returns: boolean
       }
       can_manage_employee_goal: { Args: { _goal_id: string }; Returns: boolean }
+      warehouse_stock_balances: { Args: Record<never, never>; Returns: {warehouse_id: string; item_id: string; qty: number; last_movement_date: string}[] }
+      warehouse_tool_custody: { Args: Record<never, never>; Returns: {warehouse_id: string; employee_id: string; item_id: string; qty: number; last_issued_at: string; full_name: string | null; employee_no: string | null}[] }
+      warehouse_balance_report: { Args: {_warehouse_id?: string; _term?: string}; Returns: {id:string; name:string; code:string|null; kind:string; unit:string; unit_cost:number; min_qty:number; is_active:boolean; qty:number; by_warehouse:Record<string,number>}[] }
+      warehouse_metrics: { Args: Record<never, never>; Returns: {stock_value: number; low_count: number; custody_qty: number; movement_count: number}[] }
+      warehouse_employee_search: { Args: {_term: string}; Returns: {id: string; full_name: string; employee_no: string}[] }
+      post_stock_count: { Args: {_warehouse_id: string; _notes: string; _lines: Json}; Returns: string }
       can_manage_stock: { Args: { _uid: string }; Returns: boolean }
       can_manage_work_task: { Args: { _task_id: string }; Returns: boolean }
       can_read_self_attendance_employee: {

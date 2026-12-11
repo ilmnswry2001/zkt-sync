@@ -10,8 +10,7 @@ function escapeHtml(value: unknown): string {
   );
 }
 
-export function printReport(title: string, body: string) {
-  const printWindow = window.open("about:blank", "_blank", "width=1100,height=800");
+export function printReport(title: string, body: string, printWindow = window.open("about:blank", "_blank", "width=1100,height=800")) {
   if (!printWindow) return false;
   printWindow.opener = null;
   const computed = getComputedStyle(document.documentElement);

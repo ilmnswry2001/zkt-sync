@@ -99,6 +99,13 @@
       "when": 1796933575676,
       "tag": "0013_employee_inactivity_rule",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796979600000,
+      "tag": "0014_warehouse_operations",
+      "breakpoints": true
     }
   ]
 }
