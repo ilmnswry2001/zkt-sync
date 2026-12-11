@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -477,7 +477,7 @@ function EmployeesPage() {
   });
 
   return (
-    <div className="space-y-6">
+    <div dir={direction()} className="min-w-0 space-y-6">
       <Dialog open={!!blockedDeletion} onOpenChange={open => { if (!open && !updateStatus.isPending) setBlockedDeletion(null); }}>
         <DialogContent dir={direction()}>
           <DialogHeader><DialogTitle>{ui("تعذّر حذف ملف الموظف")}</DialogTitle></DialogHeader>
@@ -493,19 +493,21 @@ function EmployeesPage() {
           </>}
         </DialogContent>
       </Dialog>
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-5">
+      <Tabs dir={direction()} value={activeTab} onValueChange={setActiveTab} className="space-y-5">
         <TabsList className="grid h-auto w-full grid-cols-1 gap-2 bg-transparent sm:w-fit sm:grid-cols-3">
           <TabsTrigger value="directory" className="min-h-11 rounded-xl border">{ui("دليل الموظفين")}</TabsTrigger>
           <TabsTrigger value="personal" className="min-h-11 rounded-xl border">{ui("التقرير الشخصي")}</TabsTrigger>
           <TabsTrigger value="documents" className="min-h-11 whitespace-normal rounded-xl border">{ui("المستندات والأوامر الإدارية")}</TabsTrigger>
         </TabsList>
         <TabsContent value="directory" className="mt-0 space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col gap-4 rounded-xl border bg-card p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6">
         <div>
-          <h1 className="text-3xl font-bold">{ui("الموظفون")}</h1>
-          <p className="text-muted-foreground mt-1">{ui("إجمالي: ")}{totalCount}{ui(" موظف")}</p>
+          <h1 className="text-2xl font-bold sm:text-3xl">{ui("الموظفون")}</h1>
+          {!directoryError && (!isFetching || directoryQuery.data) && (
+            <p className="mt-1 text-sm text-muted-foreground">{ui("إجمالي: ")}<span className="font-semibold tabular-nums text-foreground">{totalCount}</span>{ui(" موظف")}</p>
+          )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <input id="emp-excel" type="file" accept=".xlsx,.xls" className="hidden"
             onChange={(e) => { const f = e.target.files?.[0]; e.currentTarget.value = ""; if (f) handleExcel(f); }} />
           <Button variant="outline" disabled={importing} onClick={() => document.getElementById("emp-excel")?.click()}>
@@ -581,11 +583,11 @@ function EmployeesPage() {
           if (o) setOpen(true);
           else if (!save.isPending) closeEmployeeDialog();
         }}>
-          <DialogTrigger asChild><Button><Plus className="w-4 h-4 ml-2" />{ui(" موظف جديد")}</Button></DialogTrigger>
-          <DialogContent dir={direction()} className="flex max-h-[92vh] max-w-5xl flex-col overflow-hidden rounded-2xl border-0 p-0 shadow-2xl">
-            <DialogHeader className="shrink-0 border-b bg-gradient-to-l from-teal-950 via-teal-800 to-cyan-700 px-6 py-5 text-white">
-              <DialogTitle className="text-xl text-white">{editing ? ui("تحديث بيانات الموظف") : ui("إضافة موظف جديد")}</DialogTitle>
-              <p className="text-sm text-teal-50/80">{ui("ابدأ بالبيانات الأساسية والتكليف؛ بقية التفاصيل اختيارية ويمكن إضافتها لاحقاً.")}</p>
+          <DialogTrigger asChild><Button className="order-first"><Plus />{ui("إضافة موظف")}</Button></DialogTrigger>
+          <DialogContent dir={direction()} className="flex max-h-[92dvh] w-[calc(100%-1rem)] max-w-5xl flex-col gap-0 overflow-hidden rounded-xl p-0 [&>button:last-child]:end-4 [&>button:last-child]:right-auto">
+            <DialogHeader className="shrink-0 border-b bg-muted/40 py-4 ps-4 pe-12 text-start sm:ps-6">
+              <DialogTitle className="text-xl">{editing ? ui("تحديث بيانات الموظف") : ui("إضافة موظف جديد")}</DialogTitle>
+              <DialogDescription>{ui("ابدأ بالبيانات الأساسية والتكليف؛ بقية التفاصيل اختيارية ويمكن إضافتها لاحقاً.")}</DialogDescription>
             </DialogHeader>
             <form onSubmit={(e) => {
               e.preventDefault();
@@ -640,7 +642,8 @@ function EmployeesPage() {
                 employee_import_data: { ...(editing?.employee_import_data ?? {}), ...sourceFields },
                 ...sourceColumns,
               });
-            }} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-6">
+            }} className="flex min-h-0 flex-1 flex-col">
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 sm:p-6 [&_label+input]:mt-2 [&_label+textarea]:mt-2 [&_label+button[role=combobox]]:mt-2">
               {!editing && (
                 <section className="space-y-3 rounded-xl border bg-card p-4 shadow-sm">
                   <Label htmlFor="employee-message" className="font-semibold">{ui("لصق رسالة الموظف")}</Label>
@@ -894,9 +897,10 @@ function EmployeesPage() {
               </section>
                 </div>
               </details>
-              <div className="sticky bottom-0 -mx-6 -mb-6 flex flex-col-reverse gap-2 border-t bg-background/95 p-4 backdrop-blur sm:flex-row sm:justify-end">
+              </div>
+              <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t bg-background p-3 sm:px-6">
                 <Button type="button" variant="outline" disabled={save.isPending} onClick={closeEmployeeDialog}>{ui("إلغاء")}</Button>
-                <Button type="submit" className="min-w-36 bg-gradient-to-l from-teal-800 to-emerald-600 shadow-md" disabled={save.isPending || (isAdmin && !!editing && (employeeSiteAccessQuery.isLoading || employeeSiteAccessQuery.isError))}>{save.isPending ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : null}{save.isPending ? ui("جارٍ الحفظ...") : editing ? ui("حفظ التعديلات") : ui("حفظ بيانات الموظف")}</Button>
+                <Button type="submit" disabled={save.isPending || (isAdmin && !!editing && (employeeSiteAccessQuery.isLoading || employeeSiteAccessQuery.isError))}>{save.isPending && <Loader2 className="animate-spin" />}{save.isPending ? ui("جارٍ الحفظ...") : editing ? ui("حفظ التعديلات") : ui("حفظ بيانات الموظف")}</Button>
               </div>
             </form>
           </DialogContent>
@@ -911,48 +915,58 @@ function EmployeesPage() {
           </CardContent>
         </Card>
       )}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle>{ui("القائمة")}</CardTitle>
-          <div className="relative w-full max-w-80">
-            <Search className="absolute right-3 top-3 w-4 h-4 text-muted-foreground" />
-            <Input aria-label={ui("بحث في دليل الموظفين")} placeholder={ui("الاسم، الرقم، الهوية، البصمة، الهاتف أو البريد")} className="pr-9" value={filters.search} onChange={e => changeFilter("search", e.target.value)} />
+      <Card className="min-w-0">
+        <CardHeader className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+          <CardTitle>{ui("دليل الموظفين")}</CardTitle>
+          <div className="relative w-full sm:max-w-sm">
+            <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-3 size-4 text-muted-foreground" />
+            <Input type="search" aria-label={ui("بحث في دليل الموظفين")} placeholder={ui("الاسم، الرقم، الهوية، البصمة، الهاتف أو البريد")} className="min-h-10 ps-9" value={filters.search} onChange={e => changeFilter("search", e.target.value)} />
           </div>
         </CardHeader>
-        <CardContent>
-          <div className="mb-4 flex flex-wrap items-start gap-4">
-            <details><summary className="cursor-pointer py-2 font-medium">{ui("تخصيص الأعمدة")}</summary><div className="grid grid-cols-2 gap-3 rounded-md border p-3">
-              {columnKeys.map(key => <label key={key} className="flex items-center gap-2"><input type="checkbox" checked={columns.includes(key)} disabled={columns.length === 1 && columns[0] === key} onChange={e => chooseColumns(e.target.checked ? [...columns,key] : columns.filter(col => col !== key))} />{ui(directoryColumns[key])}</label>)}
-              <Button variant="ghost" onClick={() => chooseColumns(defaultColumns)}>{ui("استعادة الأعمدة الافتراضية")}</Button>
-            </div></details>
+        <CardContent className="space-y-4 p-3 pt-0 sm:p-6 sm:pt-0">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <details className="min-w-0">
+              <summary className="cursor-pointer rounded-md px-2 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-ring">{ui("تخصيص الأعمدة")}</summary>
+              <div className="mt-1 grid grid-cols-2 gap-3 rounded-md border p-3">
+                {columnKeys.map(key => <label key={key} className="flex items-center gap-2"><input type="checkbox" checked={columns.includes(key)} disabled={columns.length === 1 && columns[0] === key} onChange={e => chooseColumns(e.target.checked ? [...columns,key] : columns.filter(col => col !== key))} />{ui(directoryColumns[key])}</label>)}
+                <Button className="col-span-2 justify-self-start" variant="ghost" onClick={() => chooseColumns(defaultColumns)}>{ui("استعادة الأعمدة الافتراضية")}</Button>
+              </div>
+            </details>
+            <Button size="sm" variant="ghost" disabled={!Object.values(filters).some(Boolean)} onClick={() => setFilters(emptyFilters)}><RotateCcw />{ui("مسح كل الفلاتر")}</Button>
           </div>
-          <Table dir={direction()} aria-busy={isFetching}>
-            <TableHeader>
-              <TableRow>{visibleColumns.map(key => <TableHead key={key}>{ui(directoryColumns[key])}</TableHead>)}
-                <TableHead>{ui("الإجراءات ")}{isFetching && <Loader2 aria-label={ui("جارٍ تحديث النتائج")} className="inline size-3.5 animate-spin text-muted-foreground" />}</TableHead>
-              </TableRow>
-              <TableRow>
-                {visibleColumns.map(key => {
-                  const label = `${ui("تصفية حسب")} ${ui(directoryColumns[key])}`;
+          <details className="rounded-lg border bg-muted/25">
+            <summary className="cursor-pointer rounded-lg px-3 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-ring">{ui("فلاتر الموظفين")}</summary>
+            <div className="grid gap-3 border-t p-3 sm:grid-cols-2 lg:grid-cols-3">
+                {columnKeys.map(key => {
+                  const label = ui(directoryColumns[key]);
                   let control;
                   if (key === "department" || key === "pay" || key === "status") {
-                    control = <select aria-label={ui(label)} className="h-8 w-full rounded-md border border-input bg-background px-1 text-xs" value={filters[key]} onChange={e => changeFilter(key, e.target.value)}>
+                    control = <select aria-label={label} className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm focus-visible:outline focus-visible:outline-ring" value={filters[key]} onChange={e => changeFilter(key, e.target.value)}>
                       <option value="">{ui("الكل")}</option>
                       {options[key].map(([value, name]) => <option key={value} value={value}>{key === "department" ? name : ui(name)}</option>)}
                     </select>;
                   } else if (key === "hire_date") {
-                    control = <div className="flex gap-1">{(["from", "to"] as const).map(edge =>
-                      <Input key={edge} type="date" aria-label={edge === "from" ? ui("تاريخ المباشرة من") : ui("تاريخ المباشرة إلى")} className="h-8 w-32 px-1 text-xs" value={filters[edge]} onChange={e => changeFilter(edge, e.target.value)} />
+                    control = <div className="grid grid-cols-2 gap-2">{(["from", "to"] as const).map(edge =>
+                      <label key={edge} className="min-w-0 text-xs text-muted-foreground">
+                        {edge === "from" ? ui("من") : ui("إلى")}
+                        <Input type="date" aria-label={edge === "from" ? ui("تاريخ المباشرة من") : ui("تاريخ المباشرة إلى")} className="mt-1 min-w-0 px-1 text-xs" value={filters[edge]} onChange={e => changeFilter(edge, e.target.value)} />
+                      </label>
                     )}</div>;
                   } else {
                     control = <div className="relative">
-                      <Input aria-label={ui(label)} placeholder={ui("بحث…")} inputMode={key === "device" ? "numeric" : undefined} className="h-8 ps-2 pe-6 text-xs" value={filters[key]} onChange={e => changeFilter(key, e.target.value)} />
+                      <Input aria-label={label} placeholder={ui("بحث…")} inputMode={key === "device" ? "numeric" : undefined} className="pe-7" value={filters[key]} onChange={e => changeFilter(key, e.target.value)} />
                       {filters[key] && <button type="button" aria-label={(ui("مسح فلتر ") + ui(directoryColumns[key]))} className="absolute end-1 top-1/2 -translate-y-1/2 p-0.5 text-muted-foreground hover:text-foreground" onClick={() => changeFilter(key, "")}><X className="size-3.5" /></button>}
                     </div>;
                   }
-                  return <TableHead key={key} className="h-10 min-w-24 px-2">{control}</TableHead>;
+                  return <div key={key} className="min-w-0 space-y-1"><div className="text-sm font-medium">{label}</div>{control}</div>;
                 })}
-                <TableHead><Button size="sm" variant="ghost" onClick={() => setFilters(emptyFilters)}><RotateCcw className="size-3.5" />{ui("مسح كل الفلاتر")}</Button></TableHead>
+            </div>
+          </details>
+          <div className="overflow-hidden rounded-lg border">
+          <Table dir={direction()} aria-busy={isFetching}>
+            <TableHeader className="bg-muted/50">
+              <TableRow>{visibleColumns.map(key => <TableHead key={key} className="whitespace-nowrap">{ui(directoryColumns[key])}</TableHead>)}
+                <TableHead>{ui("الإجراءات ")}{isFetching && <Loader2 aria-label={ui("جارٍ تحديث النتائج")} className="inline size-3.5 animate-spin text-muted-foreground" />}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody showAllRows>
@@ -987,11 +1001,21 @@ function EmployeesPage() {
                   </TableCell>
                 </TableRow>
               ))}
-              {(directoryError || !filtered.length) && <TableRow><TableCell colSpan={columns.length + 1} className="text-center text-muted-foreground py-8">{directoryError ? ui("تعذر تحميل الموظفين") : isFetching ? ui("جارٍ تحميل الموظفين…") : ui("لا يوجد موظفون مطابقون")}</TableCell></TableRow>}
+              {(directoryError || !filtered.length) && (
+                <TableRow><TableCell colSpan={columns.length + 1} className="py-8 text-center text-muted-foreground">
+                  {directoryError ? (
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <span role="alert">{ui("تعذر تحميل الموظفين")}</span>
+                      <Button size="sm" variant="outline" disabled={isFetching} onClick={() => void directoryQuery.refetch()}>{ui("إعادة المحاولة")}</Button>
+                    </div>
+                  ) : <span role="status">{isFetching ? ui("جارٍ تحميل الموظفين…") : ui("لا يوجد موظفون مطابقون")}</span>}
+                </TableCell></TableRow>
+              )}
             </TableBody>
           </Table>
-          <div className="mt-4 flex items-center justify-center gap-3">
-            <p className="text-xs text-muted-foreground">{ui("يتم عرض ")}{filtered.length}{ui(" من إجمالي ")}{matchCount}{ui(" موظف مطابق للفلترة")}</p>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {!directoryError && directoryQuery.data && <p className="text-xs tabular-nums text-muted-foreground" role="status">{ui("يتم عرض ")}{filtered.length}{ui(" من إجمالي ")}{matchCount}{ui(" موظف مطابق للفلترة")}</p>}
             {directoryQuery.hasNextPage && (
               <Button variant="outline" size="sm" disabled={isFetching} onClick={() => directoryQuery.fetchNextPage()}>
                 {isFetching ? <Loader2 className="w-4 h-4 animate-spin" /> : ui("عرض المزيد")}
