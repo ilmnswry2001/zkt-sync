@@ -1,4 +1,7 @@
 ALTER TABLE public.site_work_plans ADD COLUMN IF NOT EXISTS submission_key uuid;
+ALTER TABLE public.site_work_plans ADD COLUMN IF NOT EXISTS applicant_name text;
+ALTER TABLE public.site_work_plans ADD COLUMN IF NOT EXISTS engineer_notes text;
+ALTER TABLE public.plan_staffing_permissions ADD COLUMN IF NOT EXISTS can_approve boolean NOT NULL DEFAULT false;
 ALTER TABLE public.site_work_plans ADD COLUMN IF NOT EXISTS ctr_overrun_reason text
   CHECK (ctr_overrun_reason IS NULL OR (
     char_length(ctr_overrun_reason) <= 1000 AND ctr_overrun_reason ~ '[^[:space:]]'
@@ -16,6 +19,39 @@ CREATE TABLE public.site_work_plan_decisions (
 );
 ALTER TABLE public.site_work_plan_decisions ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.site_work_plan_decisions FROM PUBLIC, anon, authenticated;
+
+-- Some installations have the base plans table but skipped the workflow hardening migration.
+DO $compat$
+BEGIN
+  IF to_regprocedure('public.can_approve_site_work_plans(uuid)') IS NULL THEN
+    EXECUTE $create$
+      CREATE FUNCTION public.can_approve_site_work_plans(_user_id uuid)
+      RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+      AS $body$
+        SELECT public.is_admin(_user_id)
+          OR public.has_role(_user_id, 'hr')
+          OR public.has_role(_user_id, 'supervisor')
+          OR public.has_role(_user_id, 'department_manager');
+      $body$;
+    $create$;
+    REVOKE ALL ON FUNCTION public.can_approve_site_work_plans(uuid) FROM PUBLIC, anon;
+    GRANT EXECUTE ON FUNCTION public.can_approve_site_work_plans(uuid) TO authenticated, service_role;
+  END IF;
+  IF to_regprocedure('public.can_operate_site_work_plans(uuid)') IS NULL THEN
+    EXECUTE $create$
+      CREATE FUNCTION public.can_operate_site_work_plans(_user_id uuid)
+      RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+      AS $body$
+        SELECT public.can_approve_site_work_plans(_user_id)
+          OR public.has_role(_user_id, 'engineer')
+          OR public.has_role(_user_id, 'site_admin');
+      $body$;
+    $create$;
+    REVOKE ALL ON FUNCTION public.can_operate_site_work_plans(uuid) FROM PUBLIC, anon;
+    GRANT EXECUTE ON FUNCTION public.can_operate_site_work_plans(uuid) TO authenticated, service_role;
+  END IF;
+END;
+$compat$;
 
 CREATE FUNCTION public.current_work_plan_permissions()
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
@@ -114,6 +150,11 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+
+DROP TRIGGER IF EXISTS trg_guard_site_work_plan_workflow ON public.site_work_plans;
+CREATE TRIGGER trg_guard_site_work_plan_workflow
+BEFORE UPDATE ON public.site_work_plans
+FOR EACH ROW EXECUTE FUNCTION public.guard_site_work_plan_workflow();
 
 -- Request creation is restricted to the authenticated, idempotent RPC.
 DROP POLICY IF EXISTS "Site work plans write access" ON public.site_work_plans;
