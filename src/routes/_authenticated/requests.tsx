@@ -49,7 +49,7 @@ export const Route = createFileRoute("/_authenticated/requests")({
 });
 
 function RequestsPage() {
-  const { roles, isAdmin, isHR, isCompanyManager } = useAuth();
+  const { roles, isAdmin, isHR, isCompanyManager, user } = useAuth();
   const [stage, setStage] = useState<RequestStage>("planning");
   const canPlan =
     isAdmin ||
@@ -120,7 +120,7 @@ function RequestsPage() {
         {canViewPlans && (
           <TabsContent value="plans">
             <Suspense fallback={<p className="py-8 text-center text-sm text-muted-foreground">{ui("جارٍ تحميل الخطط...")}</p>}>
-              <ProjectPlansView />
+              {user && <ProjectPlansView userId={user.id} />}
             </Suspense>
           </TabsContent>
         )}

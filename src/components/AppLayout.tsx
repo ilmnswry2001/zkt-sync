@@ -192,6 +192,14 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     permissionError,
   } = useAuth();
   const navigate = useNavigate();
+  const planningMembership = useQuery({
+    queryKey: ["planning-department-membership", user?.id],
+    enabled: Boolean(user),
+    queryFn: async () => {
+      const { data } = await supabase.rpc("is_planning_department_member" as never);
+      return data === true;
+    },
+  });
   const operationalAlertsQuery = useOperationalAlerts();
   const operationalAlerts = operationalAlertsQuery.data?.recent ?? [];
   const alertCount = operationalAlertsQuery.data?.count ?? 0;
@@ -230,7 +238,8 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const blocked =
     !permissionsLoading &&
     !!allowedSections &&
-    pathname !== "/profile" && pathname !== "/system-map" &&
+    pathname !== "/profile" && pathname !== "/system-map" && pathname !== "/project-plans" &&
+    !((planningMembership.data || planningMembership.isPending) && (pathname === "/planning" || pathname === "/projects")) &&
     !allowedSections.some(
       (p) =>
         pathname === p ||
@@ -240,8 +249,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         (p === "/certifications" && pathname === "/form-center"),
     );
   useEffect(() => {
-    if (blocked && allowedSections?.[0]) navigate({ to: allowedSections[0] as any });
-  }, [blocked, allowedSections, navigate]);
+    if (blocked && pathname === "/planning") void navigate({ to: "/project-plans" });
+    else if (blocked && allowedSections?.[0]) void navigate({ to: allowedSections[0] as any });
+  }, [blocked, allowedSections, navigate, pathname]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [themeMode, setThemeMode] = useState<"light" | "dark">("light");
@@ -284,6 +294,8 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       (item.to === "/planning" && pathname === "/project-plans"),
   );
   const visibleNav = nav.filter((item) => {
+    if (item.to === "/planning" && user) return true;
+    if (item.to === "/projects" && planningMembership.data) return true;
     if (item.to === "/vehicle-tracking" && !roles.some((r) => ["admin", "hr", "site_admin", "security_guard"].includes(r))) return false;
     if (item.to === "/staff-dispatch" && !canUseStaffDispatch(roles)) return false;
     if (item.to !== "/system-map" && !canAccessSection(item.to) && !(item.to === "/attendance-forms" && canAccessSection("/forms"))) return false;

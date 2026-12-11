@@ -40,7 +40,7 @@ export const Route = createFileRoute("/_authenticated/departments")({
   component: DepartmentsPage,
 });
 
-type Department = { id: string; name: string; description: string | null; manager_user_id: string | null };
+type Department = { id: string; name: string; description: string | null; manager_user_id: string | null; is_planning_department?: boolean };
 type Employee = {
   id: string;
   employee_no: string;
@@ -70,9 +70,10 @@ function DepartmentsPage() {
   const query = useQuery({
     queryKey: ["departments", "overview"],
     queryFn: async () => {
-      const departmentsResult = await db.from("departments").select("id, name, description").order("name");
+      const departmentsResult = await db.from("departments").select("id, name, description, is_planning_department").order("name");
       if (departmentsResult.error) throw departmentsResult.error;
-      const departmentIds = (departmentsResult.data ?? []).map((department: { id: string }) => department.id);
+      const departmentRows = (departmentsResult.data ?? []) as unknown as Omit<Department, "manager_user_id">[];
+      const departmentIds = departmentRows.map(department => department.id);
       const [employeesResult, profilesResult, managersResult] = await Promise.all([
         db.from("employees").select("id, employee_no, full_name, email, position, status, department_id").order("full_name"),
         db.from("profiles").select("id, full_name, email").limit(3000),
@@ -86,7 +87,7 @@ function DepartmentsPage() {
       const managerByDepartment = new Map<string, string>();
       for (const row of managersResult.data ?? []) managerByDepartment.set(row.department_id, row.user_id);
       return {
-        departments: (departmentsResult.data ?? []).map((department: Omit<Department, "manager_user_id">) => ({
+        departments: departmentRows.map(department => ({
           ...department,
           manager_user_id: managerByDepartment.get(department.id) ?? null,
         })) as Department[],
@@ -94,6 +95,21 @@ function DepartmentsPage() {
         profiles: (profilesResult.data ?? []) as Profile[],
       };
     },
+  });
+  const assignPlanningDepartment = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await db.rpc("set_planning_department", { p_department: id });
+      if (error) throw error;
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["departments", "overview"] }),
+        qc.invalidateQueries({ queryKey: ["planning-department-membership"] }),
+        qc.invalidateQueries({ queryKey: ["site-work-plan-permissions"] }),
+      ]);
+      toast.success(ui("تم تحديد قسم التخطيط"));
+    },
+    onError: error => toast.error(ui(formatErrorMessage(error, "تعذر تحديد قسم التخطيط"))),
   });
   const departments = query.data?.departments ?? [];
   const employees = query.data?.employees ?? [];
@@ -230,6 +246,12 @@ function DepartmentsPage() {
               <div className="mt-3 flex items-center gap-2 rounded-lg bg-muted/40 p-2.5 text-sm"><UserRoundCog className="h-4 w-4 shrink-0 text-primary" /><span className="truncate">{manager?.full_name || (manager?.email ? manager.email : ui("لم يُعيّن مسؤول للقسم"))}</span></div>
               <div className="mt-4 flex items-center justify-between border-t pt-3 text-xs"><span className="text-muted-foreground">{ui("الأعضاء")}</span><span className="rounded-full bg-muted px-2.5 py-1 font-semibold tabular-nums">{members.length.toLocaleString(displayLocale())}</span></div>
               <Button className="mt-3 w-full" variant="outline" onClick={() => { setDetails(department); setEmployeeToAdd(""); }}><Building2 className="ml-2 h-4 w-4" />{ui(" عرض جميع تفاصيل القسم")}</Button>
+              {department.is_planning_department ? <p className="mt-2 text-sm font-medium text-primary">{ui("قسم التخطيط")}</p> : isAdmin && (
+                <Button className="mt-2 w-full" variant="ghost" disabled={assignPlanningDepartment.isPending}
+                  onClick={() => { if (confirm(ui("هل تريد اعتماد هذا القسم كقسم التخطيط؟"))) assignPlanningDepartment.mutate(department.id); }}>
+                  {ui("تعيين كقسم التخطيط")}
+                </Button>
+              )}
             </article>;
           })}
         </div>}

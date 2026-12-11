@@ -80,19 +80,20 @@ export const Route = createFileRoute("/_authenticated/planning")({
   beforeLoad: async () => {
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) throw redirect({ to: "/auth" });
-    const [{ data, error }, companyResult] = await Promise.all([
+    const [{ data, error }, companyResult, membership] = await Promise.all([
       supabase.from("user_roles").select("role").eq("user_id", auth.user.id),
       supabase
         .from("form_role_assignments")
         .select("role")
         .eq("user_id", auth.user.id)
         .eq("role", "ceo"),
+      supabase.rpc("is_planning_department_member" as never),
     ]);
-    if (error || companyResult.error) throw redirect({ to: "/attendance" });
+    if (error || companyResult.error) throw redirect({ to: "/project-plans" });
     const roles = new Set<string>((data ?? []).map((row) => row.role));
     const companyManager = (companyResult.data?.length ?? 0) > 0;
     if (
-      !companyManager &&
+      !companyManager && membership.data !== true &&
       ![
         "admin",
         "hr",
@@ -103,7 +104,7 @@ export const Route = createFileRoute("/_authenticated/planning")({
         "site_admin",
       ].some((role) => roles.has(role))
     )
-      throw redirect({ to: "/attendance" });
+      throw redirect({ to: "/project-plans" });
   },
   head: () => ({
     meta: [
@@ -157,6 +158,7 @@ type SiteWorkPlan = {
   request_date: string;
   status: "requested" | "planning_approved" | "management_review" | "finalized";
   request_notes: string | null;
+  ctr_overrun_reason: string | null;
   planning_notes: string | null;
   management_notes: string | null;
   engineer_notes: string | null;
@@ -611,11 +613,20 @@ function PlanningPage() {
   const qc = useQueryClient();
   const { isEngineer: isEngineerRole, user, roles } = useAuth();
   const planPermQuery = usePlanStaffingPermission(user?.id);
+  const workflowPermissions = useQuery({
+    queryKey: ["site-work-plan-permissions", user?.id],
+    enabled: Boolean(user),
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("current_work_plan_permissions" as never);
+      if (error) throw error;
+      return data as unknown as { can_approve: boolean; can_confirm: boolean; planning_member: boolean };
+    },
+  });
   const isEngineer =
     isEngineerRole ||
     !!planPermQuery.data?.can_request ||
     roles.some((r) => PLAN_FULL_ROLES.includes(r));
-  const canStaff = (specialty: string) => canStaffSpecialty(roles, planPermQuery.data, specialty);
+  const canStaff = (specialty: string) => Boolean(workflowPermissions.data?.can_confirm) && canStaffSpecialty(roles, planPermQuery.data, specialty);
   const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Site | null>(null);
@@ -778,6 +789,7 @@ function PlanningPage() {
         request_date: row.request_date,
         status: row.status,
         request_notes: row.request_notes ?? null,
+        ctr_overrun_reason: row.ctr_overrun_reason ?? null,
         planning_notes: row.planning_notes ?? null,
         management_notes: row.management_notes ?? null,
         engineer_notes: row.engineer_notes ?? row.final_plan?.notes ?? null,
@@ -968,8 +980,12 @@ function PlanningPage() {
       if (managementNotes !== undefined) payload.management_notes = managementNotes.trim() || null;
       payload.status = status;
 
-      const { error } = await supabase.from("site_work_plans").update(payload).eq("id", id);
+      const expectedStatus = status === "planning_approved" ? "requested" : "planning_approved";
+      if (status === "management_review") await assignmentSaveQueue.current.get(id);
+      const { data, error } = await supabase.from("site_work_plans").update(payload)
+        .eq("id", id).eq("status", expectedStatus).select("id").maybeSingle();
       if (error) throw error;
+      if (!data) throw new Error("تغيرت حالة الخطة أو لم تعد لديك صلاحية تنفيذ الإجراء.");
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["planning-project-plans"] });
@@ -1019,6 +1035,7 @@ function PlanningPage() {
         .from("site_work_plans")
         .update(payload)
         .eq("id", id)
+        .eq("status", "management_review")
         .select("id")
         .maybeSingle();
       if (
@@ -1076,18 +1093,21 @@ function PlanningPage() {
         const plan =
           cachedPlans?.find((item) => item.id === planId) ??
           workPlans.find((item) => item.id === planId);
-        const current = normalizeStaffAssignments(plan?.assigned_staff);
+        if (!plan) throw new Error("تعذر العثور على الخطة.");
+        const current = normalizeStaffAssignments(plan.assigned_staff);
         const nextAssignments = update(current);
         if (nextAssignments === current) return;
-        const { error } = await supabase
+        const { data, error } = await supabase
           .from("site_work_plans")
           .update({ assigned_staff: nextAssignments })
-          .eq("id", planId);
+          .eq("id", planId).eq("updated_at", plan.updated_at).eq("status", plan.status)
+          .select("updated_at").maybeSingle();
         if (error) throw error;
+        if (!data) throw new Error("عدّل مستخدم آخر الخطة؛ حُدّثت القائمة، أعد المحاولة.");
 
         qc.setQueryData<SiteWorkPlan[]>(["planning-project-plans"], (plans) =>
           plans?.map((item) =>
-            item.id === planId ? { ...item, assigned_staff: nextAssignments } : item,
+            item.id === planId ? { ...item, assigned_staff: nextAssignments, updated_at: data.updated_at } : item,
           ),
         );
         toast.success(typeof successMessage === "function" ? ui(successMessage()) : ui(successMessage));
@@ -1421,15 +1441,9 @@ function PlanningPage() {
             <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{ui("الخطط")}</h1>
             <p className="mt-2 text-sm leading-7 text-muted-foreground sm:text-base">{ui("راجع احتياج المشروع واعتمد الكميات، ثم وزّع الكوادر على الخطة التنفيذية.")}</p>
           </div>
-          <Button
-            className="hidden min-h-11 shrink-0 sm:inline-flex"
-            variant="outline"
-            onClick={() => {
-              setEditing(null);
-              setOpen(true);
-            }}
-          >
-            <Plus className="ml-2 h-4 w-4" />{ui(" إضافة موقع")}</Button>
+          <Button asChild className="min-h-11 shrink-0">
+            <Link to="/project-plans"><Plus className="size-4" />{ui("طلب خطة")}</Link>
+          </Button>
         </div>
         <div className="mt-6 grid grid-cols-2 gap-2 border-t border-border pt-4 sm:grid-cols-4">
           {[
@@ -1505,19 +1519,7 @@ function PlanningPage() {
           </DialogContent>
         </Dialog>
       )}
-      {isMobile && !isEngineer && (
-        <Button
-          aria-label={ui("إضافة موقع جديد")}
-          className={`fixed ${activeWorkPlanTab === "request" ? "bottom-24" : "bottom-5"} left-5 z-30 h-14 w-14 rounded-full shadow-lg sm:hidden`}
-          size="icon"
-          onClick={() => {
-            setEditing(null);
-            setOpen(true);
-          }}
-        >
-          <Plus className="h-6 w-6" />
-        </Button>
-      )}
+
 
       <Card className="border-primary/20">
         <CardHeader>
@@ -1535,7 +1537,7 @@ function PlanningPage() {
                 onClick={() => setActiveWorkPlanTab(tab)}
               >
                 {tab === "request" && ui("طلب خطة")}
-                {tab === "requested" && ui("الخطط المطلوبة")}
+                {tab === "requested" && ui("موافقة التخطيط")}
                 {tab === "management" && ui("توزيع الكوادر")}
                 {tab === "final" && ui("مراجعة التوزيع والخطة النهائية")}
                 <Badge
@@ -1553,6 +1555,12 @@ function PlanningPage() {
               className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
             >{ui("تعذر تحميل خطط الأعمال:")}{" "}
               {(workPlansQuery.error as any).message ?? ui("تحقق من الاتصال بقاعدة البيانات")}
+            </div>
+          )}
+          {workflowPermissions.isError && (
+            <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/40 p-3 text-sm">
+              <span>{ui("تعذر تحميل صلاحيات إجراءات الخطة.")}</span>
+              <Button size="sm" variant="outline" onClick={() => void workflowPermissions.refetch()}>{ui("إعادة المحاولة")}</Button>
             </div>
           )}
           {workPlansQuery.isLoading && activeWorkPlanTab !== "request" && (
@@ -1877,6 +1885,12 @@ function PlanningPage() {
                       <div className="rounded-lg bg-muted/30 p-3 text-sm">
                         {plan.request_notes || ui("لا توجد ملاحظات للطلب.")}
                       </div>
+                      {plan.ctr_overrun_reason && (
+                        <div className="rounded-lg border border-destructive/40 p-3 text-sm">
+                          <h4 className="font-semibold text-destructive">{ui("سبب تجاوز CTR")}</h4>
+                          <p className="mt-1 whitespace-pre-wrap break-words">{plan.ctr_overrun_reason}</p>
+                        </div>
+                      )}
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto]">
                         <Input
                           className="min-h-11"
@@ -1889,7 +1903,7 @@ function PlanningPage() {
                           }
                           placeholder={ui("ملاحظة التخطيط...")}
                         />
-                        <ResponsivePlanAction
+                        {workflowPermissions.data?.can_approve && <ResponsivePlanAction
                           label={ui("اعتماد من قسم التخطيط")}
                           onAction={() =>
                             updatePlanStatus.mutate({
@@ -1898,12 +1912,12 @@ function PlanningPage() {
                               planningNotes: managementNote[plan.id] ?? plan.planning_notes ?? "",
                             })
                           }
-                        />
+                        />}
                         <Button
                           type="button"
                           variant="outline"
                           className="min-h-11 text-destructive"
-                          disabled={deleteWorkPlan.isPending}
+                          disabled={!workflowPermissions.data?.can_approve || deleteWorkPlan.isPending}
                           onClick={() => {
                             if (
                               confirm(
@@ -2005,13 +2019,13 @@ function PlanningPage() {
                                 </Badge>
                               </div>
 
-                              <PlanEmployeePicker
+                              {canStaff(item.specialty) && <PlanEmployeePicker
                                 specialty={item.specialty}
                                 assignments={plan.assigned_staff}
                                 onSelect={(employee) =>
                                   addManagementEmployee(plan.id, item.specialty, employee)
                                 }
-                              />
+                              />}
 
                               {names.length > 0 ? (
                                 <div className="mt-3 space-y-2">
@@ -2035,6 +2049,7 @@ function PlanningPage() {
                                             type="button"
                                             variant="ghost"
                                             size="icon"
+                                            disabled={!canStaff(item.specialty)}
                                             className="h-8 w-8 shrink-0 text-destructive"
                                             aria-label={(ui("إلغاء تسكين ") + (employee.full_name))}
                                             title={ui("إلغاء التسكين")}
@@ -2125,7 +2140,7 @@ function PlanningPage() {
                             }
                             placeholder={ui("ملاحظات الإدارة...")}
                           />
-                          <ResponsivePlanAction
+                          {workflowPermissions.data?.can_confirm && <ResponsivePlanAction
                             label={ui("تأكيد توزيع الكوادر")}
                             onAction={() =>
                               updatePlanStatus.mutate({
@@ -2134,7 +2149,7 @@ function PlanningPage() {
                                 managementNotes: managementNote[plan.id] ?? "",
                               })
                             }
-                          />
+                          />}
                         </div>
                       </div>
 
@@ -2239,7 +2254,7 @@ function PlanningPage() {
                           </div>
                         </div>
                         <div className="mt-3">
-                          <ResponsivePlanAction
+                          {workflowPermissions.data?.can_approve && <ResponsivePlanAction
                             label={ui("تأكيد الخطة النهائية ليوم")}
                             onAction={() =>
                               finalizePlan.mutate({
@@ -2249,7 +2264,7 @@ function PlanningPage() {
                                 finalNotes: finalPlanNotes[plan.id] ?? "",
                               })
                             }
-                          />
+                          />}
                         </div>
                       </div>
                     </FinalPlanDocument>

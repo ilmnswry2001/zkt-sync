@@ -1,6 +1,5 @@
 import { direction, displayLocale, ui } from "@/lib/ui-language";
 import { formatErrorMessage } from "@/lib/error-message";
-import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -8,6 +7,7 @@ import { todayInBaghdad } from "@/lib/date-time";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -267,9 +267,9 @@ function ColoredNameChips({ names, color }: { names: string[]; color: string }) 
   );
 }
 
-export default function PlanningPage() {
+export default function PlanningPage({ userId }: { userId: string }) {
   const qc = useQueryClient();
-  const { isEngineer } = useAuth();
+  const isEngineer = Boolean(userId);
   const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Site | null>(null);
@@ -336,7 +336,7 @@ export default function PlanningPage() {
   });
 
   const [activeWorkPlanTab, setActiveWorkPlanTab] = useState<WorkPlanTab>(
-    isEngineer ? "request" : "management",
+    "request",
   );
   const [requestSiteId, setRequestSiteId] = useState<string>(sites[0]?.id ?? "");
   const [requestDate, setRequestDate] = useState(todayInBaghdad);
@@ -419,11 +419,12 @@ export default function PlanningPage() {
   }, [specialtyOptions]);
 
   const workPlansQuery = useQuery({
-    queryKey: ["site-work-plans"],
+    queryKey: ["site-work-plans", userId],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("site_work_plans")
         .select("*")
+        .eq("requested_by", userId)
         .order("request_date", { ascending: false });
       if (error) throw error;
       return (data ?? []).map((row: any) => ({
@@ -552,64 +553,43 @@ export default function PlanningPage() {
     if (!ok) toast.error(ui("تعذر فتح نافذة تصدير PDF؛ اسمح بالنوافذ المنبثقة ثم حاول مرة أخرى."));
   };
 
+  const [submissionKey, setSubmissionKey] = useState(() => crypto.randomUUID());
+  const [ctrOverrunReason, setCtrOverrunReason] = useState("");
+  const ctrLimits = useQuery({
+    queryKey: ["plan-request-ctr", requestSiteId, requestDate],
+    enabled: Boolean(requestSiteId && requestDate),
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("read_site_request_ctr_limits" as never, {
+        p_site: requestSiteId, p_date: requestDate,
+      } as never);
+      if (error) throw error;
+      return new Map((data as unknown as { specialty: string; quantity: number }[]).map(row => [row.specialty, row.quantity]));
+    },
+  });
+  const overrunSpecialties = selectedSpecialties.filter(item =>
+    item.quantity > (ctrLimits.data?.get(item.specialty.trim()) ?? Infinity),
+  );
+  const exceedsCtr = overrunSpecialties.length > 0;
+
   const createWorkPlanRequest = useMutation({
     mutationFn: async () => {
-      if (!isEngineer) throw new Error("إنشاء الخطط متاح للمهندس فقط من قسم خطط المشاريع");
-      const { data: userData } = await supabase.auth.getUser();
-      const user = userData.user;
-      const validSpecialties = draftSpecialties.filter(
-        (item) => item.specialty.trim() && Number(item.quantity) > 0,
-      );
-      if (!requestSiteId) throw new Error("اختر موقعاً أولاً");
-      if (!validSpecialties.length) throw new Error("أدخل تخصص واحد على الأقل");
-      if (!user) throw new Error("يجب تسجيل الدخول أولاً");
-
-      const selectedSite = sites.find((site) => site.id === requestSiteId);
-      const payload = {
-        site_id: requestSiteId,
-        site_name: selectedSite?.name ?? "موقع غير محدد",
-        requested_by: user.id,
-        requested_by_name: user.user_metadata?.full_name || user.email || "مهندس مسؤول",
-        applicant_name:
-          applicantName.trim() || user.user_metadata?.full_name || user.email || "غير محدد",
-        request_date: requestDate,
-        status: "requested",
-        request_notes: requestNotes.trim() || null,
-        planning_notes: null,
-        management_notes: null,
-        engineer_notes: null,
-        specialties: validSpecialties.map((item) => ({
-          specialty: item.specialty.trim(),
-          quantity: Number(item.quantity),
-          heavy_equipment: Boolean(item.heavy_equipment),
-          equipment_name: item.heavy_equipment ? item.equipment_name || "آلة" : "",
-          equipment_quantity: item.heavy_equipment ? Math.max(1, Number(item.equipment_quantity) || 1) : 0,
-          notes: item.notes.trim(),
-          color: item.color,
-        })),
-        assigned_staff: [],
-        final_plan: null,
-      };
-
-      // جرّب المخطط الكامل أولاً، ثم أعد الإرسال بالحقول الأساسية إذا لم تُطبّق Migration بعد.
-      let { error } = await (supabase as any).from("site_work_plans").insert(payload);
-      if (
-        error &&
-        /(applicant_name|engineer_notes|column .* does not exist|schema cache)/i.test(
-          error.message ?? "",
-        )
-      ) {
-        const legacyPayload = { ...payload } as Record<string, unknown>;
-        delete legacyPayload.applicant_name;
-        delete legacyPayload.engineer_notes;
-        const retry = await (supabase as any).from("site_work_plans").insert(legacyPayload);
-        error = retry.error;
-      }
+      const specialties = draftSpecialties.filter(item => item.specialty.trim() && Number(item.quantity) > 0);
+      const { error } = await supabase.rpc("submit_site_work_plan" as never, {
+        p_submission: submissionKey,
+        p_site: requestSiteId,
+        p_date: requestDate,
+        p_applicant: applicantName,
+        p_notes: requestNotes,
+        p_specialties: specialties,
+        p_ctr_overrun_reason: ctrOverrunReason.trim() || null,
+      } as never);
       if (error) throw error;
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["site-work-plans"] });
-      setActiveWorkPlanTab(isEngineer ? "request" : "management");
+      setSubmissionKey(crypto.randomUUID());
+      setCtrOverrunReason("");
+      setActiveWorkPlanTab("request");
       setRequestNotes("");
       setRequestDate(todayInBaghdad());
       setRequestSiteSearch("");
@@ -623,12 +603,15 @@ export default function PlanningPage() {
       setVisibleSpecialtyNotes({});
       toast.success(ui("تم إرسال الخطة إلى قسم التخطيط"));
     },
-    onError: (error: any) =>
+    onError: (error: { code?: string; message?: string }) => {
+      // The database may see a newer CTR limit than the loaded request preview.
+      if (error.code === "PCT01") void ctrLimits.refetch();
       toast.error(
         error?.message?.includes("site_work_plans")
           ? ui("جدول خطط الأعمال غير موجود في قاعدة البيانات. نفّذ Migration الخاص به أولاً في Lovable Cloud.")
           : (ui(error?.message) ?? ui("تعذر إرسال الخطة")),
-      ),
+      );
+    },
   });
 
   const updatePlanStatus = useMutation({
@@ -1153,6 +1136,26 @@ export default function PlanningPage() {
             </div>
           )}
 
+          {activeWorkPlanTab === "request" && ctrLimits.isError && (
+            <p role="alert" className="text-destructive">{ui("تعذر تحميل معيار CTR لهذا الموقع والتاريخ.")}</p>
+          )}
+          {activeWorkPlanTab === "request" && exceedsCtr && (
+            <section className="space-y-3 rounded-lg border border-destructive/40 p-4">
+              <p role="status" className="text-sm font-medium text-destructive">
+                {ui("الطلب يتجاوز كمية CTR. اذكر السبب ليتمكن قسم التخطيط من مراجعته.")}
+              </p>
+              <ul className="list-inside list-disc text-sm text-destructive">
+                {overrunSpecialties.map(item => (
+                  <li key={item.specialty}>{item.specialty} · {ui("أعلى من خطة CTR")} · {item.quantity} / {ctrLimits.data?.get(item.specialty.trim())}</li>
+                ))}
+              </ul>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="ctr-overrun-reason">{ui("سبب تجاوز CTR (إلزامي)")}</Label>
+                <Textarea id="ctr-overrun-reason" required maxLength={1000} value={ctrOverrunReason}
+                  onChange={event => setCtrOverrunReason(event.target.value)} />
+              </div>
+            </section>
+          )}
           {activeWorkPlanTab === "request" && isEngineer && (
             <div className="space-y-5 pb-28 md:pb-4">
               <div className="grid grid-cols-1 gap-3 rounded-xl border bg-card p-3 sm:grid-cols-2 lg:grid-cols-[1.2fr_0.8fr_1.5fr]">
@@ -1238,13 +1241,14 @@ export default function PlanningPage() {
                       (entry) => entry.specialty === item.specialty,
                     );
                     const chosen = Number(item.quantity) > 0;
+                    const overrun = item.quantity > (ctrLimits.data?.get(item.specialty.trim()) ?? Infinity);
                     return (
                       <div
                         key={item.specialty}
-                        className={`rounded-xl border p-3 transition-colors ${chosen ? "border-primary/50 bg-primary/5" : "bg-card"}`}
+                        className={`rounded-xl border p-3 transition-colors ${overrun ? "border-destructive/50" : chosen ? "border-primary/50 bg-primary/5" : "bg-card"}`}
                       >
                         <div className="flex min-h-11 items-center justify-between gap-2">
-                          <span className="font-semibold leading-snug">{item.specialty}</span>
+                          <span className={`font-semibold leading-snug ${overrun ? "text-destructive" : ""}`}>{item.specialty}</span>
                           <Button
                             type="button"
                             variant="ghost"
@@ -1379,6 +1383,7 @@ export default function PlanningPage() {
                     disabled={
                       !requestSiteId ||
                       selectedSpecialties.length === 0 ||
+                      (exceedsCtr && !ctrOverrunReason.trim()) ||
                       createWorkPlanRequest.isPending
                     }
                   >
@@ -1389,6 +1394,22 @@ export default function PlanningPage() {
                 </div>
               </div>
             </div>
+          )}
+
+          {activeWorkPlanTab === "request" && (
+            <section className="space-y-3 rounded-xl border bg-card p-4">
+              <h2 className="font-semibold">{ui("طلباتي المرسلة")}</h2>
+              {workPlansQuery.isLoading ? <p role="status">{ui("جارٍ تحميل الطلبات…")}</p> : !workPlansQuery.isError && (
+                workPlans.length ? <ul className="divide-y">
+                  {workPlans.map(plan => (
+                    <li key={plan.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                      <span>{plan.site_name} · <bdi>{plan.request_date}</bdi></span>
+                      <Badge variant="outline">{ui(planStatusLabel[plan.status])}</Badge>
+                    </li>
+                  ))}
+                </ul> : <p className="text-sm text-muted-foreground">{ui("لا توجد طلبات مرسلة.")}</p>
+              )}
+            </section>
           )}
 
           {activeWorkPlanTab === "requested" && !workPlansQuery.isLoading && (

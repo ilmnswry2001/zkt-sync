@@ -12,6 +12,8 @@ import {
 import { loadAllRows } from "@/lib/monthly-report";
 import { ProjectFinancialsPanel } from "@/components/ProjectFinancialsPanel";
 import { ProjectExecutionPanel } from "@/components/ProjectExecutionPanel";
+import { ProjectCtrComparison } from "@/components/ProjectCtrComparison";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WorkshopSitePicker } from "@/components/WorkshopManagementFields";
 import { Link } from "@tanstack/react-router";
 import { MetricCard, type MetricTone } from "@/components/MetricCard";
@@ -42,16 +44,32 @@ export const Route = createFileRoute("/_authenticated/projects")({
   beforeLoad: async () => {
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) throw redirect({ to: "/auth" });
-    const { data } = await supabase
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", userData.user.id);
-    if (!data?.some((role) => role.role === "admin" || role.role === "hr")) {
-      throw redirect({ to: "/dashboard" });
-    }
+    const [{ data }, planning] = await Promise.all([
+      supabase.from("user_roles").select("role").eq("user_id", userData.user.id),
+      supabase.rpc("is_planning_department_member" as never),
+    ]);
+    const canReadCosts = Boolean(data?.some((role) => role.role === "admin" || role.role === "hr"));
+    const canEditCtr = !planning.error && planning.data === true;
+    if (!canReadCosts && !canEditCtr) throw redirect({ to: "/dashboard" });
+    return { canReadCosts, canEditCtr };
   },
-  component: ProjectsPage,
+  component: ProjectsTabs,
 });
+
+function ProjectsTabs() {
+  const { canReadCosts, canEditCtr } = Route.useRouteContext();
+  if (!canReadCosts) return <ProjectCtrComparison canEdit={canEditCtr} />;
+  return (
+    <Tabs dir={direction()} defaultValue="costs">
+      <TabsList>
+        <TabsTrigger value="costs">{ui("تكلفة المشاريع")}</TabsTrigger>
+        <TabsTrigger value="ctr">{ui("مقارنة CTR")}</TabsTrigger>
+      </TabsList>
+      <TabsContent value="costs"><ProjectsPage /></TabsContent>
+      <TabsContent value="ctr"><ProjectCtrComparison canEdit={canEditCtr} /></TabsContent>
+    </Tabs>
+  );
+}
 
 type Project = { id: string; name: string; ctr_code: string };
 type ProjectReport = { id: string; site_id: string; report_date: string; notes: string | null };
