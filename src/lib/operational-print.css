@@ -47,32 +47,51 @@ body:has(.ops-report) > h1 { display: none; }
 @media print { body:has(.ops-report) { padding: 0; } .ops-report { print-color-adjust: exact; -webkit-print-color-adjust: exact; } @page { size: A4 portrait; margin: 12mm; } }
 
 .ops-plan {
-  --report-ink: #161616;
+  --report-ink: #132c3c;
   --report-paper: #fff;
-  --report-muted: #414141;
-  --report-line: #a7a7a7;
+  --report-muted: #415a69;
+  --report-line: #bacbd5;
   color: var(--report-ink);
   font-size: 10pt;
   overflow-wrap: anywhere;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
 }
 body:has(.ops-plan) { background: #fff; }
-.ops-plan-header { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 31%); align-items: start; gap: 16px; border-bottom: 2px solid #222; padding-bottom: 10px; break-inside: avoid; }
-.ops-plan-header p { margin: 2px 0; color: var(--report-muted); }
-.ops-plan-header .ops-plan-brand { font-size: 9pt; }
-.ops-plan-header h2 { margin: 3px 0; font-size: 21pt; color: var(--report-ink); }
-.ops-plan-header .ops-plan-project { font-size: 12pt; font-weight: 700; color: var(--report-ink); }
-.ops-plan-status { padding: 5px 8px; border: 1px solid #525252; text-align: center; font-size: 9pt; }
-.ops-plan-details { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 10px 0 12px; break-inside: avoid; }
-.ops-plan-details > div { padding: 5px 8px; border: 1px solid var(--report-line); }
-.ops-plan-details dt { font-size: 8.5pt; color: var(--report-muted); }
-.ops-plan-details dd { margin: 2px 0 0; font-weight: 700; }
-.ops-plan h3 { font-size: 12pt; margin-block: 12px 5px; break-after: avoid; }
-.ops-plan .ops-plan-table { margin: 0 0 12px; table-layout: fixed; font-size: 9.5pt; color: var(--report-ink); }
+.ops-plan-header { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 28%); align-items: start; gap: 14px; padding: 12px 14px; border-block-end: 4px solid #23c8b2; background: #102f46; color: #fff; break-inside: avoid; }
+.ops-plan-header p { margin: 2px 0; color: #dceaf0; }
+.ops-plan-header .ops-plan-brand { font-size: 9pt; color: #8cf0dd; font-weight: 700; }
+.ops-plan-header h2 { margin: 2px 0; font-size: 25pt; line-height: 1.3; color: #fff; }
+.ops-plan-header .ops-plan-project { font-size: 11pt; font-weight: 700; color: #fff; }
+.ops-plan-context { background: #20475e; border: 1px solid #497085; border-radius: 4px; padding: 6px 8px; }
+.ops-plan-status { display: block; background: #b7f4e9; color: #10433d; border-radius: 3px; padding: 2px 5px; text-align: center; font-size: 8.5pt; }
+.ops-plan-details { display: grid; gap: 3px; margin: 5px 0 0; }
+.ops-plan-details > div + div { border-block-start: 1px solid #527588; padding-block-start: 2px; }
+.ops-plan-details dt { font-size: 8pt; color: #cbdfeb; }
+.ops-plan-details dd { margin: 0; color: #fff; font-weight: 700; }
+.ops-plan-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin: 8px 0; break-inside: avoid; }
+.ops-plan-metric { min-height: 41px; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 8px; border: 1px solid currentColor; border-inline-start-width: 4px; border-radius: 4px; }
+.ops-plan-metric dt { font-size: 9pt; font-weight: 700; }
+.ops-plan-metric dd { margin: 0; font-size: 20pt; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.ops-plan-metric-target { background: #e5effb; color: #1d4a74; }
+.ops-plan-metric-assigned { background: #e0f4eb; color: #175d46; }
+.ops-plan-metric-remaining { background: #fff0d5; color: #764505; }
+.ops-plan h3 { font-size: 12pt; margin-block: 9px 3px; background: #e3f2f1; color: #174a4c; border-inline-start: 4px solid #15817f; padding: 2px 8px; break-after: avoid; }
+.ops-plan h3.ops-plan-roster-heading { background: #e3eef9; color: #1c486c; border-color: #2874a4; }
+.ops-plan .ops-plan-table { margin: 0 0 8px; table-layout: fixed; font-size: 9.5pt; color: var(--report-ink); }
 .ops-plan-table thead { display: table-header-group; }
 .ops-plan-table tr { break-inside: avoid; page-break-inside: avoid; background: white; }
 .ops-plan .ops-plan-table th, .ops-plan .ops-plan-table td { border-color: var(--report-line); padding: 4px 7px; vertical-align: middle; overflow-wrap: anywhere; }
-.ops-plan .ops-plan-table th { color: var(--report-ink); background: #fff; font-weight: 700; }
-.ops-plan .ops-plan-table thead th { background: #ededed; border-bottom: 1.5px solid #525252; }
+.ops-plan .ops-plan-table th { color: var(--report-ink); background: transparent; font-weight: 700; }
+.ops-plan .ops-plan-table tbody tr:nth-child(even) { background: #eef5f8; }
+.ops-plan .ops-plan-table thead th { background: #136365; color: #fff; border-color: #418082; }
+.ops-plan .ops-plan-people thead th { background: #234d71; border-color: #567693; }
+.ops-plan .ops-plan-people .ops-plan-group-start > * { border-block-start: 2px solid #5e8ba7; }
+.ops-plan-badge { display: inline-block; border: 1px solid currentColor; border-radius: 3px; padding-inline: 5px; font-size: 8.25pt; font-weight: 700; }
+.ops-plan-badge-complete { background: #d9f2e1; color: #165638; }
+.ops-plan-badge-warning { background: #ffe8bd; color: #754205; }
+.ops-plan-badge-neutral { background: #e9eef1; color: #42505d; }
+.ops-plan-badge-over { background: #f9e1e8; color: #812e46; }
 .ops-plan-coverage .ops-plan-trade { width: 30%; }
 .ops-plan-coverage .ops-plan-state { width: 22%; }
 .ops-plan-coverage :is(th, td):not(:first-child, :last-child) { text-align: center; }
@@ -81,7 +100,7 @@ body:has(.ops-plan) { background: #fff; }
 .ops-plan-hint, .ops-plan-empty, .ops-plan-note p { color: var(--report-muted); }
 .ops-plan-hint { break-after: avoid; }
 .ops-plan-empty { padding: 6px 8px; border: 1px solid var(--report-line); }
-.ops-plan-note { padding: 4px 8px; margin-block: 4px; border-inline-start: 2px solid var(--report-line); }
+.ops-plan-note { padding: 3px 8px; margin-block: 3px; border-inline-start: 2px solid #70a4ba; background: #f3f8fb; }
 .ops-plan-note strong { display: block; break-after: avoid; }
 .ops-plan-note p { margin: 2px 0; white-space: pre-wrap; }
 .ops-plan .ops-signatures { margin-block: 10px 0; }

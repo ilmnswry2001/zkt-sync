@@ -49,7 +49,7 @@ export function finalPlanReportMarkup(plan: ReportPlan, site?: { ctr_code?: stri
   });
   const showBoth = issued && rows.some(row => row.original !== row.approved);
   const quantity = (value: number | null) => value === null ? planPrintText("غير مدخل") : bidi(value);
-  const coverage = rows.map(row => {
+  const coverageRows = rows.map(row => {
     const target = issued ? row.approved : row.original;
     const count = row.people.length;
     const remaining = target === null ? null : Math.max(0, target - count);
@@ -58,13 +58,23 @@ export function finalPlanReportMarkup(plan: ReportPlan, site?: { ctr_code?: stri
       : count === 0 ? "لم يُوزّع بعد"
       : count < target ? "توزيع ناقص"
       : count > target ? "أكثر من المطلوب" : "مكتمل";
+    const tone = target === null || (target === 0 && count === 0) ? "neutral"
+      : count < target ? "warning" : count > target ? "over" : "complete";
+    return { ...row, target, count, remaining, label, tone };
+  });
+  const definedCoverage = coverageRows.filter(row => row.target !== null);
+  const partial = definedCoverage.length !== coverageRows.length;
+  const targetTotal = definedCoverage.length ? definedCoverage.reduce((sum, row) => sum + (row.target ?? 0), 0) : null;
+  const remainingTotal = definedCoverage.length ? definedCoverage.reduce((sum, row) => sum + (row.remaining ?? 0), 0) : null;
+  const assignedTotal = coverageRows.reduce((sum, row) => sum + row.count, 0);
+  const coverage = coverageRows.map(row => {
     return `<tr><th scope="row">${bidi(row.specialty)}</th>
       ${showBoth ? `<td>${quantity(row.original)}</td>` : ""}
-      <td>${quantity(target)}</td><td>${bidi(count)}</td><td>${remaining === null ? "—" : bidi(remaining)}</td>
-      <td>${planPrintText(label)}</td></tr>`;
+      <td>${quantity(row.target)}</td><td>${bidi(row.count)}</td><td>${row.remaining === null ? "—" : bidi(row.remaining)}</td>
+      <td><span class="ops-plan-badge ops-plan-badge-${row.tone}">${planPrintText(row.label)}</span></td></tr>`;
   }).join("");
-  const roster = rows.flatMap(row => row.people.map(person =>
-    `<tr><td>${bidi(row.specialty)}</td><th scope="row">${bidi(person.name)}</th><td>${person.number ? bidi(person.number) : "—"}</td></tr>`,
+  const roster = rows.flatMap(row => row.people.map((person, index) =>
+    `<tr${index === 0 ? ' class="ops-plan-group-start"' : ""}><td>${bidi(row.specialty)}</td><th scope="row">${bidi(person.name)}</th><td>${person.number ? bidi(person.number) : "—"}</td></tr>`,
   )).join("");
   const labels = ["التخصص", ...(showBoth ? ["الطلب الأصلي"] : []), issued ? "المعتمد" : "المطلوب", "المكلّف", "المتبقي", "الحالة"];
   const scope = issued ? approved : original;
@@ -83,6 +93,8 @@ export function finalPlanReportMarkup(plan: ReportPlan, site?: { ctr_code?: stri
     : plan.status === "management_review" ? "لم تصدر · بانتظار الإصدار" : "الخطة لم تصدر";
   const detail = (label: string, value: string) => `<div><dt>${planPrintText(label)}</dt><dd>${value}</dd></div>`;
   const title = plan.final_plan?.title?.trim();
+  const summary = (style: string, label: string, value: number | null) =>
+    `<div class="ops-plan-metric ops-plan-metric-${style}"><dt>${planPrintText(label)}</dt><dd>${value === null ? "—" : bidi(value)}</dd></div>`;
   return `<section class="ops-report ops-sheet ops-plan" dir="${direction()}">
     <header class="ops-plan-header">
       <div><p class="ops-plan-brand"><bdi dir="ltr">EMAD_tc</bdi> · ${planPrintText("إدارة المشاريع")}</p>
@@ -90,12 +102,19 @@ export function finalPlanReportMarkup(plan: ReportPlan, site?: { ctr_code?: stri
       <p class="ops-plan-project">${bidi(title || plan.site_name)}</p>
       ${title && title !== plan.site_name ? `<p>${bidi(plan.site_name)}</p>` : ""}
       ${site?.location ? `<p>${bidi(site.location)}</p>` : ""}</div>
-      <strong class="ops-plan-status">${planPrintText(status)}</strong>
+      <aside class="ops-plan-context">
+        <strong class="ops-plan-status">${planPrintText(status)}</strong>
+        <dl class="ops-plan-details">
+          ${detail("كود الموقع / CTR", site?.ctr_code ? bidi(site.ctr_code) : planPrintText("غير مدخل"))}
+          ${detail("تاريخ التشغيل", `<time dir="ltr" datetime="${escapeHtml(plan.request_date)}">${escapeHtml(plan.request_date)}</time>`)}
+          ${detail("طالب الخطة", bidi(plan.applicant_name || plan.requested_by_name || "—"))}
+        </dl>
+      </aside>
     </header>
-    <dl class="ops-plan-details">
-      ${detail("تاريخ التشغيل", `<time dir="ltr" datetime="${escapeHtml(plan.request_date)}">${escapeHtml(plan.request_date)}</time>`)}
-      ${detail("كود الموقع / CTR", site?.ctr_code ? bidi(site.ctr_code) : planPrintText("غير مدخل"))}
-      ${detail("طالب الخطة", bidi(plan.applicant_name || plan.requested_by_name || "—"))}
+    <dl class="ops-plan-summary">
+      ${summary("target", issued ? (partial ? "المعتمد المسجّل" : "إجمالي المعتمد") : (partial ? "المطلوب المسجّل" : "إجمالي المطلوب"), targetTotal)}
+      ${summary("assigned", "المكلّفون", assignedTotal)}
+      ${summary("remaining", partial ? "المتبقي للتخصصات ذات العدد المدخل" : "المتبقي", remainingTotal)}
     </dl>
     <h3>${planPrintText("الكوادر المطلوبة")}</h3>
     <table class="ops-plan-table ops-plan-coverage">
@@ -103,7 +122,7 @@ export function finalPlanReportMarkup(plan: ReportPlan, site?: { ctr_code?: stri
       <thead><tr>${labels.map(label => `<th scope="col">${planPrintText(label)}</th>`).join("")}</tr></thead>
       <tbody>${coverage || `<tr><td colspan="${labels.length}">${planPrintText("لا توجد تخصصات مطلوبة في هذه الخطة.")}</td></tr>`}</tbody>
     </table>
-    <h3>${planPrintText("من المكلّف؟")}</h3>
+    <h3 class="ops-plan-roster-heading">${planPrintText("من المكلّف؟")}</h3>
     ${!issued && roster ? `<p class="ops-plan-hint">${planPrintText("هذه الأسماء محفوظة في توزيع الخطة الحالية، والخطة لم تصدر بعد.")}</p>` : ""}
     ${roster ? `<table class="ops-plan-table ops-plan-people">
       <colgroup><col class="ops-plan-person-trade"><col><col class="ops-plan-person-number"></colgroup>
