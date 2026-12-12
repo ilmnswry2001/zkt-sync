@@ -6,7 +6,7 @@ import { loadAllRows } from "@/lib/monthly-report";
 // These tables are newer than the generated database types.
 export const certificationDb: SupabaseClient = supabase;
 type Department = { id: string; name: string; manager_user_id: string | null };
-type Course = {
+export type Course = {
   id: string;
   name_ar: string;
   code: string;
@@ -22,7 +22,12 @@ type Employee = {
   departments: { name: string } | null;
 };
 type Related = { id: string; employee: Employee | null; course: { name_ar: string } | null };
-type Certificate = Related & {
+export type Certificate = Related & {
+  employee_id: string;
+  course_type_id: string;
+  certificate_no: string | null;
+  renewed_from_id: string | null;
+  updated_at: string;
   issue_date: string | null;
   expiry_date: string | null;
   status: string;
@@ -64,7 +69,7 @@ export async function loadCenter() {
   const [certs, training, courses, departments] = await Promise.all([
     rows<Certificate>(
       "employee_certifications",
-      `id,issue_date,expiry_date,status,attachment_url,employee:employees(${employee}),course:training_course_types(name_ar)`,
+      `id,employee_id,course_type_id,certificate_no,renewed_from_id,updated_at,issue_date,expiry_date,status,attachment_url,employee:employees(${employee}),course:training_course_types(name_ar)`,
     ),
     rows<Request>(
       "training_requests",
@@ -74,6 +79,7 @@ export async function loadCenter() {
     rows<Department>("departments", "id,name,manager_user_id"),
   ]);
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Baghdad" });
+  const superseded = new Set(certs.map(certificate => certificate.renewed_from_id).filter(Boolean));
   return {
     courses,
     departments,
@@ -89,8 +95,8 @@ export async function loadCenter() {
         specialty: c.employee?.position ?? "—",
         course_type: c.course?.name_ar ?? "—",
         days_remaining: days,
-        status:
-          days === null ? c.status : days < 0 ? "expired" : days <= 30 ? "expiring_soon" : "active",
+        status: superseded.has(c.id) ? "superseded"
+          : days === null ? "undated" : days < 0 ? "expired" : days <= 30 ? "expiring_soon" : "active",
       };
     }),
     requests: training

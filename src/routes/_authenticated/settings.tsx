@@ -1,5 +1,6 @@
 import { direction, ui } from "@/lib/ui-language";
 import { formatErrorMessage } from "@/lib/error-message";
+import { useAuth } from "@/hooks/use-auth";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -77,6 +78,8 @@ function readBasicSettings(): BasicSettings {
 }
 
 function SettingsPage() {
+  const { user } = useAuth();
+  const isInactivityReviewer = user?.email?.toLowerCase() === "admin@attendance.app";
   const queryClient = useQueryClient();
   const [newNames, setNewNames] = useState<Record<CatalogKind, string>>({
     worker_specialty: "",
@@ -383,7 +386,9 @@ function SettingsPage() {
           <TabsTrigger value="reports">{ui("إعدادات التقارير اليومية")}</TabsTrigger>
           <TabsTrigger value="work-rules">{ui("أوقات الدوام والإضافي")}</TabsTrigger>
           <TabsTrigger value="basic">{ui("الإعدادات الأساسية")}</TabsTrigger>
+          {isInactivityReviewer && <TabsTrigger value="account-inactivity">{ui("خمول الحسابات")}</TabsTrigger>}
         </TabsList>
+        {isInactivityReviewer && <TabsContent value="account-inactivity"><AccountInactivityPreview userId={user!.id} /></TabsContent>}
         <TabsContent value="reports" className="space-y-5">
           {usingFallback && (
             <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm">
@@ -556,4 +561,34 @@ function SettingsPage() {
       </Tabs>
     </div>
   );
+}
+
+function AccountInactivityPreview({ userId }: { userId: string }) {
+  const [page, setPage] = useState(0);
+  const preview = useQuery({
+    queryKey: ["account-inactivity-preview", userId, page],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("preview_account_inactivity" as never, { p_offset: page * 50 } as never);
+      if (error) throw error;
+      return data as unknown as { id: string; email: string; last_sign_in_at: string | null; starts_at: string }[];
+    },
+  });
+  const format = new Intl.DateTimeFormat("ar-IQ", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Baghdad" });
+  return <Card>
+    <CardHeader><CardTitle>{ui("معاينة خمول الحسابات")}</CardTitle></CardHeader>
+    <CardContent className="space-y-4">
+      <p className="text-sm text-muted-foreground">{ui("تُعرض الحسابات المرتبطة بموظف بعد 30 يوماً كاملة من آخر دخول ناجح، أو من إنشاء الحساب عند غياب دخول سابق. هذه معاينة للقراءة فقط.")}</p>
+      {preview.isError ? <p role="alert">{ui(formatErrorMessage(preview.error, "تعذر تحميل المعاينة"))}</p>
+        : preview.isPending ? <p role="status">{ui("جارٍ تحميل المعاينة…")}</p>
+        : preview.data.length ? <ul className="divide-y rounded border">{preview.data.slice(0, 50).map(account => (
+          <li key={account.id} className="flex flex-wrap justify-between gap-2 p-3 text-sm">
+            <bdi>{account.email}</bdi><span>{ui(account.last_sign_in_at ? "آخر دخول " : "أُنشئ دون دخول ")}{format.format(new Date(account.starts_at))}</span>
+          </li>
+        ))}</ul> : <p>{ui("لا توجد حسابات مطابقة.")}</p>}
+      <div className="flex gap-2">
+        <Button variant="outline" size="sm" disabled={!page} onClick={() => setPage(n => n - 1)}>{ui("السابق")}</Button>
+        <Button variant="outline" size="sm" disabled={(preview.data?.length ?? 0) <= 50} onClick={() => setPage(n => n + 1)}>{ui("التالي")}</Button>
+      </div>
+    </CardContent>
+  </Card>;
 }

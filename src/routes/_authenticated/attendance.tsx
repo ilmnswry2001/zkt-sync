@@ -71,12 +71,18 @@ type ReportLine = {
   total_count: number;
   working_count: number;
   idle_count: number;
+  site_count: number | null;
+  workshop_count: number | null;
+  workforce_notes: string | null;
+  legacy_unsplit?: boolean;
+  had_split?: boolean;
 };
 type SiteReport = {
   id: string;
   site_id: string;
   report_date: string;
   notes: string | null;
+  updated_at: string;
   lines: ReportLine[];
 };
 type PublishSummaryItem = {
@@ -216,7 +222,7 @@ function AttendancePage() {
     queryFn: async () => {
       const { data: reports, error } = await supabase
         .from("site_daily_reports")
-        .select("id, site_id, report_date, notes")
+        .select("id, site_id, report_date, notes, updated_at")
         .order("report_date", { ascending: false });
       if (error) throw error;
       const ids = (reports ?? []).map((report) => report.id);
@@ -224,9 +230,10 @@ function AttendancePage() {
       const { data: lines, error: linesError } = await supabase
         .from("site_daily_report_lines")
         .select(
-          "id, report_id, catalog_item_id, kind, item_name, total_count, working_count, idle_count",
+          "id, report_id, catalog_item_id, kind, item_name, total_count, working_count, idle_count, site_count, workshop_count, workforce_notes",
         )
-        .in("report_id", ids);
+        .in("report_id", ids)
+        .overrideTypes<(ReportLine & { report_id: string })[], { merge: false }>();
       if (linesError) throw linesError;
       return (reports ?? []).map((report) => ({
         ...report,
@@ -389,12 +396,17 @@ function AttendancePage() {
         );
         return {
           id: line?.id ?? `${item.kind}-${item.id}`,
-          catalog_item_id: item.id,
+          catalog_item_id: usingCatalogFallback ? line?.catalog_item_id ?? null : item.id,
           kind: item.kind,
-          item_name: item.name,
+          item_name: line?.item_name ?? item.name,
           total_count: line?.total_count ?? 0,
           working_count: line?.working_count ?? 0,
           idle_count: line?.idle_count ?? 0,
+          site_count: line?.site_count ?? null,
+          workshop_count: line?.workshop_count ?? null,
+          workforce_notes: line?.workforce_notes ?? null,
+          legacy_unsplit: Boolean(line && line.site_count === null),
+          had_split: line?.site_count != null,
         };
       });
       existingLines
@@ -407,11 +419,11 @@ function AttendancePage() {
             ),
         )
         .forEach((line) =>
-          result.push({ ...line, catalog_item_id: line.catalog_item_id ?? line.id }),
+          result.push({ ...line, legacy_unsplit: line.site_count === null, had_split: line.site_count !== null }),
         );
       return result;
     },
-    [activeEquipment, activeWorkers],
+    [activeEquipment, activeWorkers, usingCatalogFallback],
   );
   useEffect(() => {
     if (siteId && !catalogQuery.isLoading && !reportsQuery.isLoading) {
@@ -429,7 +441,8 @@ function AttendancePage() {
     field: "total_count" | "working_count" | "idle_count",
     value: string,
   ) => {
-    const count = Math.max(0, Number(value) || 0);
+    const count = Number(value);
+    if (!Number.isInteger(count) || count < 0 || count > 2147483647) return;
     setRows((current) => current.map((row) => {
       if (row.id !== id) return row;
       if (field === "total_count") {
@@ -443,43 +456,52 @@ function AttendancePage() {
       return { ...row, idle_count: Math.min(count, row.total_count - row.working_count) };
     }));
   };
+  const [savingReport, setSavingReport] = useState(false);
+  const updateWorkerCount = (id: string, field: "site_count" | "workshop_count", value: string) => {
+    const count = value === "" ? null : Number(value);
+    if (count !== null && (!Number.isInteger(count) || count < 0 || count > 2147483647)) return;
+    setRows(current => current.map(row => row.id === id ? { ...row, [field]: count } : row));
+  };
+  const workerTotal = (row: ReportLine) =>
+    row.site_count !== null && row.workshop_count !== null ? row.site_count + row.workshop_count
+      : row.site_count === null && row.workshop_count === null && row.legacy_unsplit ? row.total_count : null;
+
   const saveReport = async () => {
+    if (savingReport || reportsQuery.isError || reportsQuery.isLoading) return;
     if (!siteId) return toast.error(ui("اختر الموقع أولاً"));
-    const { data: header, error: headerError } = await supabase
-      .from("site_daily_reports")
-      .upsert(
-        {
-          id: editingReportId ?? undefined,
-          site_id: siteId,
-          report_date: date,
-          notes: clearBiometricApproval(notes) || null,
-        },
-        { onConflict: "site_id,report_date" },
-      )
-      .select("id")
-      .single();
-    if (headerError || !header) return toast.error(ui(formatErrorMessage(headerError, "تعذر حفظ التقرير")));
-    const { error: deleteError } = await supabase
-      .from("site_daily_report_lines")
-      .delete()
-      .eq("report_id", header.id);
-    if (deleteError) return toast.error(ui(formatErrorMessage(deleteError)));
-    const { error: linesError } = await supabase.from("site_daily_report_lines").insert(
-      rows.map((row) => ({
-        report_id: header.id,
-        catalog_item_id: row.catalog_item_id,
-        kind: row.kind,
-        item_name: row.item_name,
-        total_count: row.total_count,
-        working_count: row.kind === "equipment_type" ? row.working_count : 0,
-        idle_count: row.kind === "equipment_type" ? row.idle_count : 0,
-      })),
-    );
-    if (linesError) return toast.error(ui(formatErrorMessage(linesError)));
-    setEditingReportId(header.id);
-    await queryClient.invalidateQueries({ queryKey: ["site-daily-reports"] });
-    await queryClient.invalidateQueries({ queryKey: ["projects-dashboard"] });
-    toast.success(ui("تم حفظ التقرير بنجاح"));
+    const incomplete = rows.find(row => row.kind === "worker_specialty" && (
+      (row.site_count === null) !== (row.workshop_count === null) ||
+      (row.site_count === null && !row.legacy_unsplit && (row.had_split || !!row.workforce_notes?.trim()))
+    ));
+    if (incomplete) return toast.error(ui("أدخل عددي الموقع والورشة للتخصص: ") + incomplete.item_name);
+    const lines = rows.flatMap(row => {
+      const total = row.kind === "worker_specialty" ? workerTotal(row) : row.total_count;
+      if (total === null) return [];
+      return [{
+        catalog_item_id: row.catalog_item_id, kind: row.kind, item_name: row.item_name,
+        total_count: total, working_count: row.working_count, idle_count: row.idle_count,
+        site_count: row.site_count, workshop_count: row.workshop_count, workforce_notes: row.workforce_notes,
+      }];
+    });
+    setSavingReport(true);
+    try {
+      const { data, error } = await supabase.rpc("save_site_daily_inventory" as never, {
+        p_site: siteId, p_date: date, p_notes: clearBiometricApproval(notes) || null,
+        p_expected_updated_at: existingReport?.updated_at ?? null, p_lines: lines,
+      } as never);
+      if (error) throw error;
+      setEditingReportId(data as unknown as string);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["site-daily-reports"] }),
+        queryClient.invalidateQueries({ queryKey: ["projects-dashboard"] }),
+        queryClient.invalidateQueries({ queryKey: ["project-ctr-comparison", siteId, date] }),
+      ]);
+      toast.success(ui("تم حفظ التقرير بنجاح"));
+    } catch (error) {
+      toast.error(ui(formatErrorMessage(error, "تعذر حفظ التقرير")));
+    } finally {
+      setSavingReport(false);
+    }
   };
   const editReport = (report: SiteReport) => {
     setSiteId(report.site_id);
@@ -514,7 +536,11 @@ function AttendancePage() {
     const sourceRows = report?.lines ?? rows;
     const workers = sourceRows.filter((row) => row.kind === "worker_specialty");
     const equipment = sourceRows.filter((row) => row.kind === "equipment_type");
-    const workerTable = `<table><thead><tr><th>التخصص</th><th>العدد</th></tr></thead><tbody>${workers.map((row) => `<tr><td>${escapeHtml(row.item_name)}</td><td>${escapeHtml(row.total_count)}</td></tr>`).join("")}</tbody></table>`;
+    const workerTable = `<table><thead><tr><th>التخصص</th><th>موقع</th><th>ورشة</th><th>الكلي</th><th>ملاحظات</th></tr></thead><tbody>${workers.map(row => {
+      const total = report ? row.total_count : workerTotal(row);
+      const legacy = row.site_count === null && (row.legacy_unsplit || !!report);
+      return `<tr><td>${escapeHtml(row.item_name)}</td><td>${row.site_count ?? "—"}</td><td>${row.workshop_count ?? "—"}</td><td>${total ?? "—"}${legacy ? " (قديم غير مفصّل)" : ""}</td><td>${escapeHtml(row.workforce_notes)}</td></tr>`;
+    }).join("")}</tbody></table>`;
     const equipmentTable = `<table><thead><tr><th>الآلية / المركبة</th><th>الإجمالي</th><th>عاملة</th><th>متوقفة</th></tr></thead><tbody>${equipment.map((row) => `<tr><td>${escapeHtml(row.item_name)}</td><td>${escapeHtml(row.total_count)}</td><td>${escapeHtml(row.working_count)}</td><td>${escapeHtml(row.idle_count)}</td></tr>`).join("")}</tbody></table>`;
     const ok = printReport(
       "تقرير الموقع اليومي",
@@ -718,7 +744,25 @@ function AttendancePage() {
                 <Badge variant="secondary" className="mr-2">{ui("قديم مؤرشف")}</Badge>
               )}
           </TableCell>
-          <TableCell>
+          {kind === "worker_specialty" ? <>
+            {(["site_count", "workshop_count"] as const).map((field) => (
+              <TableCell key={field}>
+                <Input type="number" min={0} step={1} max={2147483647} inputMode="numeric" className="min-w-20"
+                  aria-label={(field === "site_count" ? ui("عدد الموقع ") : ui("عدد الورشة ")) + row.item_name}
+                  value={row[field] ?? ""} onChange={event => updateWorkerCount(row.id, field, event.target.value)} />
+              </TableCell>
+            ))}
+            <TableCell className="font-semibold tabular-nums">
+              {workerTotal(row) ?? "—"}
+              {row.legacy_unsplit && row.site_count === null && row.workshop_count === null &&
+                <span className="block text-xs font-normal text-muted-foreground">{ui("قديم غير مفصّل")}</span>}
+            </TableCell>
+            <TableCell>
+              <Input className="min-w-36" maxLength={500} value={row.workforce_notes ?? ""}
+                aria-label={ui("ملاحظات ") + row.item_name}
+                onChange={event => setRows(current => current.map(item => item.id === row.id ? { ...item, workforce_notes: event.target.value } : item))} />
+            </TableCell>
+          </> : <TableCell>
             <Input
               aria-label={(ui("عدد ") + (row.item_name))}
               type="number"
@@ -726,7 +770,7 @@ function AttendancePage() {
               value={row.total_count || ""}
               onChange={(e) => updateCount(row.id, "total_count", e.target.value)}
             />
-          </TableCell>
+          </TableCell>}
           {kind === "equipment_type" && (
             <>
               <TableCell>
@@ -1189,14 +1233,17 @@ function AttendancePage() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>{ui("التخصص")}</TableHead>
-                      <TableHead className="w-48">{ui("العدد")}</TableHead>
+                      <TableHead>{ui("موقع")}</TableHead>
+                      <TableHead>{ui("ورشة")}</TableHead>
+                      <TableHead>{ui("الكلي")}</TableHead>
+                      <TableHead>{ui("ملاحظات")}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {renderRows("worker_specialty")}
                     {!activeWorkers.length && (
                       <TableRow>
-                        <TableCell colSpan={2} className="text-center text-muted-foreground">{ui("أضف التخصصات من إعدادات التقارير")}</TableCell>
+                        <TableCell colSpan={5} className="text-center text-muted-foreground">{ui("أضف التخصصات من إعدادات التقارير")}</TableCell>
                       </TableRow>
                     )}
                   </TableBody>
@@ -1238,7 +1285,7 @@ function AttendancePage() {
               <div className="flex justify-end gap-2">
                 <Button variant="outline" onClick={() => exportDailyPdf()}>
                   <FileDown className="w-4 h-4 ml-2" />{ui("تصدير PDF")}</Button>
-                <Button onClick={() => void saveReport()}>
+                <Button disabled={savingReport || reportsQuery.isError || reportsQuery.isLoading} onClick={() => void saveReport()}>
                   <Save className="w-4 h-4 ml-2" />
                   {editingReportId ? ui("حفظ التعديلات") : ui("حفظ التقرير")}
                 </Button>

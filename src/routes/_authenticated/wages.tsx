@@ -34,6 +34,8 @@ import { Plus, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { DEFAULT_REPORT_CATALOG } from "@/lib/report-catalog";
 import { currentMonthInBaghdad } from "@/lib/date-time";
+import { useAuth } from "@/hooks/use-auth";
+import { ErpDataQuality } from "@/components/ErpDataQuality";
 
 export const Route = createFileRoute("/_authenticated/wages")({
   beforeLoad: async () => {
@@ -137,6 +139,8 @@ const genericWage = (title: string): DefaultWage => ({
 
 function WagesPage() {
   const qc = useQueryClient();
+  const { user, isHR } = useAuth();
+  const [qualityOpen, setQualityOpen] = useState(false);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Rate | null>(null);
   const [addOpen, setAddOpen] = useState(false);
@@ -293,7 +297,11 @@ function WagesPage() {
       <div>
         <h1 className="text-3xl font-bold">{ui("الأجور")}</h1>
         <p className="text-muted-foreground mt-1">{ui("تحديد أجور الكوادر ومعدلات العمل الإضافي")}</p>
+        {user && isHR && <Button className="mt-3" variant="outline" onClick={() => setQualityOpen(value => !value)}>
+          {ui(qualityOpen ? "إخفاء جودة البيانات" : "جودة البيانات")}
+        </Button>}
       </div>
+      {user && isHR && qualityOpen && <ErpDataQuality userId={user.id} />}
 
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">

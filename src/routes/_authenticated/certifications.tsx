@@ -5,6 +5,7 @@ import { certificationDb as db, loadCenter } from "@/lib/certification-center";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { StatCard } from "@/components/CertificationStatCard";
+import { CertificateRecordDialog, type CertificateAction } from "@/components/CertificateRecordDialog";
 import { useMemo, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -47,6 +48,8 @@ const statusTone: Record<string, string> = {
   active: "bg-emerald-600 text-white hover:bg-emerald-600",
   expiring_soon: "bg-amber-500 text-white hover:bg-amber-500",
   expired: "bg-rose-600 text-white hover:bg-rose-600",
+  undated: "bg-muted text-foreground",
+  superseded: "bg-muted text-foreground",
   pending_approval: "bg-slate-500 text-white hover:bg-slate-500",
   approved: "bg-blue-600 text-white hover:bg-blue-600",
   rejected: "bg-red-600 text-white hover:bg-red-600",
@@ -57,6 +60,8 @@ const statusLabel: Record<string, string> = {
   active: "سارية",
   expiring_soon: "قريبة من الانتهاء",
   expired: "منتهية",
+  undated: "بلا تاريخ انتهاء",
+  superseded: "إصدار سابق",
   pending_approval: "قيد الاعتماد",
   approved: "موافق عليه",
   rejected: "مرفوض",
@@ -79,6 +84,7 @@ export const Route = createFileRoute("/_authenticated/certifications")({
 function CertificationsPage() {
   const { user, isHR, isCompanyManager } = useAuth();
   const canManage = isHR || isCompanyManager;
+  const [recordAction, setRecordAction] = useState<CertificateAction>();
   const center = useQuery({
     queryKey: ["certification-center", user?.id],
     queryFn: loadCenter,
@@ -153,9 +159,8 @@ function CertificationsPage() {
 
   const filteredCertifications = useMemo(() => {
     return certifications.filter((row) => {
-      const matchesEmployee =
-        row.employee_name.toLowerCase().includes(search.toLowerCase()) ||
-        row.employee_no.toLowerCase().includes(search.toLowerCase());
+      const matchesEmployee = [row.employee_name, row.employee_no, row.course_type, row.certificate_no]
+        .some(value => value?.toLowerCase().includes(search.trim().toLowerCase()));
       const matchesDepartment = departmentFilter === "all" || row.department === departmentFilter;
       const matchesSpecialty = specialtyFilter === "all" || row.specialty === specialtyFilter;
       const matchesStatus = statusFilter === "all" || row.status === statusFilter;
@@ -227,14 +232,15 @@ function CertificationsPage() {
   function handleCompletion(e: FormEvent) {
     e.preventDefault();
     if (!selectedRequest) return;
+    const issue = selectedRequest.request_type === "renewal" ? completion.renewalDate : completion.issueDate;
     void save(
       () =>
         db.rpc("complete_training_request", {
           p_request: selectedRequest.id,
           p_number: completion.certificateNo,
-          p_issue: completion.renewalDate || completion.issueDate,
-          p_expiry: completion.expiryDate,
-          p_renewal: completion.renewalDate || null,
+          p_issue: issue,
+          p_expiry: completion.expiryDate || null,
+          p_renewal: selectedRequest.request_type === "renewal" ? issue : null,
           p_attachment: completion.attachmentUrl || null,
         }),
       () => setSelectedRequestId(""),
@@ -253,12 +259,15 @@ function CertificationsPage() {
 
   return (
     <div className="space-y-6 p-4 md:p-6" dir={direction()}>
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+      <div className="operations-banner flex flex-col gap-4 rounded-2xl border p-5 md:flex-row md:items-center md:justify-between md:p-7">
         <div>
-          <p className="text-sm text-muted-foreground">{ui("إدارة الموارد البشرية والتأهيل")}</p>
+          <p className="mb-1 flex items-center gap-2 text-sm text-muted-foreground"><Award className="size-4 text-primary" />{ui("إدارة الموارد البشرية والتأهيل")}</p>
           <h1 className="text-3xl font-bold">{ui("الشهادات والدورات")}</h1>
         </div>
+        {canManage && <Button onClick={() => setRecordAction({ mode: "add" })}>{ui("إضافة شهادة مسجّلة")}</Button>}
       </div>
+      {recordAction && <CertificateRecordDialog action={recordAction} courses={courses}
+        onClose={() => setRecordAction(undefined)} onSaved={() => { setRecordAction(undefined); void center.refetch(); }} />}
 
       <Tabs defaultValue="overview" className="space-y-5">
         <TabsList className="grid rounded-none h-auto w-full grid-cols-2 gap-2 bg-transparent md:grid-cols-4">
@@ -327,7 +336,8 @@ function CertificationsPage() {
                   <Input
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder={ui("اسم الموظف أو الرقم")}
+                    placeholder={ui("اسم الموظف، رقم الشهادة أو الدورة")}
+                    aria-label={ui("بحث في سجل الشهادات")}
                     className="pr-10"
                   />
                 </div>
@@ -378,6 +388,8 @@ function CertificationsPage() {
                     <SelectItem value="active">{ui("سارية")}</SelectItem>
                     <SelectItem value="expiring_soon">{ui("قريبة من الانتهاء")}</SelectItem>
                     <SelectItem value="expired">{ui("منتهية")}</SelectItem>
+                    <SelectItem value="undated">{ui("بلا تاريخ انتهاء")}</SelectItem>
+                    <SelectItem value="superseded">{ui("إصدار سابق")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -400,6 +412,7 @@ function CertificationsPage() {
                     <TableHead>{ui("الأيام المتبقية")}</TableHead>
                     <TableHead>{ui("الحالة")}</TableHead>
                     <TableHead>{ui("المرفق")}</TableHead>
+                    {canManage && <TableHead>{ui("الإجراءات")}</TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -411,20 +424,27 @@ function CertificationsPage() {
                           <p className="text-xs text-muted-foreground">{row.department}</p>
                         </div>
                       </TableCell>
-                      <TableCell>{row.employee_no}</TableCell>
+                      <TableCell><bdi>{row.employee_no}</bdi>{row.certificate_no && <p className="text-xs text-muted-foreground"><bdi>{row.certificate_no}</bdi></p>}</TableCell>
                       <TableCell>{row.course_type}</TableCell>
                       <TableCell>{row.issue_date}</TableCell>
                       <TableCell>{row.expiry_date}</TableCell>
                       <TableCell>
                         {row.days_remaining === null
                           ? "—"
-                          : row.days_remaining > 0
+                          : row.days_remaining === 0 ? ui("ينتهي اليوم") : row.days_remaining > 0
                             ? ((row.days_remaining) + ui(" يوم"))
                             : ((Math.abs(row.days_remaining)) + ui(" يوم متأخرة"))}
                       </TableCell>
                       <TableCell>
-                        <Badge className={statusTone[row.status]}>{statusLabel[row.status]}</Badge>
+                        <Badge className={statusTone[row.status]}>{ui(statusLabel[row.status])}</Badge>
                       </TableCell>
+                      {canManage && <TableCell>
+                        <div className="flex min-w-28 flex-wrap gap-1">
+                          <Button size="sm" variant="ghost" onClick={() => setRecordAction({ mode: "edit", row })}>{ui("تعديل")}</Button>
+                          {row.status !== "superseded" && <Button size="sm" variant="ghost" onClick={() => setRecordAction({ mode: "renew", row })}>{ui("تجديد")}</Button>}
+                          <Button size="sm" variant="ghost" onClick={() => setRecordAction({ mode: "history", row })}>{ui("السجل")}</Button>
+                        </div>
+                      </TableCell>}
                       <TableCell>
                         <Button
                           size="sm"
@@ -441,7 +461,7 @@ function CertificationsPage() {
                   ))}
                   {!filteredCertifications.length && (
                     <TableRow>
-                      <TableCell colSpan={8} className="h-20 text-center text-muted-foreground">{ui("لا توجد شهادات مطابقة للفلتر الحالي.")}</TableCell>
+                      <TableCell colSpan={canManage ? 9 : 8} className="h-20 text-center text-muted-foreground">{ui("لا توجد شهادات مطابقة للفلتر الحالي.")}</TableCell>
                     </TableRow>
                   )}
                 </TableBody>
@@ -659,6 +679,7 @@ function CertificationsPage() {
                       className="mt-3"
                       size="sm"
                       onClick={() => {
+                        setCompletion({ certificateNo: "", issueDate: "", expiryDate: "", renewalDate: "", attachmentUrl: "" });
                         setSelectedRequestId(request.id);
                         setCompletion({
                           certificateNo: "",
@@ -703,7 +724,7 @@ function CertificationsPage() {
                         value={
                           selectedRequest.request_type === "new"
                             ? completion.issueDate
-                            : completion.renewalDate || completion.issueDate
+                            : completion.renewalDate
                         }
                         onChange={(e) =>
                           setCompletion((prev) => ({
@@ -715,9 +736,8 @@ function CertificationsPage() {
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label>{ui("تاريخ الانتهاء")}</Label>
+                      <Label>{ui("تاريخ الانتهاء، إن وجد")}</Label>
                       <Input
-                        required
                         type="date"
                         value={completion.expiryDate}
                         onChange={(e) =>
