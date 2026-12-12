@@ -61,15 +61,9 @@ function translateAuthError(error: { message?: string; status?: number } | null 
   return error?.message || "تعذر تنفيذ العملية. حاول مرة أخرى.";
 }
 
-async function assertAdmin(context: AccountContext) {
-  const { data, error } = await context.supabase
-    .from("user_roles")
-    .select("id")
-    .eq("user_id", context.userId)
-    .eq("role", "admin")
-    .maybeSingle();
-  if (error) throw new Error(error.message);
-  if (!data) throw new Error("هذه العملية متاحة لمدير النظام فقط");
+async function assertAccountOwner(context: AccountContext) {
+  const { data, error } = await context.supabase.rpc("is_account_management_owner" as never);
+  if (error || data !== true) throw new Error("هذه العملية متاحة لمالك إدارة الحسابات فقط");
 }
 
 async function saveAccess(
@@ -148,7 +142,7 @@ export const createAccount = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(createAccountSchema)
   .handler(async ({ data, context }) => {
-    await assertAdmin(context);
+    await assertAccountOwner(context);
     if (data.roles.includes("department_manager") && new Set(data.departmentIds).size !== 1) {
       throw new Error("حدد قسماً واحداً لحساب مدير القسم");
     }
@@ -178,7 +172,7 @@ export const updateAccountPassword = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((value: unknown) => updatePasswordSchema.parse(value))
   .handler(async ({ data, context }) => {
-    await assertAdmin(context);
+    await assertAccountOwner(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await supabaseAdmin.auth.admin.updateUserById(data.userId, {
       password: data.password,
@@ -191,7 +185,7 @@ export const deleteAccount = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((value: unknown) => accountIdSchema.parse(value))
   .handler(async ({ data, context }) => {
-    await assertAdmin(context);
+    await assertAccountOwner(context);
     if (data.userId === context.userId) {
       throw new Error("لا يمكن حذف الحساب الذي تستخدمه حالياً.");
     }

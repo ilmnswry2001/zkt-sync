@@ -192,6 +192,14 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     permissionError,
   } = useAuth();
   const navigate = useNavigate();
+  const accountManagement = useQuery({
+    queryKey: ["can-manage-accounts", user?.id],
+    enabled: Boolean(user),
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("can_manage_accounts" as never);
+      return !error && data === true;
+    },
+  });
   const planningMembership = useQuery({
     queryKey: ["planning-department-membership", user?.id],
     enabled: Boolean(user),
@@ -239,6 +247,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     !permissionsLoading &&
     !!allowedSections &&
     pathname !== "/profile" && pathname !== "/system-map" && pathname !== "/project-plans" &&
+    !(pathname === "/accounts" && (accountManagement.data || accountManagement.isPending)) &&
     !((planningMembership.data || planningMembership.isPending) && (pathname === "/planning" || pathname === "/projects")) &&
     !allowedSections.some(
       (p) =>
@@ -294,6 +303,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       (item.to === "/planning" && pathname === "/project-plans"),
   );
   const visibleNav = nav.filter((item) => {
+    if (item.to === "/accounts") return accountManagement.data === true;
     if (item.to === "/planning" && user) return true;
     if (item.to === "/projects" && planningMembership.data) return true;
     if (item.to === "/vehicle-tracking" && !roles.some((r) => ["admin", "hr", "site_admin", "security_guard"].includes(r))) return false;

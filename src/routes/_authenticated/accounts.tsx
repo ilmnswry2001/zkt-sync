@@ -70,9 +70,10 @@ export const Route = createFileRoute("/_authenticated/accounts")({
   beforeLoad: async () => {
     const { data } = await supabase.auth.getUser();
     if (!data.user) throw redirect({ to: "/auth" });
-    const { data: isAdmin, error } = await supabase.rpc("is_admin", { _user_id: data.user.id });
+    const { data: allowed, error } = await supabase.rpc("can_manage_accounts" as never);
     if (error) throw new Error("تعذر التحقق من صلاحية إدارة الحسابات.");
-    if (!isAdmin) throw redirect({ to: "/dashboard" });
+    if (allowed !== true) throw redirect({ to: "/dashboard" });
+    return { accountManagerId: data.user.id };
   },
   component: AccountsPage,
 });
@@ -95,6 +96,33 @@ function accountName(account: DirectoryAccount) {
 
 function AccountsPage() {
   const { user } = useAuth();
+  const { accountManagerId } = Route.useRouteContext();
+  const qc = useQueryClient();
+  const grants = useQuery({
+    queryKey: ["account-management-grants", accountManagerId],
+    queryFn: async () => {
+      const owner = await supabase.rpc("is_account_management_owner" as never);
+      if (owner.error) throw owner.error;
+      if (owner.data !== true) return null;
+      const { data, error } = await supabase.rpc("read_account_management_delegates" as never);
+      if (error) throw error;
+      return data as unknown as string[];
+    },
+  });
+  const setGrant = useMutation({
+    mutationFn: async ({ id, enabled }: { id: string; enabled: boolean }) => {
+      const { error } = await supabase.rpc("set_account_management_delegate" as never, {
+        p_user_id: id, p_enabled: enabled,
+      } as never);
+      if (error) throw error;
+    },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["account-management-grants", accountManagerId] });
+      toast.success(ui("تم تحديث تفويض إدارة الحسابات"));
+    },
+    onError: error => toast.error(ui(formatErrorMessage(error, "تعذر تحديث التفويض"))),
+  });
+  const ownsAccountManagement = Array.isArray(grants.data);
   const [search, setSearch] = useState("");
   const [term, setTerm] = useState("");
   const [role, setRole] = useState<FilterRole>("");
@@ -106,7 +134,7 @@ function AccountsPage() {
   }, [search]);
 
   const directory = useQuery({
-    queryKey: ["accounts", "directory", { term, role, page }],
+    queryKey: ["accounts", "directory", { term, role, page, accountManagerId }],
     queryFn: ({ signal }) => listAccounts({ data: { search: term, role, page }, signal }),
   });
   const data = directory.data;
@@ -134,9 +162,10 @@ function AccountsPage() {
             <p className="mt-2 text-sm leading-6 text-muted-foreground">{ui("إدارة الحسابات والأدوار ونطاق الوصول إلى الأقسام وصفحات النظام.")}</p>
           </div>
         </div>
-        <Button onClick={() => setAction({ kind: "create" })} disabled={directory.isError}>
-          <Plus className="size-4" />{ui(" إنشاء حساب")}</Button>
+        {ownsAccountManagement && <Button onClick={() => setAction({ kind: "create" })} disabled={directory.isError}>
+          <Plus className="size-4" />{ui(" إنشاء حساب")}</Button>}
       </header>
+      {grants.isError && <p role="alert" className="text-sm text-destructive">{ui("تعذر تحميل تفويضات إدارة الحسابات.")}</p>}
 
       <div className="grid gap-3 sm:grid-cols-3">
         <MetricCard
@@ -266,7 +295,8 @@ function AccountsPage() {
               </div>
               <ul className="divide-y">
                 {data.accounts.map((account) => {
-                  const ownAccount = account.id === user?.id;
+                  const ownAccount = account.id === accountManagerId;
+                  const delegated = grants.data?.includes(account.id) ?? false;
                   return (
                     <li
                       key={account.id}
@@ -315,13 +345,19 @@ function AccountsPage() {
                         {dateFormat.format(new Date(account.created_at))}
                       </time>
                       <div className="flex flex-wrap items-center gap-1">
-                        <Button
+                        {ownsAccountManagement && !ownAccount && (
+                          <Button size="sm" variant="outline" disabled={setGrant.isPending}
+                            onClick={() => setGrant.mutate({ id: account.id, enabled: !delegated })}>
+                            {ui(delegated ? "إلغاء التفويض" : "تفويض إدارة الحسابات")}
+                          </Button>
+                        )}
+                        {(ownsAccountManagement || (!ownAccount && !account.roles.includes("admin"))) && <Button
                           size="sm"
                           variant="outline"
                           onClick={() => setAction({ kind: "edit", account })}
                           aria-label={(ui("تعديل وصول ") + (accountName(account)))}
-                        >{ui("تعديل")}</Button>
-                        <Button
+                        >{ui("تعديل")}</Button>}
+                        {ownsAccountManagement && <Button
                           size="icon"
                           variant="ghost"
                           aria-label={(ui("تغيير كلمة مرور ") + (accountName(account)))}
@@ -329,8 +365,8 @@ function AccountsPage() {
                           onClick={() => setAction({ kind: "password", account })}
                         >
                           <KeyRound className="size-4" />
-                        </Button>
-                        {!ownAccount && (
+                        </Button>}
+                        {ownsAccountManagement && !ownAccount && (
                           <Button
                             size="icon"
                             variant="ghost"

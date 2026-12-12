@@ -396,13 +396,12 @@ function Posts() {
   const accounts = useQuery({
     queryKey: ["vehicle-post-accounts", role, accountTerm],
     queryFn: async () => {
-      const { data, error } = await db.rpc("read_account_directory", {
+      const { data, error } = await db.rpc("read_vehicle_post_accounts", {
         p_search: accountTerm,
         p_role: role,
-        p_page: 0,
       });
       if (error) throw error;
-      return data.accounts as { id: string; full_name: string; email: string }[];
+      return data as { id: string; full_name: string; email: string }[];
     },
   });
   const places = useQuery({
