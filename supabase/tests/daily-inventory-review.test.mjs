@@ -216,7 +216,7 @@ INSERT INTO plan_staffing_permissions VALUES ('${manager}', true,true,'{}');
 
   await t.test(
     "verified owner reviews without a planning assignment and cannot transfer access",
-    async () => {
+    async (ownerTest) => {
       const owner = id(82);
       await actor(admin);
       const probe = await readFile(new URL("./erp-owner-access-readonly.sql", import.meta.url), "utf8");
@@ -276,6 +276,33 @@ INSERT INTO plan_staffing_permissions VALUES ('${manager}', true,true,'{}');
       await actor(member);
       await assert.rejects(detail(), /permission|privilege/i);
       await saveCtr();
+      await ownerTest.test("day CTR edits are atomic, permission checked and preserve the base period", async () => {
+        await exec("RESET ROLE;");
+        const checkBatch = await readFile(new URL("./ctr-day-quantities-readonly.sql", import.meta.url), "utf8");
+        assert.equal(await value(checkBatch), "READY");
+        await migration("20261213233000_save_ctr_day_quantities");
+        assert.equal(await value(checkBatch), "APPLIED");
+        const first = { specialty_id: trade, expected: 3, quantity: 0 };
+        const second = { specialty_id: otherTrade, expected: null, quantity: 7 };
+        const batch = (rows) => value("select save_ctr_day_quantities($1,$2,$3)", [site, day, JSON.stringify(rows)]);
+        const read = (date) => query("select * from read_project_ctr_comparison($1,$2)", [site, date]);
+        await actor(admin);
+        await assert.rejects(batch([first]), /permission|privilege/i);
+        await actor(owner);
+        const adjacent = await read("2026-12-14");
+        await assert.rejects(batch([first, first]), /تكرار/);
+        await assert.rejects(batch([first, { ...second, quantity: -1 }]), /الكمي/);
+        await assert.rejects(batch([first, { ...second, quantity: 2.5 }]));
+        await assert.rejects(batch([first, { ...second, expected: 0 }]), /تغيّرت/);
+        assert.equal((await read(day)).find((r) => r.specialty_id === trade).ctr_qty, 3);
+        assert.equal(await batch([second, first]), 2);
+        const saved = await read(day);
+        assert.equal(saved.find((r) => r.specialty_id === trade).ctr_qty, 0);
+        assert.equal(saved.find((r) => r.specialty_id === otherTrade).ctr_qty, 7);
+        assert.deepEqual(await read("2026-12-14"), adjacent);
+        await actor(member);
+        assert.equal(await batch([{ ...first, expected: 0, quantity: 3 }]), 1);
+      });
       for (const change of [
         "banned_until=now()+interval '1 day'",
         "banned_until=null,deleted_at=now()",
