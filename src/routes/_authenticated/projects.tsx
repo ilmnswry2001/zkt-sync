@@ -1,3 +1,4 @@
+import { DailyInventoryBoard } from "@/components/DailyInventoryBoard";
 import { direction, displayLocale, ui } from "@/lib/ui-language";
 import { normalizeWageTitle } from "@/lib/employee-pay-type";
 import { useProjectExecution } from "@/lib/use-project-execution";
@@ -44,29 +45,33 @@ export const Route = createFileRoute("/_authenticated/projects")({
   beforeLoad: async () => {
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) throw redirect({ to: "/auth" });
-    const [{ data }, planning] = await Promise.all([
+    const [{ data }, planning, permission] = await Promise.all([
       supabase.from("user_roles").select("role").eq("user_id", userData.user.id),
       supabase.rpc("is_planning_department_member" as never),
+      supabase.rpc("current_work_plan_permissions" as never),
     ]);
     const canReadCosts = Boolean(data?.some((role) => role.role === "admin" || role.role === "hr"));
     const canEditCtr = !planning.error && planning.data === true;
     if (!canReadCosts && !canEditCtr) throw redirect({ to: "/dashboard" });
-    return { canReadCosts, canEditCtr };
+    const canReview = canEditCtr && !!data?.length && !permission.error &&
+      (permission.data as {can_approve?:boolean}|null)?.can_approve === true;
+    return { canReadCosts, canEditCtr, canReview };
   },
   component: ProjectsTabs,
 });
 
 function ProjectsTabs() {
-  const { canReadCosts, canEditCtr } = Route.useRouteContext();
-  if (!canReadCosts) return <ProjectCtrComparison canEdit={canEditCtr} />;
+  const { canReadCosts, canEditCtr, canReview } = Route.useRouteContext();
   return (
-    <Tabs dir={direction()} defaultValue="costs">
-      <TabsList>
-        <TabsTrigger value="costs">{ui("تكلفة المشاريع")}</TabsTrigger>
-        <TabsTrigger value="ctr">{ui("مقارنة CTR")}</TabsTrigger>
+    <Tabs dir={direction()} defaultValue={canReadCosts ? "costs" : canReview ? "review" : "ctr"} className="min-w-0">
+      <TabsList className="mb-3 h-auto max-w-full flex-wrap justify-start gap-1">
+        {canReadCosts && <TabsTrigger className="min-h-10" value="costs">{ui("تكلفة المشاريع")}</TabsTrigger>}
+        <TabsTrigger className="min-h-10" value="ctr">{ui("مقارنة CTR")}</TabsTrigger>
+        {canReview && <TabsTrigger className="min-h-10 whitespace-normal" value="review">{ui("اعتماد الجرد والكلفة اليومية")}</TabsTrigger>}
       </TabsList>
-      <TabsContent value="costs"><ProjectsPage /></TabsContent>
+      {canReadCosts && <TabsContent value="costs"><ProjectsPage /></TabsContent>}
       <TabsContent value="ctr"><ProjectCtrComparison canEdit={canEditCtr} /></TabsContent>
+      {canReview && <TabsContent value="review"><DailyInventoryBoard cost /></TabsContent>}
     </Tabs>
   );
 }
