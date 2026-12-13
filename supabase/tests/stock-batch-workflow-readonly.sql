@@ -1,5 +1,6 @@
--- SELECT-only Lovable preflight for 20261213130000_stock_batch_workflow_fix.sql.
--- READY: known baseline, apply the migration.
+-- SELECT-only Lovable preflight v2 for 20261213130000_stock_batch_workflow_fix.sql.
+-- READY: known baseline (including Drizzle 0012), apply only the matching v2 migration.
+-- HARDENED: exclusion approval is attributed to the authenticated user.
 -- APPLIED: both updated functions already installed; no action needed.
 -- REVIEW: missing/changed prerequisite, mixed versions, or custom function definitions.
 -- Do not run the write migration on a REVIEW result.
@@ -31,8 +32,10 @@ WITH checks AS (
 )
 SELECT CASE
     WHEN NOT (required_tables AND active_status_guard) THEN 'REVIEW'
-    WHEN send_hash='a33329cfc7e297b8c7c2cbaac00833c4' AND receive_hash='9f122e14058a684a3eee603b41699b41' THEN 'READY'
-    WHEN send_hash='087269fd04f067e354e8133f4676e83b' AND receive_hash='85558da8099a3590df12a74d947951e2' THEN 'APPLIED'
+    WHEN send_hash='a33329cfc7e297b8c7c2cbaac00833c4' AND receive_hash IN
+      ('9f122e14058a684a3eee603b41699b41','8430270ecd56098f2d932d01544465b6') THEN 'READY'
+    WHEN send_hash='087269fd04f067e354e8133f4676e83b' AND receive_hash IN
+      ('85558da8099a3590df12a74d947951e2','fc6925fe8a4b71b46338db318ece1a6a') THEN 'APPLIED'
     ELSE 'REVIEW'
   END AS stock_batch_workflow,
   required_tables, active_status_guard,
@@ -43,5 +46,8 @@ SELECT CASE
   CASE WHEN receive_hash IS NULL THEN 'MISSING'
        WHEN receive_hash='9f122e14058a684a3eee603b41699b41' THEN 'BASELINE'
        WHEN receive_hash='85558da8099a3590df12a74d947951e2' THEN 'FIXED'
-       ELSE 'DIFFERENT' END AS receive_rpc
+       WHEN receive_hash='8430270ecd56098f2d932d01544465b6' THEN 'BASELINE_HARDENED'
+       WHEN receive_hash='fc6925fe8a4b71b46338db318ece1a6a' THEN 'FIXED_HARDENED'
+       ELSE 'DIFFERENT' END AS receive_rpc,
+  send_hash, receive_hash
 FROM checks;

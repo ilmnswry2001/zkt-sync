@@ -9,7 +9,12 @@ const migration = "../migrations/20261213130000_stock_batch_workflow_fix.sql";
 const preflight = "./stock-batch-workflow-readonly.sql";
 const id = (value) => `00000000-0000-4000-8000-${String(value).padStart(12, "0")}`;
 
-test("warehouse receipts proceed by sent batch, with unchanged workflow roles and atomic updates", async () => {
+test("warehouse receipts proceed by sent batch, with unchanged workflow roles and atomic updates",
+  () => verifyBatchWorkflow(false));
+test("batch workflow preserves the authenticated exclusion approver from Drizzle 0012",
+  () => verifyBatchWorkflow(true));
+
+async function verifyBatchWorkflow(hardened) {
   const db = new PGlite();
   const [admin, procurement, keeper, outsider] = [1, 2, 3, 4].map(id);
   const [department, site, warehouse, stockItem] = [5, 6, 7, 8].map(id);
@@ -69,7 +74,19 @@ test("warehouse receipts proceed by sent batch, with unchanged workflow roles an
       insert into public.warehouse_items(id,name,kind,unit) values ('${stockItem}','صنف تجريبي','material','قطعة');
     `);
     await db.exec(await readSql(baseline));
-    assert.equal(await workflow(), "READY");
+    if (hardened) {
+      // Exercise the actual receipt change without requiring the unrelated ERP modules.
+      const security = await readSql("../../drizzle/migrations/0012_security_self_dealing_identity_hardening.sql");
+      const block = security.match(/d := pg_get_functiondef\('public\.material_request_receive_batch\([\s\S]*?EXECUTE d;/)?.[0];
+      assert.ok(block, "Expected the receipt approval change in Drizzle 0012");
+      await db.exec(`DO $fixture$ DECLARE d text; o text; BEGIN ${block} END $fixture$;`);
+    }
+    const originalSend = await value("select pg_get_functiondef('public.material_request_send_purchase_batch(uuid)'::regprocedure)");
+    const before = await one(checkSql);
+    assert.equal(before.stock_batch_workflow, "READY");
+    assert.equal(before.send_rpc, "BASELINE");
+    assert.equal(before.receive_rpc, hardened ? "BASELINE_HARDENED" : "BASELINE");
+    if (hardened) assert.equal(before.receive_hash, "8430270ecd56098f2d932d01544465b6");
 
     async function makeRequest(quantity = 10) {
       await as(admin);
@@ -119,8 +136,18 @@ test("warehouse receipts proceed by sent batch, with unchanged workflow roles an
     assert.equal(await state(noEarlyReceipt.requestId), "purchasing");
     assert.equal(await value("select status from material_procurement_batches where id=$1", [finalOnlyBatch.batchId]), "draft");
 
+    // A failed post-check must roll back both replacements.
+    const incorrectResult = migrationSql.replace("  -- Status updates still", "  -- Changed statement still");
+    assert.notEqual(incorrectResult, migrationSql);
+    await assert.rejects(db.exec(incorrectResult), /workflow verification failed/);
+    await db.exec("ROLLBACK");
+    assert.deepEqual(await one(checkSql), before);
+
     await db.exec(migrationSql);
-    assert.equal(await workflow(), "APPLIED");
+    const after = await one(checkSql);
+    assert.equal(after.stock_batch_workflow, "APPLIED");
+    assert.equal(after.send_rpc, "FIXED");
+    assert.equal(after.receive_rpc, hardened ? "FIXED_HARDENED" : "FIXED");
     assert.equal(await value("select has_function_privilege('authenticated','public.material_request_receive_batch(uuid,uuid,uuid,text,jsonb)','EXECUTE')"), true);
     assert.equal(await value("select has_function_privilege('anon','public.material_request_receive_batch(uuid,uuid,uuid,text,jsonb)','EXECUTE')"), false);
 
@@ -211,12 +238,52 @@ test("warehouse receipts proceed by sent batch, with unchanged workflow roles an
     assert.equal(await state(cancelled.id), "cancelled");
     assert.equal(await stock(cancelled.id), 0);
 
-    // Equivalent repeat application is non-mutating for purchase records.
+    if (hardened) {
+      const exclusion = await makeRequest(2);
+      const batch = await addBatch(exclusion, 2);
+      await send(batch);
+      await as(keeper);
+      await assert.rejects(receive(batch, 0, 80, {
+        exclusion_reason: "استبعاد تجريبي", approved_by: admin,
+      }), /الاستبعاد يحتاج/);
+      assert.equal(await receiptCount(exclusion.requestId), 0);
+      await as(admin);
+      const accepted = await receive(batch, 0, 81, { exclusion_reason: "استبعاد تجريبي" });
+      assert.equal(await value(
+        "select exclusion_approved_by from material_request_receipt_items where receipt_id=$1",
+        [accepted.id],
+      ), admin);
+      assert.equal(await stock(exclusion.requestId), 0);
+    }
+
+    // An already-applied migration leaves the functions and purchase records untouched.
+    const revisions = () => value(`select string_agg(xmin::text, ',' order by oid) from pg_proc
+      where oid in ('public.material_request_send_purchase_batch(uuid)'::regprocedure,
+                    'public.material_request_receive_batch(uuid,uuid,uuid,text,jsonb)'::regprocedure)`);
+    const installed = await revisions();
     await db.exec(migrationSql);
-    assert.equal(await workflow(), "APPLIED");
+    assert.deepEqual(await one(checkSql), after);
+    assert.equal(await revisions(), installed);
     assert.equal(await stock(staged.requestId), 10);
     assert.equal(await receiptCount(staged.requestId), 3);
+
+    // Neither a mixed deployment nor a locally modified receipt is safe to replace.
+    const expectReview = async () => {
+      const result = await one(checkSql);
+      assert.equal(result.stock_batch_workflow, "REVIEW");
+      await assert.rejects(db.exec(migrationSql), /Stock batch RPC definitions differ/);
+      await db.exec("ROLLBACK");
+      assert.deepEqual(await one(checkSql), result);
+    };
+    await db.exec(originalSend);
+    await expectReview();
+    const receipt = await value(
+      "select pg_get_functiondef('public.material_request_receive_batch(uuid,uuid,uuid,text,jsonb)'::regprocedure)",
+    );
+    await db.exec(receipt.replace("DECLARE", "DECLARE -- custom receipt"));
+    assert.equal((await one(checkSql)).receive_rpc, "DIFFERENT");
+    await expectReview();
   } finally {
     await db.close();
   }
-});
+}
