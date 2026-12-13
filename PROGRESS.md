@@ -262,3 +262,7 @@
 - Verified tsc --noEmit, focused ESLint and npm run build -- --target esnext --minify false. The PGlite daily inventory suite passed 2/2 including role removal and email reuse. Isolated PostgreSQL also rejected approval after revocation from a separate connection and recorded the authorized owner decision.
 - Built routes in Edge with synthetic users and local adapters passed for owner and ordinary admin (projects at 390/1366/1536 px, light/dark RTL), including missing owner RPC and retry. Team guidance and vehicle tab checks passed. Repeatable fixtures need a role lookup backed by user_roles and a local channel join stub for team follow-up. Live realtime, production SQL and publication were not exercised.
 - After #18 SQL, run supabase/tests/erp-owner-access-readonly.sql. Only on READY run supabase/migrations/20261213210000_verified_erp_owner_access.sql once and verify APPLIED. Stop on REVIEW.
+
+## 2026-12-13 — Keep long CTR labels inside inventory rows
+- Overrode inherited header nowrap inside the shared project label. Wrapped long unbroken codes and isolated mixed text directions in the desktop table and phone cards.
+- Verified the built projects review route with synthetic data at 390, 900 and 1497 px in Edge, light/dark RTL. All 15 labels fit their cells including unbroken codes. Focused ESLint, TypeScript and non-minified build passed. No SQL or permission changes.
