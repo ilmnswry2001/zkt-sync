@@ -243,3 +243,9 @@
 ## 2026-12-13 — Staff dispatch destination prompt
 - Save, copy and PDF now open an on-demand destination picker when only the destination is missing. Require explicit selection and confirmation, retain final roster validation.
 - TypeScript and git diff --check passed. Chrome with mock session/REST and local PGlite verified missing workshop → copy, print preview and confirmed save, blocked incomplete final, site draft reopen and completion. No live data or deployment.
+
+## 2026-12-13 — Material request action queues, partial receipts and quantity units
+- Repaired final-batch send through the existing request status guard, and allowed Warehouse to receive an already-sent batch while Purchasing is still sourcing the remainder. Existing scope, receipt identity, permissions, stock effects, and terminal-state checks remain in force.
+- Procurement and Warehouse work queues now show their actionable steps independently; completed and closed records remain in the filterable ledger. Quantity summaries are grouped by the original units.
+- Passed 79 TypeScript test cases, the type check, production build with esnext/no minification and a larger Node heap, and a PGlite regression using separate synthetic actors. The regression verifies receiving 2 of 4 while another 6 are pending, 8 outstanding after sending the second batch without changing stock, and final stock 10 without duplicate receipt movements. Both browser entry points passed with synthetic role-specific fixtures; browser writes were disabled and transaction behavior was tested in PGlite.
+- Run `supabase/tests/stock-batch-workflow-readonly.sql` on the intended schema first. Apply `supabase/migrations/20261213130000_stock_batch_workflow_fix.sql` only on READY; verify APPLIED afterward. Do not replay on APPLIED or proceed on REVIEW. No production SQL or Lovable deployment was performed.
