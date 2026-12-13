@@ -266,3 +266,7 @@
 ## 2026-12-13 — Keep long CTR labels inside inventory rows
 - Overrode inherited header nowrap inside the shared project label. Wrapped long unbroken codes and isolated mixed text directions in the desktop table and phone cards.
 - Verified the built projects review route with synthetic data at 390, 900 and 1497 px in Edge, light/dark RTL. All 15 labels fit their cells including unbroken codes. Focused ESLint, TypeScript and non-minified build passed. No SQL or permission changes.
+
+## 2026-12-13 — Explain inventory approval prerequisites
+- In the projects review dialog, identify blocked specialties, allow a read-only recheck and focus the reason field on invalid attempts. Retain server eligibility and decision checks. No SQL change.
+- Passed focused ESLint, tsc --noEmit, non-minified build and Edge with synthetic isolated RPC data on desktop (1440) and mobile (390). Missing CTR stayed blocked through recheck, then actual = corrected CTR approved without reason. Blank return and overrun reasons made no decision calls. Valid overrun reason appeared in history. One write per approval, no browser errors.

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -735,6 +735,9 @@ function Decision({
   busy: boolean;
   refresh: () => Promise<void>;
 }) {
+  const reasonField = useRef<HTMLTextAreaElement>(null);
+  const [reasonRequired, setReasonRequired] = useState(false);
+  const [checked, setChecked] = useState(false);
   const [reason, setReason] = useState("");
   const action = useMutation({
     mutationFn: (outcome: "approved" | "returned") =>
@@ -759,45 +762,83 @@ function Decision({
   });
   if (data.state === "missing" || data.state === "approved" || data.state === "returned") return null;
   const blocked = busy || action.isPending;
+  const ready = data.state === "pending" && data.amount != null;
+  const problems = data.items.flatMap((line) =>
+    line.issue ? [`${line.specialty} · ${ui(issues[line.issue])}`] : [],
+  );
+  if ((data.start_date && data.day < data.start_date) || (data.end_date && data.day > data.end_date)) {
+    problems.unshift(ui("التاريخ خارج مدة المشروع."));
+  }
+  if (!data.items.length) problems.push(ui("أضف جرد التخصصات إلى التقرير اليومي."));
+  function submit(outcome: "approved" | "returned") {
+    if (blocked || (outcome === "approved" && !ready)) return;
+    if ((outcome === "returned" || data.overrun) && !reason.trim()) {
+      setReasonRequired(true);
+      reasonField.current?.focus();
+      return;
+    }
+    action.mutate(outcome);
+  }
   return (
     <section className="space-y-3 rounded-xl border border-primary/30 bg-primary/5 p-4">
       <h3 className="font-bold">
         {ui("قرار التخطيط")} · <bdi>{data.version?.slice(0, 10)}</bdi>
       </h3>
-      {data.overrun && (
+      {!ready ? (
+        <div role="status" className="space-y-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+          <p className="font-semibold">
+            {checked && !busy ? ui("ما زالت هناك نواقص تمنع الاعتماد") : ui("نواقص تمنع اعتماد الجرد")}
+          </p>
+          <ul className="max-h-40 list-inside list-disc overflow-auto [overflow-wrap:anywhere]">
+            {problems.length ? problems.map((problem, index) => <li key={index}>{problem}</li>) : (
+              <li>{ui("راجع اكتمال الجرد والتسعير لهذا اليوم.")}</li>
+            )}
+          </ul>
+          <p>{ui("صحّح النواقص ثم أعد الفحص، أو أعد التقرير للتصحيح مع ذكر السبب.")}</p>
+        </div>
+      ) : data.overrun && (
         <p className="flex items-center gap-2 text-sm font-semibold text-destructive dark:text-red-300">
-          <AlertTriangle className="size-4" aria-hidden />
+          <AlertTriangle className="size-4 shrink-0" aria-hidden />
           {ui("الفعلي أعلى من CTR. يلزم توثيق السبب للاعتماد.")}
         </p>
-      )}
-      {data.state === "incomplete" && (
-        <p className="text-sm text-warning">{ui("لا يمكن الاعتماد قبل معالجة النواقص وإكمال التسعير.")}</p>
       )}
       <label className="grid gap-2 text-sm font-medium">
         {ui("سبب الإعادة أو اعتماد التجاوز")}
         <Textarea
+          ref={reasonField}
           value={reason}
           maxLength={1000}
-          onChange={(e) => setReason(e.target.value)}
+          onChange={(e) => {
+            setReason(e.target.value);
+            if (e.target.value.trim()) setReasonRequired(false);
+          }}
+          aria-invalid={reasonRequired}
+          aria-describedby={reasonRequired ? "inventory-reason-error" : undefined}
           className="bg-card"
           disabled={blocked}
         />
       </label>
+      {reasonRequired && (
+        <p id="inventory-reason-error" role="alert" className="text-sm font-semibold text-destructive dark:text-red-300">
+          {ui("اكتب سبباً واضحاً في الحقل أعلاه ثم اضغط الزر مرة أخرى.")}
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
-        <Button
-          disabled={
-            blocked || data.state !== "pending" || data.amount == null || (!!data.overrun && !reason.trim())
-          }
-          onClick={() => action.mutate("approved")}
-        >
-          {ui("اعتماد جرد اليوم وكلفته")}
-        </Button>
-        <Button
-          variant="outline"
-          disabled={blocked || !reason.trim()}
-          onClick={() => action.mutate("returned")}
-        >
-          {ui("إعادة للتصحيح")}
+        {ready ? (
+          <Button type="button" disabled={blocked} onClick={() => submit("approved")}>
+            {action.isPending && action.variables === "approved" ? ui("جارٍ الاعتماد…") : ui("اعتماد جرد اليوم وكلفته")}
+          </Button>
+        ) : (
+          <Button type="button" disabled={blocked} onClick={() => {
+            setChecked(true);
+            void refresh();
+          }}>
+            <RefreshCw className={busy ? "animate-spin" : undefined} aria-hidden />
+            {busy ? ui("جارٍ الفحص…") : ui("إعادة فحص الجرد والكلفة")}
+          </Button>
+        )}
+        <Button type="button" variant="outline" disabled={blocked} onClick={() => submit("returned")}>
+          {action.isPending && action.variables === "returned" ? ui("جارٍ الإعادة…") : ui("إعادة للتصحيح")}
         </Button>
       </div>
       {action.error && (
