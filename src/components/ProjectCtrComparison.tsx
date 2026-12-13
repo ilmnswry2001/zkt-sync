@@ -46,7 +46,10 @@ export function ProjectCtrComparison({ canEdit }: { canEdit: boolean }) {
       if (error) throw error;
     },
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["project-ctr-comparison", site] });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["project-ctr-comparison", site] }),
+        qc.invalidateQueries({ queryKey: ["daily-inventory"] }),
+      ]);
       toast.success(ui("تم حفظ كمية CTR"));
     },
     onError: error => toast.error(ui(formatErrorMessage(error, "تعذر حفظ كمية CTR"))),

@@ -1,3 +1,5 @@
+import { DailyInventoryBoard } from "@/components/DailyInventoryBoard";
+import { useAuth } from "@/hooks/use-auth";
 import { direction, displayLocale, ui } from "@/lib/ui-language";
 import { useProjectExecution } from "@/lib/use-project-execution";
 import { MetricCard, type MetricTone } from "@/components/MetricCard";
@@ -6,7 +8,7 @@ import { clearBiometricApproval } from "@/lib/project-execution-costs";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getDailyReport } from "@/lib/attendance.functions";
 import { COMPANY_TIME_ZONE, todayInBaghdad } from "@/lib/date-time";
 import { supabase } from "@/integrations/supabase/client";
@@ -130,14 +132,21 @@ const today = todayInBaghdad();
 function AttendancePage() {
   const search=Route.useSearch();
   const [activeTab, setActiveTab] = useState<"attendance" | "sites" | "publish" | "inventory">(search.workshop ? "inventory" : search.publish ? "publish" : "sites");
-  const [date, setDate] = useState(search.date ?? today);
-  const execution = useProjectExecution(date, activeTab === "publish");
-  const [siteId, setSiteId] = useState(search.site ?? "");
+  const [reportDate, setDate] = useState(() => search.date ?? todayInBaghdad());
+  const [publishDate, setPublishDate] = useState(() => search.date ?? todayInBaghdad());
+  const date = activeTab === "publish" ? publishDate : reportDate;
+  const { user, roles, isHR } = useAuth();
+  const canPublishBiometrics = isHR || roles.some(role => role === "supervisor" || role === "data_entry");
+  const [publishSite, setPublishSite] = useState(search.publish ? search.site ?? "" : "");
+  const [reportSite, setSiteId] = useState(search.site ?? "");
+  const siteId = activeTab === "publish" ? publishSite : reportSite;
+  const matching = activeTab === "publish" && !!publishSite && !!date;
+  const execution = useProjectExecution(date, matching);
   useEffect(() => {
     if (!search.publish) return;
     setActiveTab("publish");
-    if (search.site) setSiteId(search.site);
-    if (search.date) setDate(search.date);
+    setPublishSite(search.site ?? "");
+    if (search.date) setPublishDate(search.date);
   }, [search.date, search.publish, search.site]);
   const [notes, setNotes] = useState("");
   const [rows, setRows] = useState<ReportLine[]>([]);
@@ -151,7 +160,7 @@ function AttendancePage() {
   const queryClient = useQueryClient();
   const fn = useServerFn(getDailyReport);
   const responsibleEmployeesQuery = useQuery<ResponsibleEmployee[]>({
-    queryKey: ["daily-excess-deduction-responsibles"],
+    queryKey: ["daily-excess-deduction-responsibles", user?.id],
     queryFn: async () => {
       const rows: ResponsibleEmployee[] = [];
       for (let from = 0; ; from += 1000) {
@@ -166,10 +175,10 @@ function AttendancePage() {
         if (!data || data.length < 1000) return rows;
       }
     },
-    enabled: activeTab === "publish",
+    enabled: matching && isHR && !!selectedOverage,
   });
   const deductionPermissionQuery = useQuery({
-    queryKey: ["daily-excess-deduction-permission"],
+    queryKey: ["daily-excess-deduction-permission", user?.id],
     queryFn: async () => {
       const { data: auth } = await supabase.auth.getUser();
       if (!auth.user) return false;
@@ -180,10 +189,10 @@ function AttendancePage() {
       if (error) throw error;
       return (data ?? []).some((row) => row.role === "admin" || row.role === "hr");
     },
-    enabled: activeTab === "publish",
+    enabled: matching && isHR,
   });
   const deductionWagesQuery = useQuery({
-    queryKey: ["daily-excess-deduction-wages"],
+    queryKey: ["daily-excess-deduction-wages", user?.id],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("wage_rates")
@@ -191,10 +200,11 @@ function AttendancePage() {
       if (error) throw error;
       return data ?? [];
     },
-    enabled: activeTab === "publish",
+    enabled: matching && isHR && deductionPermissionQuery.data === true,
   });
   const sitesQuery = useQuery({
     queryKey: ["sites"],
+    enabled: activeTab === "sites",
     queryFn: async () => {
       const { data, error } = await supabase
         .from("sites")
@@ -206,6 +216,7 @@ function AttendancePage() {
   });
   const catalogQuery = useQuery({
     queryKey: ["report-catalogs", "all"],
+    enabled: activeTab === "sites",
     queryFn: async () => {
       const { data, error } = await supabase
         .from("report_catalog_items")
@@ -218,12 +229,14 @@ function AttendancePage() {
     },
   });
   const reportsQuery = useQuery({
-    queryKey: ["site-daily-reports"],
+    queryKey: ["site-daily-reports", user?.id, matching ? publishSite : null, matching ? date : null],
+    enabled: activeTab === "sites" || matching,
     queryFn: async () => {
-      const { data: reports, error } = await supabase
+      const request = supabase
         .from("site_daily_reports")
         .select("id, site_id, report_date, notes, updated_at")
         .order("report_date", { ascending: false });
+      const { data: reports, error } = await (matching ? request.eq("site_id", publishSite).eq("report_date", date) : request);
       if (error) throw error;
       const ids = (reports ?? []).map((report) => report.id);
       if (!ids.length) return [] as SiteReport[];
@@ -290,7 +303,7 @@ function AttendancePage() {
             : [],
       };
     },
-    enabled: activeTab === "publish" && !!siteId,
+    enabled: matching,
   });
   const matchKey = JSON.stringify([siteId, date, finalizedPlanQuery.data?.id, finalizedPlanQuery.data?.assigned_staff]);
   const biometricMatch = useMemo<BiometricMatchResults | null>(() => {
@@ -312,7 +325,7 @@ function AttendancePage() {
     setMatchState(results ? { key: matchKey, results } : null);
   }, [matchKey]);
   const approveBiometric = async () => {
-    if (approvingBiometric) return;
+    if (approvingBiometric || !canPublishBiometrics) return;
     const plan = finalizedPlanQuery.data;
     if (!siteId || !date || !plan || plan.site_id !== siteId || plan.request_date > date) {
       toast.error(ui("اعتمد خطة نهائية سارية للموقع والتاريخ المحددين أولاً"));
@@ -336,6 +349,7 @@ function AttendancePage() {
       if (error) throw error;
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["site-daily-reports"] }),
+        queryClient.invalidateQueries({ queryKey: ["daily-inventory"] }),
         queryClient.invalidateQueries({ queryKey: ["projects-dashboard"] }),
         queryClient.invalidateQueries({ queryKey: ["plan-biometric-match"] }),
         queryClient.invalidateQueries({ queryKey: ["project-execution", date] }),
@@ -346,7 +360,7 @@ function AttendancePage() {
     } finally { setApprovingBiometric(false); }
   };
   const dailyCrewQuery = useQuery<DailyCrewAssignment[]>({
-    queryKey: ["daily-crew-assignments", date],
+    queryKey: ["daily-crew-assignments", date, siteId],
     queryFn: async () => {
       const { data: reports, error } = await supabase
         .from("daily_workshop_reports")
@@ -360,14 +374,14 @@ function AttendancePage() {
         .select("id, site_id, role_label, attended, employee_id, employee_name_snapshot, employee_no_snapshot")
         .in("report_id", ids)
         .eq("attended", true)
-        .not("site_id", "is", null)
+        .eq("site_id", siteId)
         .order("employee_name_snapshot")
         .order("id");
       // Keep the overage order identical to the database validation order.
       if (linesError) throw linesError;
       return (data ?? []) as DailyCrewAssignment[];
     },
-    enabled: activeTab === "publish" && !!date,
+    enabled: matching,
   });
   const deductionSourcesQuery = useQuery<string[]>({
     queryKey: ["daily-excess-deduction-sources", date, dailyCrewQuery.data?.map((line) => line.id)],
@@ -381,7 +395,7 @@ function AttendancePage() {
       if (error) throw error;
       return (data ?? []).map((row: { source_report_line_id: string }) => row.source_report_line_id);
     },
-    enabled: activeTab === "publish" && deductionPermissionQuery.data === true && (dailyCrewQuery.data?.length ?? 0) > 0,
+    enabled: matching && deductionPermissionQuery.data === true && (dailyCrewQuery.data?.length ?? 0) > 0,
   });
 
   const buildRows = useCallback(
@@ -425,16 +439,22 @@ function AttendancePage() {
     },
     [activeEquipment, activeWorkers, usingCatalogFallback],
   );
+  // Visiting the publication board must not discard unsaved counts for the same report.
+  const lastForm = useRef<{ key: string; report?: SiteReport; build: typeof buildRows } | null>(null);
   useEffect(() => {
-    if (siteId && !catalogQuery.isLoading && !reportsQuery.isLoading) {
+    if (activeTab === "sites" && siteId && !catalogQuery.isLoading && !reportsQuery.isLoading) {
+      const key = [user?.id, siteId, date].join(":");
+      const previous = lastForm.current;
+      if (previous?.key === key && previous.report === existingReport && previous.build === buildRows) return;
+      lastForm.current = { key, report: existingReport, build: buildRows };
       setRows(buildRows(existingReport));
       setNotes(existingReport?.notes ?? "");
       setEditingReportId(existingReport?.id ?? null);
     }
-  }, [buildRows, catalogQuery.isLoading, date, existingReport, reportsQuery.isLoading, siteId]);
+  }, [activeTab, buildRows, catalogQuery.isLoading, date, existingReport, reportsQuery.isLoading, siteId, user?.id]);
   useEffect(() => {
-    if (!siteId && sites[0]) setSiteId(sites[0].id);
-  }, [sites, siteId]);
+    if (activeTab === "sites" && !siteId && sites[0]) setSiteId(sites[0].id);
+  }, [activeTab, sites, siteId]);
 
   const updateCount = (
     id: string,
@@ -493,6 +513,7 @@ function AttendancePage() {
       setEditingReportId(data as unknown as string);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["site-daily-reports"] }),
+        queryClient.invalidateQueries({ queryKey: ["daily-inventory"] }),
         queryClient.invalidateQueries({ queryKey: ["projects-dashboard"] }),
         queryClient.invalidateQueries({ queryKey: ["project-ctr-comparison", siteId, date] }),
       ]);
@@ -522,6 +543,7 @@ function AttendancePage() {
     const { error } = await supabase.from("site_daily_reports").delete().eq("id", report.id);
     if (error) return toast.error(ui(formatErrorMessage(error)));
     await queryClient.invalidateQueries({ queryKey: ["site-daily-reports"] });
+    await queryClient.invalidateQueries({ queryKey: ["daily-inventory"] });
     if (editingReportId === report.id) {
       setEditingReportId(null);
       setRows(buildRows());
@@ -818,7 +840,7 @@ function AttendancePage() {
         <p className="text-destructive">{ui("تعذر تحميل التقارير المحفوظة: ")}{reportsQuery.error.message}
         </p>
       )}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 gap-2 max-sm:[&_button]:p-2.5 max-sm:[&_button]:text-sm max-sm:[&_button>div]:gap-1.5 max-sm:[&_button_.text-xs]:hidden sm:gap-3 xl:grid-cols-4">
         <button
           onClick={() => setActiveTab("sites")}
           className={`rounded-xl border p-4 text-right transition ${activeTab === "sites" ? "border-primary bg-accent shadow-sm" : "bg-card hover:bg-muted/50"}`}
@@ -832,14 +854,14 @@ function AttendancePage() {
           </div>
         </button>
         <button
-          onClick={() => setActiveTab("publish")}
+          onClick={() => { setPublishSite(""); setActiveTab("publish"); }}
           className={`rounded-xl border p-4 text-right transition ${activeTab === "publish" ? "border-primary bg-accent shadow-sm" : "bg-card hover:bg-muted/50"}`}
         >
           <div className="flex items-center gap-3">
             <FileText className="w-5 h-5 text-primary" />
             <div>
               <div className="font-semibold">{ui("متابعة النشر")}</div>
-              <div className="text-xs text-muted-foreground">{ui("مقارنة الخطة النهائية بالتقرير اليومي")}</div>
+              <div className="text-xs text-muted-foreground">{ui("تقارير المشاريع وحالة المراجعة")}</div>
             </div>
           </div>
         </button>
@@ -870,6 +892,8 @@ function AttendancePage() {
       </div>
       {activeTab === "inventory" ? (
         <DailyWorkshopInventory initialWorkshopId={search.workshop} />
+      ) : activeTab === "publish" && !publishSite ? (
+        <DailyInventoryBoard date={date} onDate={setPublishDate} onMatch={setPublishSite} />
       ) : activeTab === "publish" ? (
         <Card className="border-primary/20">
           <CardHeader>
@@ -881,31 +905,12 @@ function AttendancePage() {
               <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{ui("تعذر تحميل إسنادات كادر اليوم: ")}{ui(formatErrorMessage(dailyCrewQuery.error))}
               </p>
             )}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <Label>{ui("الموقع")}</Label>
-                <select
-                  className="flex h-10 w-full rounded-md border bg-background px-3 text-sm"
-                  value={siteId}
-                  onChange={(e) => setSiteId(e.target.value)}
-                >
-                  <option value="">{ui("اختر الموقع")}</option>
-                  {sites.map((site) => (
-                    <option key={site.id} value={site.id}>
-                      {site.name} {site.ctr_code ? `— ${site.ctr_code}` : ""}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <Label>{ui("تاريخ المتابعة")}</Label>
-                <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-              </div>
-            </div>
-
-            {!siteId ? (
-              <div className="rounded-xl border border-dashed p-6 text-center text-muted-foreground">{ui("اختر موقعًا لعرض متابعة النشر.")}</div>
-            ) : finalizedPlanQuery.isLoading ? (
+            <Button variant="outline" onClick={() => setPublishSite("")}>{ui("العودة إلى كل المشاريع")}</Button>
+            {!siteId || !date ? (
+              <p>{ui("اختر الموقع والتاريخ")}</p>
+            ) : finalizedPlanQuery.error || reportsQuery.error ? (
+              <p role="alert" className="text-destructive">{ui("تعذّر تحميل المقارنة. أعد المحاولة.")}</p>
+            ) : finalizedPlanQuery.isLoading || reportsQuery.isLoading ? (
               <div className="rounded-xl border border-dashed p-6 text-center text-muted-foreground">{ui("جارٍ تحميل الخطة النهائية...")}</div>
             ) : !finalizedPlanQuery.data ? (
               <div className="rounded-xl border border-dashed p-6 text-center text-muted-foreground">{ui("لا توجد خطة نهائية معتمدة لهذا الموقع حتى الآن.")}</div>
@@ -921,15 +926,15 @@ function AttendancePage() {
                     <div className="mt-1 font-bold">{finalizedPlanQuery.data.request_date}</div>
                   </div>
                   <div className="rounded-xl border bg-muted/50 p-3 text-foreground">
-                    <div className="text-xs text-muted-foreground">{ui("مطلوب (كوادر وآليات)")}</div>
+                    <div className="text-xs text-muted-foreground">{ui("الكوادر المطلوبة · فرد")}</div>
                     <div className="mt-1 font-bold">
-                      {publishSummary.reduce((sum, item) => sum + item.quantity, 0)}
+                      {publishSummary.filter(item=>item.kind==="worker_specialty").reduce((sum, item) => sum + item.quantity, 0)}
                     </div>
                   </div>
                   <div className="rounded-xl border bg-muted/50 p-3 text-foreground">
-                    <div className="text-xs text-muted-foreground">{ui("مرصود (كوادر وآليات)")}</div>
+                    <div className="text-xs text-muted-foreground">{ui("الكوادر المرصودة · فرد")}</div>
                     <div className="mt-1 font-bold">
-                      {publishSummary.reduce((sum, item) => sum + item.reported, 0)}
+                      {publishSummary.filter(item=>item.kind==="worker_specialty").reduce((sum, item) => sum + item.reported, 0)}
                     </div>
                   </div>
                 </div>
@@ -1015,19 +1020,19 @@ function AttendancePage() {
                           [biometricMatch ? "الحاضر بالبصمة" : "الحضور المبلغ", comparisonWorkers.reduce((s, i) => s + i.reported, 0)],
                           ["النقص", comparisonWorkers.reduce((s, i) => s + i.missing, 0)],
                           ["الالتزام بالخطة", `${pct}%`],
-                          [biometricMatch ? "التكلفة الفعلية بالبصمة" : "تكلفة التقرير", money(actualCost)],
+                          ...(isHR && deductionWagesQuery.isSuccess ? [["تقدير كلفة البصمة والتكليفات", money(actualCost)]] : []),
                         ].map(([label, value], index) => <MetricCard key={label} title={String(label)} value={value} tone={(["info", "success", "destructive", "primary", "warning"] as MetricTone[])[index]} />)}
                       </div>
                       <div className="mb-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-muted/30 p-4">
-                        <div className="space-y-1 text-sm">
+                        {isHR && deductionWagesQuery.isSuccess && <div className="space-y-1 text-sm">
                           <p>{ui("التكلفة المخططة: ")}<b>{money(plannedCost)}</b></p>
                           <p className={variance > 0 ? "text-success" : variance < 0 ? "text-destructive" : "text-muted-foreground"}>{variance > 0 ? ui("وفر") : variance < 0 ? ui("زيادة") : ui("تطابق الميزانية")}: {money(Math.abs(variance))}</p>
                           <p className="text-xs text-muted-foreground">{ui("أجور يومية حسب التخصص؛ عند غياب الأجر يستخدم الأجر الافتراضي. الحضور والتكلفة يشملان الأفراد المسندين للموقع في سجل البصمة الموحد، بما فيهم تكليفات الورش.")}</p>
-                        </div>
-                        <Button onClick={approveBiometric} disabled={!execution.isSuccess || !biometricMatch || approvingBiometric || deductionWagesQuery.isPending || deductionWagesQuery.isError}>
+                        </div>}
+                        {canPublishBiometrics && <Button onClick={approveBiometric} disabled={!execution.isSuccess || !biometricMatch || approvingBiometric || (isHR && (deductionWagesQuery.isPending || deductionWagesQuery.isError))}>
                           {approvingBiometric ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <ShieldCheck className="ml-2 h-4 w-4" />}
                           {approvingBiometric ? ui("جارٍ اعتماد التقرير...") : ui("اعتماد التقرير الميداني من البصمة")}
-                        </Button>
+                        </Button>}
                       </div>
                       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                         {publishSummary.map((item) => {
@@ -1081,7 +1086,7 @@ function AttendancePage() {
                                 </span>
                                 <span>{p}%</span>
                               </div>
-                              {item.kind === "worker_specialty" && <p className="mt-2 text-xs text-muted-foreground">{ui("تكلفة البند: ")}{money(item.reported * dailyRate(item.specialty))}{ui(" · النقص: ")}{item.missing}</p>}
+                              {isHR && deductionWagesQuery.isSuccess && item.kind === "worker_specialty" && <p className="mt-2 text-xs text-muted-foreground">{ui("تكلفة البند: ")}{money(item.reported * dailyRate(item.specialty))}{ui(" · النقص: ")}{item.missing}</p>}
                               {item.kind === "equipment_type" && (
                                 <div className="mt-2 flex gap-3 rounded-md bg-muted/40 px-2 py-1.5 text-xs text-muted-foreground">
                                   <span>{ui("عاملة: ")}<b className="text-foreground">{item.working}</b></span>
