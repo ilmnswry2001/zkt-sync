@@ -182,6 +182,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     profileName,
     roles,
     isAdmin,
+    isOwner,
     isHR,
     isCompanyManager,
     isMaintenanceStaff,
@@ -294,6 +295,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       (item.to === "/planning" && pathname === "/project-plans"),
   );
   const visibleNav = nav.filter((item) => {
+    if (isOwner) return true;
     if (item.to === "/planning" && user) return true;
     if (item.to === "/projects" && planningMembership.data) return true;
     if (item.to === "/vehicle-tracking" && !roles.some((r) => ["admin", "hr", "site_admin", "security_guard"].includes(r))) return false;

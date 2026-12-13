@@ -31,7 +31,11 @@ WITH required(tbl,cols) AS (
     ('public.daily_inventory_materials(date,uuid)','8951ae4ac6f5c913ac2fbb38066116ea',true)
 ), checks AS (
   SELECT e.signature,p.oid,
-    md5(replace(p.prosrc,chr(13),''))=e.body_hash
+    md5(replace(p.prosrc,chr(13),''))=CASE
+      WHEN to_regprocedure('public.is_erp_owner()') IS NULL THEN e.body_hash
+      WHEN e.signature='public.daily_inventory_access(boolean)' THEN '08778d7dc31c07562bd15eb3b20e08bc'
+      WHEN e.signature='public.daily_inventory_materials(date,uuid)' THEN '84b98ea448aafddb0a7b02a0d7b486e0'
+      ELSE e.body_hash END
     AND has_function_privilege('authenticated',p.oid,'EXECUTE')=e.exposed
     AND NOT has_function_privilege('anon',p.oid,'EXECUTE') AS ok
   FROM expected e LEFT JOIN pg_proc p ON p.oid=to_regprocedure(e.signature)

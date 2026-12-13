@@ -1,3 +1,4 @@
+import { useErpOwner } from "@/hooks/use-erp-owner";
 import { DailyInventoryBoard } from "@/components/DailyInventoryBoard";
 import { direction, displayLocale, ui } from "@/lib/ui-language";
 import { normalizeWageTitle } from "@/lib/employee-pay-type";
@@ -53,17 +54,27 @@ export const Route = createFileRoute("/_authenticated/projects")({
     const canReadCosts = Boolean(data?.some((role) => role.role === "admin" || role.role === "hr"));
     const canEditCtr = !planning.error && planning.data === true;
     if (!canReadCosts && !canEditCtr) throw redirect({ to: "/dashboard" });
-    const canReview = canEditCtr && !!data?.length && !permission.error &&
-      (permission.data as {can_approve?:boolean}|null)?.can_approve === true;
-    return { canReadCosts, canEditCtr, canReview };
+    const adminId = data?.some((role) => role.role === "admin") ? userData.user.id : undefined;
+    const canApprove = !!data?.length && !permission.error &&
+      (permission.data as { can_approve?: boolean } | null)?.can_approve === true;
+    return { canReadCosts, planningMember: canEditCtr, adminId, canApprove };
   },
   component: ProjectsTabs,
 });
 
 function ProjectsTabs() {
-  const { canReadCosts, canEditCtr, canReview } = Route.useRouteContext();
+  const { canReadCosts, planningMember, adminId, canApprove } = Route.useRouteContext();
+  const { isOwner, ownerCheckFailed, retryOwnerCheck } = useErpOwner(adminId);
+  const canEditCtr = planningMember || isOwner;
+  const canReview = canEditCtr && canApprove;
   return (
     <Tabs dir={direction()} defaultValue={canReadCosts ? "costs" : canReview ? "review" : "ctr"} className="min-w-0">
+      {ownerCheckFailed && !planningMember && (
+        <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/30 bg-warning/5 p-3 text-sm">
+          {ui("تعذّر التحقق من صلاحية مالك النظام. تحقق من تطبيق تحديث الصلاحيات.")}
+          <Button variant="outline" size="sm" onClick={() => void retryOwnerCheck()}>{ui("إعادة المحاولة")}</Button>
+        </div>
+      )}
       <TabsList className="mb-3 h-auto max-w-full flex-wrap justify-start gap-1">
         {canReadCosts && <TabsTrigger className="min-h-10" value="costs">{ui("تكلفة المشاريع")}</TabsTrigger>}
         <TabsTrigger className="min-h-10" value="ctr">{ui("مقارنة CTR")}</TabsTrigger>
