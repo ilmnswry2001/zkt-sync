@@ -270,3 +270,11 @@
 ## 2026-12-13 — Explain inventory approval prerequisites
 - In the projects review dialog, identify blocked specialties, allow a read-only recheck and focus the reason field on invalid attempts. Retain server eligibility and decision checks. No SQL change.
 - Passed focused ESLint, tsc --noEmit, non-minified build and Edge with synthetic isolated RPC data on desktop (1440) and mobile (390). Missing CTR stayed blocked through recheck, then actual = corrected CTR approved without reason. Blank return and overrun reasons made no decision calls. Valid overrun reason appeared in history. One write per approval, no browser errors.
+
+## 2026-12-13 — Inline CTR day quantities
+- Editable active specialties in the comparison grid, draft totals, reset and one save with confirmation. Kept the period form separate. Selected-day overrides only. The new batch RPC checks owner/planning access, locks in specialty order, rejects stale values and delegates validation to the existing writer. No partial writes.
+- Passed comparison unit tests (4), isolated SQL tests (3 including rollback, role, conflict, day isolation and zero), focused ESLint, tsc --noEmit, non-minified build and built Edge routes at 1440/390/1366 with synthetic data. Confirmed one save, Arabic numerals, invalid input, notification, reload, undo and read-only role. The nested database test must use its immediate parent context to avoid waiting on itself.
+- Rollout after merge: supabase/tests/ctr-day-quantities-readonly.sql, only on READY apply supabase/migrations/20261213233000_save_ctr_day_quantities.sql once, recheck APPLIED. No production SQL executed.
+
+## 2026-12-13 - Combined CTR and inventory release
+- Recorded the standing preference to merge completed tasks after checks. Both original log entries retained. Verified identical feature files and SQL artifacts, combined TypeScript, ESLint, non-minified build and synthetic Edge flows for both project tabs.
