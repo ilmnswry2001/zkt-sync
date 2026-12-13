@@ -233,3 +233,9 @@
 
 
 - [ترحيل دليل التخصصات] 2026-12-12 — عُزل SQL الخاص بالأسماء الـ81 لإصداره إلى main. نجح PostgreSQL المعزول في الإضافة وإعادة التنفيذ مع الحفاظ على الأجور وحالة الأرشفة والمعرّفات. نجحت اختبارات npm الـ51 وفحص TypeScript والبناء بخياري esnext وتعطيل التصغير. ترحيل الإنتاج ونشر Lovable خارج هذا الإصدار.
+
+## 2026-12-13 — HR revisions, staff dispatch and certificate register
+- Started on clean main at 019a2e2 matching origin/main. Added protected penalty edits, electronic form layouts and audited pre-approval revisions, explicit dispatch validation and a paged certificate register with separate courses, requests and approvals.
+- TypeScript, build (esnext, minify false) and 51 project tests passed before formatting. Local PGlite fixture passed read-only checks before/after, approval/role locks, history permissions, payroll and executed penalty locks, register and incomplete dispatch checks.
+- Chrome with local mock authentication/REST and isolated SQL: checked site/workshop/custom destinations, dates, directory selection, draft save/reopen, final save, clipboard and print preview. Checked form edit/layout persistence and print popup. Checked certificate search, tabs and action dialogs, desktop/mobile light/dark. No actual printer or live backend. Penalty UI save unconfirmed because the fixture returned a timestamp for a date field. Certificate writes and approval transitions not exercised end-to-end.
+- Apply 20261213120000_erp_revisions_and_certificates.sql once after existing migrations, using supabase/tests/erp-revisions-readonly.sql before and after. No production SQL or Lovable deployment.

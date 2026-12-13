@@ -11,7 +11,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 
 export type CertificateAction = { mode: "add" } | { mode: "edit" | "renew" | "history"; row: Certificate };
 
-export function CertificateRecordDialog({ action, courses, onClose, onSaved }: {
+export function CertificateRecordDialog({ action, courses, onClose, onSaved, courseSearch, setCourseSearch, loadingCourses, coursesFailed }: {
+  courseSearch:string;setCourseSearch:(term:string)=>void;loadingCourses:boolean;coursesFailed:boolean;
   action: CertificateAction; courses: Course[]; onClose: () => void; onSaved: () => void;
 }) {
   const row = "row" in action ? action.row : undefined;
@@ -86,7 +87,9 @@ export function CertificateRecordDialog({ action, courses, onClose, onSaved }: {
               : <p className="p-2">{ui("لا توجد نتائج")}</p>}
           </div>}
           <label className="flex flex-col gap-2">{ui("الدورة المرتبطة")}
-            <select className="h-9 rounded-md border bg-background px-2" name="course" required defaultValue="">
+            <Input aria-label="بحث عن دورة" placeholder="ابحث عن الدورة" value={courseSearch} onChange={e=>setCourseSearch(e.target.value)}/>
+            {loadingCourses?"جارٍ البحث…":coursesFailed?"تعذر تحميل الدورات":!courses.length?"لا توجد دورة مطابقة":null}
+            <select key={courseSearch} className="h-9 rounded-md border bg-background px-2" name="course" required defaultValue="">
               <option value="" disabled>{ui("اختر الدورة")}</option>
               {courses.filter(course => course.is_active).map(course => <option key={course.id} value={course.id}>{course.name_ar}</option>)}
             </select>

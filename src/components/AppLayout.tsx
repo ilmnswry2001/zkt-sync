@@ -86,7 +86,7 @@ const nav = [
   { to: "/team-follow-up", label: "متابعة الفريق", icon: Users },
   { to: "/projects", label: "تكلفة المشاريع", icon: Wallet, access: "hr" },
   { to: "/monthly", label: "التقرير الشهري", icon: CalendarDays },
-  { to: "/attendance-forms", label: "استمارات الحضور والإضافي", icon: FileSignature },
+  { to: "/attendance-forms", label: "الاستمارات الإلكترونية", icon: FileSignature },
   { to: "/forms", label: "مركز النماذج", icon: FileSignature },
   { to: "/certifications", label: "الشهادات والدورات", icon: Award, access: "hr" },
   { to: "/penalties", label: "العقوبات والتغييب", icon: FileWarning },

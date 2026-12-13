@@ -62,6 +62,7 @@ type Penalty = {
   notes: string | null;
   executed_at: string | null;
   executed_by: string | null;
+  source_report_line_id: string | null;
 };
 const today = todayInBaghdad();
 const monthStart = (month: string) => `${month}-01`;
@@ -122,7 +123,7 @@ function PenaltiesPage() {
   });
   const filteredQuery = () => {
     let query = supabase.from("employee_penalties")
-      .select("id, employee_id, employee_name, penalty_type, penalty_date, deduction_amount, notes, executed_at, executed_by", { count: "exact" })
+      .select("id, employee_id, employee_name, penalty_type, penalty_date, deduction_amount, notes, executed_at, executed_by, source_report_line_id", { count: "exact" })
       .gte("penalty_date", monthStart(month)).lte("penalty_date", monthEnd(month));
     if (typeFilter !== "all") query = query.eq("penalty_type", typeFilter);
     if (search.trim()) query = query.ilike("employee_name", `%${search.trim().replace(/[\\%_]/g, "\\$&")}%`);
@@ -178,6 +179,26 @@ function PenaltiesPage() {
     }
   };
   const stats = totals.data ?? { total: 0, absence: 0, deduction: 0, warning: 0, amount: 0 };
+
+  const [editing, setEditing] = useState<Penalty | null>(null);
+  const revise = useMutation({
+    mutationFn: async (row: Penalty) => {
+      const {error} = await supabase.from("employee_penalties").update({
+        penalty_type:row.penalty_type, penalty_date:row.penalty_date,
+        deduction_amount:row.penalty_type==="deduction" ? row.deduction_amount : 0,
+        notes:row.notes?.trim() || null,
+      }).eq("id",row.id).select("id").single();
+      if(error) throw error;
+    },
+    onError: error => toast.error(error.message),
+    onSuccess: () => {
+      setEditing(null);
+      void qc.invalidateQueries({queryKey:["employee-penalties"]});
+      void qc.invalidateQueries({queryKey:["payroll"]});
+      void qc.invalidateQueries({queryKey:["employee-profile"]});
+      toast.success("حُفظ تعديل العقوبة");
+    }
+  });
 
   const addPenalty = useMutation({
     mutationFn: async (payload: {
@@ -397,7 +418,10 @@ function PenaltiesPage() {
                           <CheckCircle2 className="w-4 h-4 ml-1" />{" "}
                           {penalty.executed_at ? ui("تم التنفيذ") : ui("تنفيذ")}
                         </Button>
-                        {(canManageFinancialPenalties ||
+                        {canManageFinancialPenalties && (penalty.executed_at || penalty.source_report_line_id ?
+                          <span className="max-w-60 whitespace-normal text-xs">للتصحيح راجع الموارد البشرية لتسوية الدوام أو تعديل التقرير الأصلي.</span> :
+                          <Button variant="outline" size="sm" onClick={()=>setEditing(penalty)}>تعديل</Button>)}
+                        {!penalty.executed_at && !penalty.source_report_line_id && (canManageFinancialPenalties ||
                           (penalty.penalty_type !== "deduction" && !penalty.executed_at)) && (
                           <Button
                             size="icon"
@@ -434,6 +458,22 @@ function PenaltiesPage() {
         <span>{ui("صفحة ")}{page + 1}</span>
         <Button variant="outline" disabled={(page + 1) * pageSize >= count} onClick={() => setPage(page + 1)}>{ui("التالي")}</Button>
       </div>}
+      <Dialog open={!!editing} onOpenChange={v=>{if(!v&&!revise.isPending)setEditing(null)}}>
+        <DialogContent dir={direction()} className="max-h-[90dvh] overflow-auto">
+          <DialogTitle>تعديل عقوبة أو تغيّب</DialogTitle>
+          {editing && <form className="grid gap-4" onSubmit={event=>{event.preventDefault();revise.mutate(editing)}}>
+            <strong>{editing.employee_name}</strong>
+            <label>النوع<select className="block w-full rounded border bg-background p-2" value={editing.penalty_type}
+              onChange={e=>setEditing({...editing,penalty_type:e.target.value as Penalty["penalty_type"]})}>
+              {Object.entries(typeLabel).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
+            <label>التاريخ<Input required type="date" value={editing.penalty_date} onChange={e=>setEditing({...editing,penalty_date:e.target.value})}/></label>
+            {editing.penalty_type==="deduction" && <label>المبلغ بالدينار العراقي<Input required type="number" min="1" value={editing.deduction_amount || ""} onChange={e=>setEditing({...editing,deduction_amount:Number(e.target.value)})}/></label>}
+            <label>الملاحظات<Input value={editing.notes??""} onChange={e=>setEditing({...editing,notes:e.target.value})}/></label>
+            <p className="text-sm text-muted-foreground">عند اعتماد المسير، اطلب من المحاسبة تسجيل تسوية في مسير مفتوح.</p>
+            <Button disabled={revise.isPending}>حفظ التعديل</Button>
+          </form>}
+        </DialogContent>
+      </Dialog>
       <Dialog
         open={open}
         onOpenChange={(value) => {

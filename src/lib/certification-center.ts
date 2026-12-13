@@ -64,51 +64,55 @@ function rows<T>(table: string, columns: string, activeOnly = false) {
     return query.order("id").range(from, to).returns<T[]>();
   });
 }
-export async function loadCenter() {
-  const employee = "full_name,employee_no,department_name,departments(name),position";
-  const [certs, training, courses, departments] = await Promise.all([
-    rows<Certificate>(
-      "employee_certifications",
-      `id,employee_id,course_type_id,certificate_no,renewed_from_id,updated_at,issue_date,expiry_date,status,attachment_url,employee:employees(${employee}),course:training_course_types(name_ar)`,
-    ),
-    rows<Request>(
-      "training_requests",
-      `id,request_type,status,notes,created_at,target_approver_id,employee:employees!employee_id(${employee}),course:training_course_types(name_ar),department:departments(name)`,
-    ),
-    rows<Course>("training_course_types", "*"),
-    rows<Department>("departments", "id,name,manager_user_id"),
-  ]);
-  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Baghdad" });
-  const superseded = new Set(certs.map(certificate => certificate.renewed_from_id).filter(Boolean));
-  return {
-    courses,
-    departments,
-    certifications: certs.map((c) => {
-      const days = c.expiry_date
-        ? (Date.parse(c.expiry_date) - Date.parse(today)) / 86400000
-        : null;
-      return {
-        ...c,
-        employee_name: c.employee?.full_name ?? "—",
-        employee_no: c.employee?.employee_no ?? "",
-        department: c.employee?.departments?.name ?? c.employee?.department_name ?? "—",
-        specialty: c.employee?.position ?? "—",
-        course_type: c.course?.name_ar ?? "—",
-        days_remaining: days,
-        status: superseded.has(c.id) ? "superseded"
-          : days === null ? "undated" : days < 0 ? "expired" : days <= 30 ? "expiring_soon" : "active",
-      };
-    }),
-    requests: training
-      .sort((a, b) => b.created_at.localeCompare(a.created_at))
-      .map((r) => ({
-        ...r,
-        employee_name: r.employee?.full_name ?? "—",
-        employee_no: r.employee?.employee_no ?? "",
-        course_type: r.course?.name_ar ?? "—",
-        approver: r.department?.name ?? "—",
-      })),
+type RegisterItem = Omit<Certificate,"employee"|"course"> & {
+  employee_name:string; employee_no:string; department:string; specialty:string; course_type:string; days_remaining:number|null
+};
+type RegisterPage = {rows:RegisterItem[]; counts:Record<string,number>|null; departments:string[]|null; specialties:string[]|null; total:number};
+export async function loadCenter(tab:string,term:string,state:string,department:string,specialty:string,page:number) {
+  let register: RegisterPage | undefined;
+  let requests:Request[]=[];
+  let courses:Course[]=[];
+  let departments:Department[]=[];
+  let total=0;
+  const start=page*20;
+  if(tab==="overview"){
+    const {data,error}=await certificationDb.rpc("certificate_register_page",{
+      p_term:term,p_state:state,p_department:department,p_specialty:specialty,p_page:page
+    });
+    if(error)throw error;
+    register=data as RegisterPage;
+    total=register.total;
+  } else if(tab==="approvals"){
+    let query=certificationDb.from("training_requests").select(
+      "id,request_type,status,notes,created_at,target_approver_id,employee:employees!employee_id(full_name,employee_no),course:training_course_types(name_ar),department:departments(name)",{count:"exact"});
+    if(state!=="all")query=query.eq("status",state);
+    const {data,count,error}=await query.order("created_at",{ascending:false}).order("id").range(start,start+19).returns<Request[]>();
+    if(error)throw error;
+    requests=data??[]; total=count??0;
+  } else if(tab==="settings"){
+    let query=certificationDb.from("training_course_types").select("*",{count:"exact"});
+    if(term){
+      const pattern=JSON.stringify("%"+term+"%");
+      query=query.or("name_ar.ilike."+pattern+",code.ilike."+pattern);
+    }
+    const {data,error,count}=await query.order("name_ar").order("id").range(start,start+19).returns<Course[]>();
+    if(error)throw error;
+    courses=data??[]; total=count??0;
+    departments=await rows<Department>("departments","id,name,manager_user_id");
+  } else {
+    departments=await rows<Department>("departments","id,name,manager_user_id");
+  }
+  return {total,register,courses,departments,
+    certifications:(register?.rows??[]).map(c=>({...c,employee:{full_name:c.employee_name,employee_no:c.employee_no,department_name:c.department,position:c.specialty,departments:null},course:{name_ar:c.course_type}})),
+    requests:requests.map(r=>({...r,employee_name:r.employee?.full_name??"—",employee_no:r.employee?.employee_no??"",course_type:r.course?.name_ar??"—",approver:r.department?.name??"—"}))
   };
+}
+export async function searchCourses(term:string){
+  let query=certificationDb.from("training_course_types").select("*").eq("is_active",true);
+  if(term)query=query.ilike("name_ar","%"+term+"%");
+  const {data,error}=await query.order("name_ar").order("id").limit(40).returns<Course[]>();
+  if(error)throw error;
+  return data;
 }
 
 export async function loadFormsCenter() {

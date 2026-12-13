@@ -5,6 +5,7 @@ import { z } from "zod";
 const dayStatus = z.enum(["present", "absent", "leave", "holiday", "rest"]);
 
 const createSchema = z.object({
+  print_layout: z.enum(["classic","ledger","letter"]).optional(),
   employee_id: z.string().uuid(),
   target_department_id: z.string().uuid().nullable().optional(),
   work_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -210,6 +211,7 @@ export const createForm = createServerFn({ method: "POST" })
         check_out: data.kind === "early_exit"
           ? `${part("hour")}:${part("minute")}`
           : data.check_out || null,
+        ...(data.print_layout ? {print_layout:data.print_layout} : {}),
         reason: data.reason,
         status: data.kind === "leave" || data.kind === "early_exit" || isOwnRequest ? "pending_manager" : "pending_execution",
         created_by: userId,
@@ -379,7 +381,7 @@ export const actOnForm = createServerFn({ method: "POST" })
     const { error: updateError } = await supabase
       .from("forms")
       .update(patch as never)
-      .eq("id", form.id);
+      .eq("id", form.id).eq("updated_at",form.updated_at).eq("status",form.status).select("id").single();
     if (updateError) throw new Error(updateError.message);
     await supabase
       .from("form_events")

@@ -190,10 +190,19 @@ function StaffDispatchEditor({ userId }: { userId: string }) {
     }
   };
 
-  const validHeader = Boolean(date && title.trim() && destination?.label.trim());
+  const missing = [
+    !date && "حدّد تاريخ النشرة",
+    !title.trim() && "أدخل عنوان النشرة",
+    !destination?.label.trim() && (destinationKind === "custom" ? "اكتب اسم الوجهة" :
+      destinationKind === "site" ? "اختر الموقع من نتائج البحث أو استخدم اسماً مخصصاً" : "اختر الورشة من نتائج البحث"),
+    employees.length > 1000 && "الحد الأعلى 1000 موظف",
+  ].filter(Boolean);
+  const validHeader = missing.length === 0;
+  if (!employees.length) missing.push(status === "draft" ? "يمكن حفظ المسودة دون كادر. أضف موظفاً للنسخ والطباعة" : "أضف موظفاً قبل تثبيت النشرة");
+  const saveBlocked = !validHeader || (status !== "draft" && !employees.length);
   const exportReady = validHeader && employees.length > 0;
   const saveDispatch = async () => {
-    if (busy || !validHeader || !destination || (status !== "draft" && !employees.length)) return;
+    if (busy || saveBlocked || !destination) return;
     setBusy(true);
     try {
       const record = await dispatchRpc<Pick<SavedDispatch, "id" | "updated_at">>("save_staff_dispatch", {
@@ -203,12 +212,22 @@ function StaffDispatchEditor({ userId }: { userId: string }) {
         p_location: destination.kind === "custom" ? destination.label.trim() : null,
         p_title: title.trim(), p_notes: notes, p_status: status, p_employees: employees.map(({ id }) => id),
       });
-      setSaved(record);
+      if (!record?.id || !record.updated_at) throw new Error("Invalid response");
+      setSaved(record); setSavedPage(0);
       await queryClient.invalidateQueries({ queryKey: ["staff-dispatch", userId, "saved"] });
-      toast.success(ui("تم حفظ نشرة الكوادر."));
+      toast.success(status === "draft" ? "تم حفظ المسودة" : ui("تم حفظ نشرة الكوادر."));
     } catch (error) {
-      toast.error(ui((error as { code?: string })?.code === "40001"
-        ? "عُدّلت النشرة. افتحها من جديد قبل الحفظ." : "تعذر حفظ نشرة الكوادر."));
+      const { code, message } = error as { code?: string; message?: string };
+      const failures: Record<string,string> = {
+        "40001": "عُدّلت النشرة. افتحها من جديد قبل الحفظ.",
+        "42501": "ليس لديك صلاحية حفظ النشرة.",
+        PGRST202: "خدمة حفظ النشرة غير متاحة. راجع مسؤول قاعدة البيانات.",
+        "Site is not active": "الموقع غير نشط، اختر موقعاً آخر.",
+        "Workshop is not active": "الورشة غير نشطة، اختر ورشة أخرى.",
+        "Employee missing or inactive": "أحد الموظفين غير نشط. راجع الكادر المختار.",
+        "Invalid staff list": "تحقق من عدد الموظفين وعدم التكرار.",
+      };
+      toast.error(failures[code ?? ""] ?? failures[message ?? ""] ?? ui("تعذر حفظ نشرة الكوادر."));
     } finally {
       setBusy(false);
     }
@@ -229,7 +248,7 @@ function StaffDispatchEditor({ userId }: { userId: string }) {
         <h1 className="text-2xl font-bold tracking-tight">{ui("تنسيق الكوادر")}</h1>
         <p className="text-sm text-muted-foreground">{ui("جهّز قائمة الكادر المطلوب نشره في الموقع أو الورشة.")}</p>
       </div>
-      <Button variant="outline" disabled={busy || !saved} onClick={newDispatch}><Plus className="size-4" />{ui("نشرة جديدة")}</Button>
+      <Button variant="outline" disabled={busy} onClick={() => { if ((!employees.length && !notes && !destination) || confirm("بدء نشرة جديدة ومسح البيانات غير المحفوظة؟")) newDispatch(); }}><Plus className="size-4" />{ui("نشرة جديدة")}</Button>
     </header>
 
     <fieldset disabled={busy} className="min-w-0 space-y-5">
@@ -255,7 +274,7 @@ function StaffDispatchEditor({ userId }: { userId: string }) {
               <div className="flex flex-wrap gap-2">
                 {([["site", "موقع"], ["workshop", "ورشة"], ["custom", "اسم مخصص"]] as const).map(([kind, label]) =>
                   <Button key={kind} size="sm" variant={destinationKind === kind ? "secondary" : "outline"}
-                    onClick={() => changeDestination(kind)}>{ui(label)}</Button>,
+                    onClick={() => { if (kind !== destinationKind) changeDestination(kind); }}>{ui(label)}</Button>,
                 )}
               </div>
               {destinationKind === "custom" ? <Input id="dispatch-destination" maxLength={180} value={destination?.label ?? ""}
@@ -265,6 +284,7 @@ function StaffDispatchEditor({ userId }: { userId: string }) {
                   <Button size="icon" variant="ghost" aria-label={ui("تغيير الوجهة")} onClick={() => changeDestination(destinationKind)}><X /></Button>
                 </div> : <Input id="dispatch-destination" type="search" maxLength={100} value={destinationSearch}
                   placeholder={ui("ابحث بحرفين على الأقل")} onChange={(event) => setDestinationSearch(event.target.value)} />}
+              {!destination && destinationKind !== "custom" && <p className="text-sm text-muted-foreground">{location.waiting ? "جارٍ البحث…" : location.valid ? "اضغط على النتيجة لتثبيت الوجهة" : "اكتب حرفين على الأقل ثم اختر من القائمة"}</p>}
               {locationReady && <>
                 <SearchState waiting={destinationQuery.isPending} failed={destinationQuery.isError} empty={!destinationQuery.data?.length} retry={() => void destinationQuery.refetch()} />
                 <div className="max-h-44 space-y-1 overflow-auto">
@@ -348,10 +368,11 @@ function StaffDispatchEditor({ userId }: { userId: string }) {
               </section>)}
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button disabled={!validHeader || (status !== "draft" && !employees.length)} onClick={() => void saveDispatch()}>{ui("حفظ النشرة")}</Button>
+              {missing.length > 0 && <p role="status" className="w-full rounded-lg bg-muted p-3 text-sm">{missing.join(" · ")}</p>}
+              <Button disabled={saveBlocked} onClick={() => void saveDispatch()}>{busy ? "جارٍ المعالجة…" : status === "draft" ? "حفظ المسودة" : ui("حفظ النشرة")}</Button>
               <Button variant="outline" disabled={!exportReady} onClick={() => void copyMessage()}><Copy />{ui("نسخ رسالة واتساب")}</Button>
               <Button variant="outline" disabled={!exportReady} onClick={() => {
-                if (!printStaffDispatch(exportData)) toast.error(ui("اسمح بالنوافذ المنبثقة لطباعة التقرير"));
+                try { if (!printStaffDispatch(exportData)) toast.error(ui("اسمح بالنوافذ المنبثقة لطباعة التقرير")); } catch { toast.error("تعذر تجهيز النشرة للطباعة"); }
               }}><Printer />{ui("تصدير PDF")}</Button>
             </div>
           </CardContent>

@@ -4,7 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 import { certificationDb as db, loadCenter } from "@/lib/certification-center";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
-import { StatCard } from "@/components/CertificationStatCard";
+import { MetricCard } from "@/components/MetricCard";
+import { useDebouncedValue } from "@/hooks/use-directory-search";
+import { searchCourses } from "@/lib/certification-center";
 import { CertificateRecordDialog, type CertificateAction } from "@/components/CertificateRecordDialog";
 import { useMemo, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -85,20 +87,36 @@ function CertificationsPage() {
   const { user, isHR, isCompanyManager } = useAuth();
   const canManage = isHR || isCompanyManager;
   const [recordAction, setRecordAction] = useState<CertificateAction>();
-  const center = useQuery({
-    queryKey: ["certification-center", user?.id],
-    queryFn: loadCenter,
-    enabled: !!user,
+  const [search, setSearch] = useState("");
+  const [departmentFilter, setDepartmentFilter] = useState("all");
+  const [specialtyFilter, setSpecialtyFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [tab,setTab]=useState("overview");
+  const [page,setPage]=useState(0);
+  const [courseSearch,setCourseSearch]=useState("");
+  const termFilter=useDebouncedValue(search.trim());
+  const courseTerm=useDebouncedValue(courseSearch.trim());
+  const courseOptions=useQuery({
+    queryKey:["certificate-course-options",user?.id,courseTerm],
+    enabled:!!user && (tab==="request"||recordAction?.mode==="add"),
+    queryFn:()=>searchCourses(courseTerm),
+    staleTime:0,
   });
-  const {
-    certifications = [],
-    requests = [],
-    courses = [],
-    departments = [],
-  } = center.data ?? {};
+  const center = useQuery({
+    queryKey:["certification-center",user?.id,tab,termFilter,statusFilter,departmentFilter,specialtyFilter,page],
+    queryFn:()=>loadCenter(tab,termFilter,statusFilter,departmentFilter,specialtyFilter,page),
+    enabled:!!user,
+    placeholderData:(previous,previousQuery)=>previousQuery?.queryKey[1]===user?.id&&previousQuery?.queryKey[2]===tab?previous:undefined
+  });
+  const {certifications:filteredCertifications=[],requests=[],departments=[],register,total=0}=center.data??{};
+  const courses=tab==="settings"?center.data?.courses??[]:courseOptions.data??[];
+  function resetFilters(){
+    setPage(0);setSearch("");setDepartmentFilter("all");setSpecialtyFilter("all");setStatusFilter("all");setSelectedRequestId("");
+  }
+  function switchSection(key:string){resetFilters();setCourseSearch("");setTab(key)}
   const profile = useQuery({
     queryKey: ["certification-profile", user?.id],
-    enabled: !!user,
+    enabled: !!user && tab==="approvals",
     queryFn: async () => {
       const { data, error } = await db
         .from("profiles")
@@ -112,11 +130,12 @@ function CertificationsPage() {
   const [term, setTerm] = useState("");
   const [busy, setBusy] = useState(false);
   const [employeeLabel, setEmployeeLabel] = useState("");
+  const employeeTerm = useDebouncedValue(term.trim());
   const people = useQuery({
-    queryKey: ["training-employees", user?.id, term],
-    enabled: !!user && !!term.trim(),
+    queryKey: ["training-employees", user?.id, employeeTerm],
+    enabled: !!user && tab==="request" && !!employeeTerm && employeeTerm===term.trim(),
     queryFn: async () => {
-      const pattern = '"%' + term.trim().replace(/["\\%_*]/g, " ") + '%"';
+      const pattern = '"%' + employeeTerm.replace(/["\\%_*]/g, " ") + '%"';
       const { data, error } = await supabase
         .from("employees")
         .select("id,full_name,employee_no,department_name,departments(name)")
@@ -128,10 +147,6 @@ function CertificationsPage() {
       return data ?? [];
     },
   });
-  const [search, setSearch] = useState("");
-  const [departmentFilter, setDepartmentFilter] = useState("all");
-  const [specialtyFilter, setSpecialtyFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
   const [selectedEmployee, setSelectedEmployee] = useState("");
   const [selectedCourse, setSelectedCourse] = useState("");
   const [requestType, setRequestType] = useState<"new" | "renewal">("new");
@@ -145,28 +160,6 @@ function CertificationsPage() {
     renewalDate: "",
     attachmentUrl: "",
   });
-
-  const certificationStats = useMemo(() => {
-    const total = certifications.length;
-    const active = certifications.filter((row) => row.status === "active").length;
-    const expired = certifications.filter((row) => row.status === "expired").length;
-    const expiringSoon = certifications.filter((row) => row.status === "expiring_soon").length;
-    const inProgress = requests.filter(
-      (row) => row.status === "approved" || row.status === "pending_approval",
-    ).length;
-    return { total, active, expired, expiringSoon, inProgress };
-  }, [certifications, requests]);
-
-  const filteredCertifications = useMemo(() => {
-    return certifications.filter((row) => {
-      const matchesEmployee = [row.employee_name, row.employee_no, row.course_type, row.certificate_no]
-        .some(value => value?.toLowerCase().includes(search.trim().toLowerCase()));
-      const matchesDepartment = departmentFilter === "all" || row.department === departmentFilter;
-      const matchesSpecialty = specialtyFilter === "all" || row.specialty === specialtyFilter;
-      const matchesStatus = statusFilter === "all" || row.status === statusFilter;
-      return matchesEmployee && matchesDepartment && matchesSpecialty && matchesStatus;
-    });
-  }, [certifications, departmentFilter, search, specialtyFilter, statusFilter]);
 
   const selectedRequest = requests.find((request) => request.id === selectedRequestId) ?? null;
 
@@ -206,6 +199,7 @@ function CertificationsPage() {
             requested_by: user?.id,
           }),
       () => {
+        setSelectedCourse("");switchSection("approvals");
         setRequestNote("");
         setSelectedEmployee("");
         setEmployeeLabel("");
@@ -246,83 +240,39 @@ function CertificationsPage() {
       () => setSelectedRequestId(""),
     );
   }
-  if (center.error)
-    return (
-      <Card dir={direction()} className="p-6">{ui("تعذر تحميل مركز الشهادات · ")}{center.error.message}{" "}
-        <Button onClick={() => center.refetch()}>{ui("إعادة المحاولة")}</Button>
-      </Card>
-    );
-  if (!center.data)
-    return (
-      <p dir={direction()} className="p-6">{ui("جارٍ تحميل مركز الشهادات…")}</p>
-    );
-
+  const pager=total>20||page>0?<div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+    <span>{total} نتيجة · صفحة {page+1} من {Math.max(1,Math.ceil(total/20))}</span>
+    <div className="flex gap-2"><Button variant="outline" disabled={page===0||center.isFetching} onClick={()=>setPage(page-1)}>السابق</Button>
+    <Button variant="outline" disabled={(page+1)*20>=total||center.isFetching} onClick={()=>setPage(page+1)}>التالي</Button></div>
+  </div>:null;
   return (
-    <div className="space-y-6 p-4 md:p-6" dir={direction()}>
+    <div className="min-w-0 space-y-5 p-3 md:p-6" dir={direction()}>
       <div className="operations-banner flex flex-col gap-4 rounded-2xl border p-5 md:flex-row md:items-center md:justify-between md:p-7">
         <div>
           <p className="mb-1 flex items-center gap-2 text-sm text-muted-foreground"><Award className="size-4 text-primary" />{ui("إدارة الموارد البشرية والتأهيل")}</p>
           <h1 className="text-3xl font-bold">{ui("الشهادات والدورات")}</h1>
         </div>
-        {canManage && <Button onClick={() => setRecordAction({ mode: "add" })}>{ui("إضافة شهادة مسجّلة")}</Button>}
+        {tab==="overview" && canManage && <Button onClick={() => setRecordAction({ mode: "add" })}>{ui("إضافة شهادة مسجّلة")}</Button>}
       </div>
-      {recordAction && <CertificateRecordDialog action={recordAction} courses={courses}
+      {recordAction && <CertificateRecordDialog action={recordAction} courses={courseOptions.data??[]} courseSearch={courseSearch} setCourseSearch={setCourseSearch} loadingCourses={courseOptions.isFetching} coursesFailed={courseOptions.isError}
         onClose={() => setRecordAction(undefined)} onSaved={() => { setRecordAction(undefined); void center.refetch(); }} />}
 
-      <Tabs defaultValue="overview" className="space-y-5">
-        <TabsList className="grid rounded-none h-auto w-full grid-cols-2 gap-2 bg-transparent md:grid-cols-4">
-          <TabsTrigger
-            className="rounded-none border data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
-            value="overview"
-          >{ui("سجل الشهادات")}</TabsTrigger>
-          <TabsTrigger
-            className="rounded-none border data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
-            value="request"
-          >{ui("طلب دورة")}</TabsTrigger>
-          <TabsTrigger
-            className="rounded-none border data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
-            value="approvals"
-          >{ui("الطلبات المحالة")}</TabsTrigger>
-          <TabsTrigger
-            className="rounded-none border data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
-            value="settings"
-          >{ui("الإعدادات")}</TabsTrigger>
+      <Tabs value={tab} onValueChange={switchSection} dir={direction()} className="space-y-5">
+        <TabsList className="grid h-auto w-full grid-cols-2 gap-2 bg-transparent p-0 lg:grid-cols-4">
+          {[["overview","سجل الشهادات"],["settings","دليل الدورات"],["request","طلب تدريب جديد"],["approvals","الطلبات والموافقات"]].map(([key,label])=>
+            <TabsTrigger value={key} key={key} className="min-h-12 whitespace-normal rounded-xl border bg-card data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">{label}</TabsTrigger>)}
         </TabsList>
-
+        {center.error?<Card role="alert" className="space-y-3 p-5"><p>تعذر تحميل بيانات القسم · {center.error.message}</p><Button onClick={()=>center.refetch()}>إعادة المحاولة</Button></Card>:
+          !center.data?<p role="status">جارٍ تحميل البيانات…</p>:<>
+        {center.isFetching&&<p role="status">تحديث النتائج…</p>}
         <TabsContent value="overview" className="space-y-4">
-          <div className="grid gap-3 md:grid-cols-5">
-            <StatCard
-              title={ui("إجمالي الشهادات")}
-              value={certificationStats.total}
-              icon={Award}
-              tone="bg-primary"
-            />
-            <StatCard
-              title={ui("السارية")}
-              value={certificationStats.active}
-              icon={CheckCircle2}
-              tone="bg-emerald-600"
-            />
-            <StatCard
-              title={ui("المنتهية")}
-              value={certificationStats.expired}
-              icon={ShieldCheck}
-              tone="bg-rose-600"
-            />
-            <StatCard
-              title={ui("قريبة من الانتهاء")}
-              value={certificationStats.expiringSoon}
-              icon={Clock3}
-              tone="bg-amber-500"
-            />
-            <StatCard
-              title={ui("الدورات الجارية")}
-              value={certificationStats.inProgress}
-              icon={GraduationCap}
-              tone="bg-indigo-600"
-            />
+          <div className="grid gap-3 sm:grid-cols-3">
+            {(["expired","expiring_soon","active"] as const).map((key,i)=>
+              <button type="button" key={key} aria-pressed={statusFilter===key} className="rounded-xl text-start aria-pressed:ring-2 aria-pressed:ring-primary" onClick={()=>{setStatusFilter(statusFilter===key?"all":key);setPage(0)}}>
+                <MetricCard title={statusLabel[key]} value={register?.counts?.[key]??0} icon={[BellRing,Clock3,CheckCircle2][i]}
+                  tone={key==="expired"?"destructive":key==="active"?"success":"warning"} detail={["ابدأ التجديد الآن","تنتهي خلال 30 يوماً","صلاحيتها تتجاوز 30 يوماً"][i]}/>
+              </button>)}
           </div>
-
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -335,7 +285,7 @@ function CertificationsPage() {
                   <Search className="absolute right-3 top-2.5 h-4 w-4 text-muted-foreground" />
                   <Input
                     value={search}
-                    onChange={(e) => setSearch(e.target.value)}
+                    onChange={(e) => {setPage(0);setSearch(e.target.value)}}
                     placeholder={ui("اسم الموظف، رقم الشهادة أو الدورة")}
                     aria-label={ui("بحث في سجل الشهادات")}
                     className="pr-10"
@@ -345,13 +295,13 @@ function CertificationsPage() {
 
               <div className="space-y-2">
                 <Label>{ui("القسم")}</Label>
-                <Select value={departmentFilter} onValueChange={setDepartmentFilter}>
+                <Select value={departmentFilter} onValueChange={v=>{setPage(0);setDepartmentFilter(v)}}>
                   <SelectTrigger>
                     <SelectValue placeholder={ui("الكل")} />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">{ui("الكل")}</SelectItem>
-                    {Array.from(new Set(certifications.map((c) => c.department))).map((d) => (
+                    {(register?.departments??[]).map((d) => (
                       <SelectItem key={d} value={d}>
                         {d}
                       </SelectItem>
@@ -362,13 +312,13 @@ function CertificationsPage() {
 
               <div className="space-y-2">
                 <Label>{ui("التخصص")}</Label>
-                <Select value={specialtyFilter} onValueChange={setSpecialtyFilter}>
+                <Select value={specialtyFilter} onValueChange={v=>{setPage(0);setSpecialtyFilter(v)}}>
                   <SelectTrigger>
                     <SelectValue placeholder={ui("الكل")} />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">{ui("الكل")}</SelectItem>
-                    {Array.from(new Set(certifications.map((c) => c.specialty))).map((d) => (
+                    {(register?.specialties??[]).map((d) => (
                       <SelectItem key={d} value={d}>
                         {d}
                       </SelectItem>
@@ -379,7 +329,7 @@ function CertificationsPage() {
 
               <div className="space-y-2">
                 <Label>{ui("الحالة")}</Label>
-                <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <Select value={statusFilter} onValueChange={v=>{setPage(0);setStatusFilter(v)}}>
                   <SelectTrigger>
                     <SelectValue placeholder={ui("الكل")} />
                   </SelectTrigger>
@@ -398,9 +348,26 @@ function CertificationsPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>{ui("جدول الشهادات")}</CardTitle>
+              <div className="flex flex-wrap items-center justify-between gap-3"><CardTitle>سجل الصلاحية · {total}</CardTitle><Button variant="outline" onClick={resetFilters}>مسح المرشحات</Button></div>
+              <p className="text-sm text-muted-foreground">تظهر أقدم تواريخ الانتهاء أولاً. افتح السجل لمراجعة التعديلات أو جدّد الشهادة لإصدار نسخة جديدة.</p>
             </CardHeader>
-            <CardContent className="overflow-x-auto">
+            <CardContent className="grid gap-3 lg:hidden">
+              {filteredCertifications.map(row=><article className="grid gap-3 rounded-xl border p-4" key={row.id}>
+                <div className="flex flex-wrap justify-between gap-2"><strong>{row.employee_name} · <bdi>{row.employee_no}</bdi></strong>
+                <Badge className={statusTone[row.status]}>{statusLabel[row.status]}</Badge></div>
+                <p>{row.course_type} · {row.certificate_no||"دون رقم"}</p>
+                <p className="text-sm text-muted-foreground">{row.department} · {row.specialty}</p>
+                <p>الإصدار <bdi>{row.issue_date||"—"}</bdi> · الانتهاء <bdi>{row.expiry_date||"—"}</bdi></p>
+                <div className="flex flex-wrap gap-2">
+                  {canManage&&<>{row.status!=="superseded"&&<Button onClick={()=>setRecordAction({mode:"renew",row})}>تجديد</Button>}
+                  <Button variant="outline" onClick={()=>setRecordAction({mode:"edit",row})}>تعديل</Button>
+                  <Button variant="outline" onClick={()=>setRecordAction({mode:"history",row})}>السجل</Button></>}
+                  {row.attachment_url&&/^https?:\/\//i.test(row.attachment_url)&&<Button asChild variant="outline"><a target="_blank" rel="noreferrer" href={row.attachment_url}>المرفق</a></Button>}
+                </div>
+              </article>)}
+              {!filteredCertifications.length&&<p>لا توجد شهادات مطابقة. جرّب مسح المرشحات.</p>}
+            </CardContent>
+            <CardContent className="hidden overflow-x-auto lg:block">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -411,8 +378,8 @@ function CertificationsPage() {
                     <TableHead>{ui("تاريخ الانتهاء")}</TableHead>
                     <TableHead>{ui("الأيام المتبقية")}</TableHead>
                     <TableHead>{ui("الحالة")}</TableHead>
-                    <TableHead>{ui("المرفق")}</TableHead>
                     {canManage && <TableHead>{ui("الإجراءات")}</TableHead>}
+                    <TableHead>{ui("المرفق")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -441,7 +408,7 @@ function CertificationsPage() {
                       {canManage && <TableCell>
                         <div className="flex min-w-28 flex-wrap gap-1">
                           <Button size="sm" variant="ghost" onClick={() => setRecordAction({ mode: "edit", row })}>{ui("تعديل")}</Button>
-                          {row.status !== "superseded" && <Button size="sm" variant="ghost" onClick={() => setRecordAction({ mode: "renew", row })}>{ui("تجديد")}</Button>}
+                          {row.status !== "superseded" && <Button size="sm" variant={["expired","expiring_soon"].includes(row.status)?"default":"outline"} onClick={() => setRecordAction({ mode: "renew", row })}>{ui("تجديد")}</Button>}
                           <Button size="sm" variant="ghost" onClick={() => setRecordAction({ mode: "history", row })}>{ui("السجل")}</Button>
                         </div>
                       </TableCell>}
@@ -468,6 +435,7 @@ function CertificationsPage() {
               </Table>
             </CardContent>
           </Card>
+          {pager}
         </TabsContent>
 
         <TabsContent value="request" className="grid gap-4 lg:grid-cols-2">
@@ -529,7 +497,9 @@ function CertificationsPage() {
 
                 <div className="space-y-2">
                   <Label>{ui("نوع الدورة")}</Label>
-                  <Select value={selectedCourse} onValueChange={setSelectedCourse}>
+                  <Input placeholder="ابحث عن الدورة بالاسم" value={courseSearch} onChange={event=>{setCourseSearch(event.target.value);setSelectedCourse("")}}/>
+                {courseOptions.isError&&<p role="alert">تعذر تحميل الدورات</p>}
+                <Select value={selectedCourse} onValueChange={setSelectedCourse}>
                     <SelectTrigger>
                       <SelectValue placeholder={ui("اختر الدورة")} />
                     </SelectTrigger>
@@ -612,7 +582,7 @@ function CertificationsPage() {
               <div className="rounded-xl border border-dashed p-3">
                 <p className="font-medium text-foreground">{ui("التدفق المتاح")}</p>
                 <ul className="mt-2 list-inside list-disc space-y-1">
-                  <li>{ui("إرسال الطلب إلى الجهة المختصة بحالة pending_approval.")}</li>
+                  <li>{ui("يرسل الطلب إلى جهة الاعتماد المختارة.")}</li>
                   <li>{ui("تفعيل الموافقة من قبل مدير القسم أو مسؤول التدريب.")}</li>
                   <li>{ui("تحديث السجل بعد إكمال الدورة وتسجيل الشهادة.")}</li>
                 </ul>
@@ -628,6 +598,9 @@ function CertificationsPage() {
                 <FileCheck2 className="h-4 w-4" />{ui(" الطلبات المحالة وقيد التدريب")}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
+              <select aria-label="مرحلة الطلب" className="min-h-10 rounded-lg border bg-background px-3" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setSelectedRequestId("");setPage(0)}}>
+                <option value="all">كل مراحل الطلب</option>{["pending_approval","approved","completed","rejected"].map(k=><option key={k} value={k}>{statusLabel[k]}</option>)}
+              </select>
               {!requests.length && <p>{ui("لا توجد طلبات دورات.")}</p>}
               {requests.map((request) => (
                 <div key={request.id} className="rounded-xl border p-4">
@@ -697,6 +670,7 @@ function CertificationsPage() {
             </CardContent>
           </Card>
 
+          {pager}
           {selectedRequest && (
             <Card>
               <CardHeader>
@@ -763,15 +737,15 @@ function CertificationsPage() {
           )}
         </TabsContent>
 
-        <TabsContent value="settings" className="grid gap-4 lg:grid-cols-2">
+        <TabsContent value="settings" className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>{ui("أنواع الدورات وفترات الصلاحية")}</CardTitle>
+              <CardTitle>{"دليل الدورات وفترات الصلاحية"}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               {canManage && (
                 <form
-                  className="grid gap-2"
+                  className="grid items-end gap-3 rounded-xl border bg-muted/30 p-4 md:grid-cols-2"
                   onSubmit={(e) => {
                     e.preventDefault();
                     const f = e.currentTarget;
@@ -803,11 +777,12 @@ function CertificationsPage() {
                   <Button disabled={busy}>{ui("إضافة نوع دورة")}</Button>
                 </form>
               )}
+              <Input placeholder="بحث بالاسم أو رمز الدورة" value={search} onChange={e=>{setPage(0);setSearch(e.target.value)}}/>
               {!courses.length && <p>{ui("لا توجد أنواع دورات مسجلة.")}</p>}
               {courses.map((course) => (
                 <div
                   key={course.id}
-                  className="flex items-center justify-between rounded-xl border p-3"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3"
                 >
                   <div>
                     <p className="font-semibold">{course.name_ar}</p>
@@ -857,26 +832,9 @@ function CertificationsPage() {
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>{ui("الصلاحيات الإدارية")}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3 text-sm text-muted-foreground">
-              <div className="rounded-xl bg-muted/30 p-3">
-                <p className="font-semibold text-foreground">{ui("موظف/موظفة")}</p>
-                <p className="mt-2">{ui("يستطيع عرض شهاداته ونماذجه فقط.")}</p>
-              </div>
-              <div className="rounded-xl bg-muted/30 p-3">
-                <p className="font-semibold text-foreground">{ui("رؤساء الأقسام")}</p>
-                <p className="mt-2">{ui("يُسمح لهم اعتماد الطلبات المحالة لقسمهم.")}</p>
-              </div>
-              <div className="rounded-xl bg-muted/30 p-3">
-                <p className="font-semibold text-foreground">{ui("مسؤولو HR")}</p>
-                <p className="mt-2">{ui("إدارة الدورات، المواعيد، المرفقات، واعتماد النماذج الرقمية.")}</p>
-              </div>
-            </CardContent>
-          </Card>
+          {pager}
         </TabsContent>
+        </>}
       </Tabs>
     </div>
   );

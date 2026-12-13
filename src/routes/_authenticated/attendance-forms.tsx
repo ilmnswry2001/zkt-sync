@@ -1,3 +1,4 @@
+import { LayoutPicker, AttendanceReview, printAttendance, type RevisionFields } from "@/components/AttendanceFormDocument";
 import { direction, displayLocale, language, ui } from "@/lib/ui-language";
 import { useDirectorySearch } from "@/hooks/use-directory-search";
 import { formatErrorMessage } from "@/lib/error-message";
@@ -52,7 +53,7 @@ export const Route = createFileRoute("/_authenticated/attendance-forms")({
   component: FormsPage,
 });
 
-type FormRow = {
+type FormRow = RevisionFields & {
   id: string;
   form_no: number;
   work_date: string;
@@ -91,22 +92,6 @@ const STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "
   rejected: "destructive",
 };
 
-function printForm(row: FormRow) {
-  const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[char] ?? char);
-  const details = row.kind === "overtime"
-    ? `${row.overtime_hours} ساعة`
-    : row.kind === "early_exit"
-      ? `وقت الخروج المطلوب: ${row.check_out ?? "—"}`
-      : `${row.check_in ?? "—"} → ${row.check_out ?? "—"}`;
-  const popup = window.open("", "_blank", "width=900,height=800");
-  if (!popup) {
-    toast.error(ui("تعذر فتح نافذة الطباعة؛ اسمح بالنوافذ المنبثقة ثم حاول مرة أخرى"));
-    return;
-  }
-  popup.document.write(`<!doctype html><html lang="${language()}" dir="${direction()}"><head><meta charset="utf-8"/><title>${ui("استمارة رقم ")}${row.form_no}</title><style>body{font-family:Arial,sans-serif;color:#111;padding:40px;line-height:1.8}h1{text-align:center;margin-bottom:4px}h2{text-align:center;font-weight:normal;color:#555;margin-top:0}.meta{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:28px 0}.item{border:1px solid #ddd;padding:12px;border-radius:8px}.label{display:block;color:#666;font-size:12px}.reason{border:1px solid #ddd;border-radius:8px;padding:16px;min-height:90px}.signatures{display:grid;grid-template-columns:1fr 1fr 1fr;gap:30px;margin-top:70px;text-align:center}.line{border-top:1px solid #555;margin-top:45px}@media print{body{padding:0}}</style></head><body><h1>${ui("الاستمارة الإلكترونية")}</h1><h2>${ui("رقم الاستمارة: ")}${row.form_no}</h2><div class="meta"><div class="item"><span class="label">${ui("الموظف")}</span>${escapeHtml(`${row.employees?.employee_no ?? "—"} — ${row.employees?.full_name ?? "—"}`)}</div><div class="item"><span class="label">${ui("نوع الاستمارة")}</span>${escapeHtml(KIND_LABEL[row.kind])}</div><div class="item"><span class="label">${ui("تاريخ الاستحقاق")}</span>${escapeHtml(row.work_date)}</div><div class="item"><span class="label">${ui("القسم")}</span>${escapeHtml(row.department?.name ?? "—")}</div><div class="item"><span class="label">${ui("مرسلة إلى")}</span>${escapeHtml(row.target?.name ?? "—")}</div><div class="item"><span class="label">${ui("التفاصيل")}</span>${escapeHtml(details)}</div></div><h3>${ui("السبب والتفاصيل")}</h3><div class="reason">${escapeHtml(row.reason)}</div><div class="signatures"><div>${ui("مقدم الطلب")}<div class="line"></div></div><div>${ui("الاعتماد")}<div class="line"></div></div><div>${ui("التنفيذ")}<div class="line"></div></div></div><script>window.onload=()=>{window.print();}</script></body></html>`);
-  popup.document.close();
-}
-
 function StatCard({ title, value, icon: Icon, tone }: { title: string; value: number | string; icon: typeof Clock3; tone: string }) {
   return <Card><CardContent className="p-4 flex items-center gap-3"><div className={`w-10 h-10 rounded-lg flex items-center justify-center ${tone}`}><Icon className="w-5 h-5 text-white" /></div><div><p className="text-xs text-muted-foreground">{title}</p><p className="text-2xl font-bold">{value}</p></div></CardContent></Card>;
 }
@@ -120,6 +105,7 @@ function FormsPage() {
   const [employeeId, setEmployeeId] = useState("");
   const [employeeLabel, setEmployeeLabel] = useState("");
   const [search, setSearch] = useState("");
+  const [layout,setLayout]=useState<RevisionFields["print_layout"]>("classic");
   const [selectedForm, setSelectedForm] = useState<FormRow | null>(null);
 
   const powersFn = useServerFn(getMyFormPowers);
@@ -174,7 +160,7 @@ function FormsPage() {
       let q = supabase
         .from("forms")
         .select(
-          "id, form_no, work_date, kind, day_status, overtime_hours, check_in, check_out, reason, status, rejection_reason, created_at, employees(employee_no, full_name), department:departments!forms_department_id_fkey(name), target:departments!forms_target_department_id_fkey(name)",
+          "id, form_no, print_layout, created_by, employee_id, updated_at, manager_approved_at, ceo_approved_at, executed_at, leave_end_date, work_date, kind, day_status, overtime_hours, check_in, check_out, reason, status, rejection_reason, created_at, employees(employee_no, full_name), department:departments!forms_department_id_fkey(name), target:departments!forms_target_department_id_fkey(name)",
         )
         .order("created_at", { ascending: false })
         .limit(200);
@@ -249,7 +235,7 @@ function FormsPage() {
             <Button>
               <Plus className="w-4 h-4 ml-2" />{ui(" استمارة جديدة")}</Button>
           </DialogTrigger>
-          <DialogContent dir={direction()} className="max-w-xl">
+          <DialogContent dir={direction()} className="max-w-xl max-h-[90dvh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>{ui("استمارة إلكترونية جديدة")}</DialogTitle>
             </DialogHeader>
@@ -263,6 +249,7 @@ function FormsPage() {
                   return;
                 }
                 create.mutate({
+                  print_layout:layout,
                   employee_id: employeeId,
                   target_department_id: (f.get("target_department_id") as string) || null,
                   work_date: f.get("work_date") as string,
@@ -376,6 +363,7 @@ function FormsPage() {
                 <Label>{ui("السبب")}</Label>
                 <Textarea name="reason" required minLength={3} maxLength={1000} rows={3} placeholder={ui("مثال: تعذر تسجيل بصمة الخروج بسبب عمل ميداني")} />
               </div>
+              <LayoutPicker value={layout} change={setLayout}/>
               <Button type="submit" className="col-span-2" disabled={create.isPending}>
                 {create.isPending ? ui("جارٍ الإرسال...") : ui("إرسال الاستمارة")}
               </Button>
@@ -450,10 +438,10 @@ function FormsPage() {
                   </TableCell>
                   <TableCell>
                     <div className="flex gap-1">
-                      <Button size="icon" variant="ghost" title={ui("استعراض الاستمارة")} onClick={() => setSelectedForm(row)}>
+                      <Button size="icon" variant="ghost" title={ui("استعراض الاستمارة وتعديلها")} onClick={() => setSelectedForm(row)}>
                         <Eye className="w-4 h-4" />
                       </Button>
-                      <Button size="icon" variant="ghost" title={ui("طباعة / تصدير PDF")} onClick={() => printForm(row)}>
+                      <Button size="icon" variant="ghost" title={ui("طباعة / تصدير PDF")} onClick={() => printAttendance(row,KIND_LABEL[row.kind],STATUS_LABEL[row.status])}>
                         <Printer className="w-4 h-4" />
                       </Button>
                       {canAct(row) ? (
@@ -503,24 +491,10 @@ function FormsPage() {
       </Card>
 
       <Dialog open={!!selectedForm} onOpenChange={(value) => !value && setSelectedForm(null)}>
-        <DialogContent dir={direction()} className="max-w-2xl">
+        <DialogContent dir={direction()} className="max-w-2xl max-h-[90dvh] overflow-y-auto">
           <DialogHeader><DialogTitle>{ui("استعراض الاستمارة الإلكترونية")}</DialogTitle></DialogHeader>
-          {selectedForm && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between border-b pb-3"><div><p className="text-sm text-muted-foreground">{ui("رقم الاستمارة")}</p><p className="text-2xl font-bold">#{selectedForm.form_no}</p></div><Badge variant={STATUS_VARIANT[selectedForm.status]}>{ui(STATUS_LABEL[selectedForm.status])}</Badge></div>
-              <div className="grid grid-cols-2 gap-3 text-sm">
-                <div><span className="text-muted-foreground">{ui("الموظف:")}</span> {selectedForm.employees?.employee_no} — {selectedForm.employees?.full_name}</div>
-                <div><span className="text-muted-foreground">{ui("النوع:")}</span> {KIND_LABEL[selectedForm.kind]}</div>
-                <div><span className="text-muted-foreground">{ui("التاريخ:")}</span> {selectedForm.work_date}</div>
-                <div><span className="text-muted-foreground">{ui("القسم:")}</span> {selectedForm.department?.name ?? "—"}</div>
-                <div><span className="text-muted-foreground">{ui("مرسلة إلى:")}</span> {selectedForm.target?.name ?? "—"}</div>
-                <div><span className="text-muted-foreground">{ui("التفاصيل:")}</span> {selectedForm.kind === "overtime" ? ((selectedForm.overtime_hours) + ui(" ساعة")) : selectedForm.kind === "early_exit" ? (ui("وقت الخروج المطلوب ") + (selectedForm.check_out ?? "—")) : `${selectedForm.check_in ?? "—"} → ${selectedForm.check_out ?? "—"}`}</div>
-              </div>
-              <div className="rounded-lg bg-muted/50 p-4"><p className="text-sm font-semibold mb-1">{ui("السبب والتفاصيل")}</p><p className="whitespace-pre-wrap">{selectedForm.reason}</p></div>
-              {selectedForm.rejection_reason && <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-destructive"><p className="text-sm font-semibold mb-1">{ui("سبب الرفض")}</p><p>{selectedForm.rejection_reason}</p></div>}
-              <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => printForm(selectedForm)}><Printer className="w-4 h-4 ml-2" />{ui(" طباعة / حفظ PDF")}</Button><Button onClick={() => setSelectedForm(null)}>{ui("إغلاق")}</Button></div>
-            </div>
-          )}
+          {selectedForm && <AttendanceReview row={selectedForm} kind={KIND_LABEL[selectedForm.kind]}
+            status={STATUS_LABEL[selectedForm.status]} close={()=>setSelectedForm(null)}/>}
         </DialogContent>
       </Dialog>
 
