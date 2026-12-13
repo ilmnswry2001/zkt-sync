@@ -174,13 +174,13 @@ export function DailyInventoryBoard({ cost = false, date, onDate, onMatch }: Boa
     </Button>
   );
   const name = (r: InventoryRow) => (
-    <div className="min-w-0 space-y-1 text-start">
-      <div className="font-bold [overflow-wrap:anywhere]">{r.site_name}</div>
+    <div className="min-w-0 space-y-1 text-start whitespace-normal [overflow-wrap:anywhere]">
+      <div className="font-bold"><bdi>{r.site_name}</bdi></div>
       <div className="flex flex-wrap items-center gap-1.5 text-xs font-normal text-muted-foreground">
-        <bdi dir="ltr" className="font-mono font-semibold text-primary">
+        <bdi dir="ltr" className="min-w-0 max-w-full font-mono font-semibold text-primary">
           {r.ctr_code}
         </bdi>
-        {r.location}
+        {r.location && <bdi className="min-w-0 max-w-full">{r.location}</bdi>}
       </div>
     </div>
   );
