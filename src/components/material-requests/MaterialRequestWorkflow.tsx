@@ -20,6 +20,14 @@ import {
   validateStockAllocation,
 } from "@/lib/material-requests-domain";
 import {
+  getMaterialRequestWork,
+  quantitiesByUnit,
+  stageWorkActions,
+  type ReceiptBatch,
+  type RequestWork,
+  type WorkAction,
+} from "@/lib/material-request-work-queue";
+import {
   cancelMaterialRequest,
   closeMaterialRequest,
   createMaterialPurchaseBatch,
@@ -65,6 +73,12 @@ const STATUS_LABELS: Record<string, string> = {
 };
 const UNITS = ["علبة", "صندوق", "قطعة", "زوج", "سيت", "حجر", "متر", "كيس", "رول", "لتر", "كغم"];
 const EMPTY_REQUESTS: MaterialRequest[] = [];
+const ACTION_LABELS: Record<WorkAction, string> = {
+  review: "مراجعة وصرف من المخزون",
+  receive: "استلام دفعات مرسلة",
+  buy: "تسجيل شراء للمتبقي",
+  send: "إرسال دفعات للمخزن",
+};
 
 function canAct(actor: MaterialRequestOptions["actor"], role: string) {
   return actor.company_manager || actor.roles.includes("admin") || actor.roles.includes(role);
@@ -96,6 +110,7 @@ export function MaterialRequestWorkflow({ stage, requestType }: { stage: Stage; 
   const [toDate, setToDate] = useState("");
   const [formOpen, setFormOpen] = useState(false);
   const [editingRequest, setEditingRequest] = useState<MaterialRequest | null>(null);
+  const [queueAction, setQueueAction] = useState<WorkAction | "all">("all");
   const [planningScope, setPlanningScope] = useState<"mine" | "incoming" | "all">("all");
 
   const optionsQuery = useQuery({
@@ -117,32 +132,35 @@ export function MaterialRequestWorkflow({ stage, requestType }: { stage: Stage; 
     void queryClient.invalidateQueries({ queryKey: ["material-request-options"] });
   };
 
-  const counts = useMemo(() => ({
-    planning: requests.filter((request) => request.status === "pending_planning").length,
-    warehouse: requests.filter((request) => ["pending_warehouse", "pending_receipt", "partially_received"].includes(request.status)).length,
-    procurement: requests.filter((request) => ["pending_procurement", "purchasing"].includes(request.status) ||
-      (request.status === "partially_received" && request.items.some((item) => item.purchase_qty > item.purchased_qty && !item.not_purchased_reason))).length,
-  }), [requests]);
+  const workById = useMemo(() => new Map(requests.map((request) =>
+    [request.id, getMaterialRequestWork(request)] as const)), [requests]);
+  const counts = useMemo(() => {
+    let planning = 0, warehouse = 0, procurement = 0, receivingBatches = 0;
+    for (const request of requests) {
+      const work = workById.get(request.id)!;
+      if (request.status === "pending_planning") planning++;
+      if (stageWorkActions(work, "warehouse").length) warehouse++;
+      if (stageWorkActions(work, "procurement").length) procurement++;
+      receivingBatches += work.receiveBatches.length;
+    }
+    return { planning, warehouse, procurement, receivingBatches };
+  }, [requests, workById]);
 
   const filteredRequests = useMemo(() => requests.filter((request) =>
     (statusFilter === "all" || request.status === statusFilter) &&
-    (responsibleFilter === "all" || requestResponsibleStage(request.status) === responsibleFilter) &&
+    (responsibleFilter === "all" || matchesResponsible(request, workById.get(request.id)!, responsibleFilter)) &&
     (departmentFilter === "all" || request.department_id === departmentFilter) &&
     (siteFilter === "all" || request.site_id === siteFilter) &&
     (!fromDate || request.created_at.slice(0, 10) >= fromDate) &&
     (!toDate || request.created_at.slice(0, 10) <= toDate),
-  ), [requests, statusFilter, responsibleFilter, departmentFilter, siteFilter, fromDate, toDate]);
-  const planningRequests = stage === "planning"
-    ? filteredRequests.filter((request) =>
-        planningScope === "mine"
-          ? request.created_by === actor?.user_id
-          : planningScope === "incoming"
-            ? request.status === "pending_planning"
-            : true,
-      )
-    : filteredRequests;
-  const overdueCount = requests.filter((request) => request.need_by_date && request.need_by_date < todayInBaghdad() && !["received", "closed", "rejected", "cancelled"].includes(request.status)).length;
-  const missingCount = requests.filter((request) => (request.receipts as RequestReceipt[]).some((receipt) => receipt.items.some((item) => item.did_not_arrive))).length;
+  ), [requests, workById, statusFilter, responsibleFilter, departmentFilter, siteFilter, fromDate, toDate]);
+  const planningRequests = stage === "planning" ? filteredRequests.filter((request) =>
+    request.status !== "cancelled" && (
+      planningScope === "mine"
+        ? request.created_by === actor?.user_id
+        : planningScope === "incoming" ? request.status === "pending_planning" : true
+    ),
+  ) : [];
 
   const canCreate = !!actor && (actor.company_manager || actor.roles.some((role) =>
     ["engineer", "department_manager", "supervisor", "site_admin"].includes(role),
@@ -152,30 +170,45 @@ export function MaterialRequestWorkflow({ stage, requestType }: { stage: Stage; 
   const canProcure = actor ? canAct(actor, "procurement_officer") : false;
   const canManage = !!actor && actor.company_manager;
   const isLedger = activeView === "ledger";
+  const canWork = stage === "warehouse" ? canWarehouse : canProcure;
+  const actionKeys: WorkAction[] = stage === "warehouse" ? ["review", "receive"] : ["send", "buy"];
+  const actionable = stage === "planning" || !canWork ? [] : filteredRequests.flatMap((request) => {
+    const actions = stageWorkActions(workById.get(request.id)!, stage);
+    return actions.length ? [{ request, actions }] : [];
+  });
+  const workRequests = stage === "planning" ? planningRequests : actionable
+    .filter(({ actions }) => queueAction === "all" || actions.includes(queueAction))
+    .map(({ request }) => request);
+  const indicatorRequests = stage === "planning" ? requests : isLedger ? filteredRequests : workRequests;
+  const overdueCount = indicatorRequests.filter((request) => request.need_by_date && request.need_by_date < todayInBaghdad() &&
+    !["received", "closed", "rejected", "cancelled"].includes(request.status)).length;
+  const missingCount = indicatorRequests.filter((request) => request.receipts.some((receipt) =>
+    receipt.items.some((item) => item.did_not_arrive))).length;
 
   const exportReport = () => {
-    const rows = filteredRequests.flatMap((request) => request.items.map((item) => ({
-      "رقم الطلب": request.request_number,
-      "الحالة": STATUS_LABELS[request.status] ?? request.status,
-      "النوع": request.request_type === "equipment" ? "معدات" : "مواد",
-      "القسم": request.department_name,
-      "الموقع": request.site_name,
-      "مقدم الطلب": request.created_by_name ?? "",
-      "البند": item.item_name,
-      "الوحدة": item.unit,
-      "المطلوب": Number(item.original_qty),
-      "المعتمد": Number(item.planning_approved_qty ?? 0),
-      "المصروف": Number(item.issue_qty),
-      "المشترى": Number(item.purchased_qty),
-      "المستلم": Number(item.received_qty),
-      "المتبقي": Math.max(0, Number((item.planning_approved_qty ?? item.requested_qty) - item.issue_qty - item.received_qty)),
-      "موعد الحاجة": request.need_by_date ?? "",
-      "لم يصل": request.receipts.some((receipt) =>
-        Array.isArray(receipt.items) && (receipt.items as Array<Record<string, unknown>>).some((line) =>
-          line.request_item_id === item.id && line.did_not_arrive === true,
-        ),
-      ) ? "نعم" : "لا",
-    })));
+    const rows = (stage === "planning" || isLedger ? filteredRequests : workRequests)
+      .flatMap((request) => request.items.map((item) => ({
+        "رقم الطلب": request.request_number,
+        "الحالة": STATUS_LABELS[request.status] ?? request.status,
+        "النوع": request.request_type === "equipment" ? "معدات" : "مواد",
+        "القسم": request.department_name,
+        "الموقع": request.site_name,
+        "مقدم الطلب": request.created_by_name ?? "",
+        "البند": item.item_name,
+        "الوحدة": item.unit,
+        "المطلوب": Number(item.original_qty),
+        "المعتمد": Number(item.planning_approved_qty ?? 0),
+        "المصروف": Number(item.issue_qty),
+        "المشترى": Number(item.purchased_qty),
+        "المستلم": Number(item.received_qty),
+        "المتبقي": Math.max(0, Number((item.planning_approved_qty ?? item.requested_qty) - item.issue_qty - item.received_qty)),
+        "موعد الحاجة": request.need_by_date ?? "",
+        "لم يصل": request.receipts.some((receipt) =>
+          Array.isArray(receipt.items) && (receipt.items as Array<Record<string, unknown>>).some((line) =>
+            line.request_item_id === item.id && line.did_not_arrive === true,
+          ),
+        ) ? "نعم" : "لا",
+      })));
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(rows), "طلبات المواد والمعدات");
     XLSX.writeFile(workbook, `سجل-الطلبات-${todayInBaghdad()}.xlsx`);
@@ -201,10 +234,11 @@ export function MaterialRequestWorkflow({ stage, requestType }: { stage: Stage; 
         </div>
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className={`grid gap-2 sm:grid-cols-2 ${stage === "warehouse" ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
         <Count label={ui("بانتظار التخطيط")} value={counts.planning} active={stage === "planning"} />
-        <Count label={ui("بانتظار المخازن والاستلام")} value={counts.warehouse} active={stage === "warehouse"} />
-        <Count label={ui("بانتظار المشتريات")} value={counts.procurement} active={stage === "procurement"} />
+        <Count label={ui("طلبات تتطلب إجراءً من المخازن")} value={counts.warehouse} active={stage === "warehouse"} />
+        <Count label={ui("طلبات تتطلب إجراءً من المشتريات")} value={counts.procurement} active={stage === "procurement"} />
+        {stage === "warehouse" && <Count label={ui("دفعات مرسلة تنتظر الاستلام")} value={counts.receivingBatches} active />}
       </div>
 
       {!requestType && (
@@ -218,7 +252,7 @@ export function MaterialRequestWorkflow({ stage, requestType }: { stage: Stage; 
 
       <Tabs value={activeView} onValueChange={setActiveView} dir={direction()}>
         <TabsList>
-          <TabsTrigger value="work">{ui("الطلبات حسب المرحلة")}</TabsTrigger>
+          <TabsTrigger value="work">{ui(stage === "planning" ? "الطلبات حسب المرحلة" : "مهام القسم")}</TabsTrigger>
           <TabsTrigger value="ledger">{ui("سجل الطلبات")}</TabsTrigger>
         </TabsList>
         <TabsContent value="work" className="space-y-3">
@@ -246,14 +280,32 @@ export function MaterialRequestWorkflow({ stage, requestType }: { stage: Stage; 
               {canPlan && <Button size="sm" variant={planningScope === "all" ? "default" : "outline"} onClick={() => setPlanningScope("all")}>{ui("كل الطلبات")}</Button>}
             </div>
           )}
+          {stage !== "planning" && canWork && (
+            <div className="flex flex-wrap gap-2" role="group" aria-label={ui("تصفية مهام القسم حسب الإجراء")}>
+              <Button type="button" size="sm" aria-pressed={queueAction === "all"}
+                variant={queueAction === "all" ? "default" : "outline"} onClick={() => setQueueAction("all")}>
+                {ui("كل مهام القسم")} · {actionable.length}
+              </Button>
+              {actionKeys.map((action) => <Button type="button" key={action} size="sm" aria-pressed={queueAction === action}
+                variant={queueAction === action ? "default" : "outline"} onClick={() => setQueueAction(action)}>
+                {ui(ACTION_LABELS[action])} · {actionable.filter((entry) => entry.actions.includes(action)).length}
+              </Button>)}
+            </div>
+          )}
           {requestQuery.error || optionsQuery.error ? (
             <MigrationNotice message={(requestQuery.error ?? optionsQuery.error as Error).message} />
           ) : requestQuery.isLoading || optionsQuery.isLoading ? (
             <p className="py-6 text-center text-sm text-muted-foreground">{ui("جارٍ تحميل الطلبات...")}</p>
+          ) : stage !== "planning" && !workRequests.length ? (
+            <div className="space-y-2 rounded-xl border border-dashed p-5 text-sm text-muted-foreground">
+              <p>{ui(canWork ? "لا توجد مهام للقسم تطابق التصفية." : "لا توجد مهام متاحة لصلاحيات هذا الحساب.")}</p>
+              <Button type="button" variant="outline" size="sm" onClick={() => setActiveView("ledger")}>{ui("فتح سجل الطلبات")}</Button>
+            </div>
           ) : (
             <RequestList
               stage={stage}
-              requests={planningRequests}
+              requests={workRequests}
+              workById={workById}
               options={options}
               actor={actor}
               canCreate={canCreate}
@@ -292,6 +344,7 @@ export function MaterialRequestWorkflow({ stage, requestType }: { stage: Stage; 
             <RequestList
               stage="ledger"
               requests={filteredRequests}
+              workById={workById}
               options={options}
               actor={actor}
               canCreate={canCreate}
@@ -510,21 +563,10 @@ type RequestReceipt = {
   items: Array<{ id: string; request_item_id: string; batch_item_id: string; received_qty: number; serial_notes: string | null; did_not_arrive: boolean; exclusion_reason: string | null; shortage_reason?: string | null }>;
 };
 
-function hasOutstandingReceipt(request: MaterialRequest) {
-  const receipts = request.receipts as RequestReceipt[];
-  return (request.batches as PurchaseBatch[]).some((batch) =>
-    batch.status === "sent_to_warehouse" && batch.items.some((item) => {
-      const received = receipts.flatMap((receipt) => receipt.items)
-        .filter((line) => line.batch_item_id === item.id)
-        .reduce((sum, line) => sum + Number(line.received_qty), 0);
-      return item.purchased_qty > received;
-    }),
-  );
-}
-
-function RequestList({ stage, requests, options, actor, canCreate, canPlan, canWarehouse, canProcure, canManage, onEdit, onRefresh }: {
+function RequestList({ stage, requests, workById, options, actor, canCreate, canPlan, canWarehouse, canProcure, canManage, onEdit, onRefresh }: {
   stage: Stage | "ledger";
   requests: MaterialRequest[];
+  workById: ReadonlyMap<string, RequestWork>;
   options?: MaterialRequestOptions;
   actor?: MaterialRequestOptions["actor"];
   canCreate: boolean;
@@ -535,17 +577,13 @@ function RequestList({ stage, requests, options, actor, canCreate, canPlan, canW
   onEdit: (request: MaterialRequest) => void;
   onRefresh: () => void;
 }) {
-  const visible = requests.filter((request) => {
-    if (stage === "ledger") return true;
-    if (stage === "planning") return request.status !== "cancelled";
-    if (stage === "warehouse") return ["pending_warehouse", "pending_receipt", "partially_received"].includes(request.status) || hasOutstandingReceipt(request);
-    return ["pending_procurement", "purchasing", "pending_receipt", "partially_received", "received", "closed"].includes(request.status);
-  });
-
-  if (!visible.length) return <EmptyRequests text={ui("لا توجد طلبات مطابقة حالياً.")} />;
+  if (!requests.length) return <EmptyRequests text={ui("لا توجد طلبات مطابقة حالياً.")} />;
   return (
     <div className="space-y-3">
-      {visible.map((request) => (
+      {requests.map((request) => {
+        const work = workById.get(request.id)!;
+        const actions = stage === "warehouse" || stage === "procurement" ? stageWorkActions(work, stage) : [];
+        return (
         <Card key={request.id} className="overflow-hidden rounded-2xl border-border/70 bg-card/90 shadow-sm transition-shadow hover:shadow-md">
           <div className={`h-1 w-full ${["rejected", "cancelled"].includes(request.status) ? "bg-destructive/70" : ["received", "closed"].includes(request.status) ? "bg-emerald-500/70" : "bg-gradient-to-l from-primary/80 via-primary/40 to-transparent"}`} />
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 p-4 sm:px-5">
@@ -556,6 +594,13 @@ function RequestList({ stage, requests, options, actor, canCreate, canPlan, canW
                 <Badge variant="outline" className="rounded-full">{request.request_type === "equipment" ? ui("معدات") : ui("مواد")}</Badge>
                 {request.need_by_date && request.need_by_date < todayInBaghdad() && !["received", "closed", "rejected", "cancelled"].includes(request.status) && <Badge variant="destructive" className="rounded-full">{ui("متأخر")}</Badge>}
               </CardTitle>
+              {actions.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5" aria-label={ui("الإجراءات المتاحة")}>
+                {actions.map((action) => <Badge key={action} variant="outline" className="border-primary/30 bg-primary/5 text-primary">
+                  {ui(ACTION_LABELS[action])}
+                  {action === "receive" && ` · ${work.receiveBatches.length}`}
+                  {action === "send" && ` · ${work.sendBatches.length}`}
+                </Badge>)}
+              </div>}
               <p className="mt-2 truncate text-xs text-muted-foreground">
                 {request.created_by_name || ui("مقدم الطلب")} <span className="mx-1 text-border">•</span> {request.department_name} <span className="mx-1 text-border">•</span> {request.site_name}
               </p>
@@ -579,7 +624,9 @@ function RequestList({ stage, requests, options, actor, canCreate, canPlan, canW
             <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-muted/35 sm:px-5 [&::-webkit-details-marker]:hidden">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
                 <span><b className="text-foreground">{request.items.length}</b>{ui(" بنود")}</span>
-                <span><b className="text-foreground tabular-nums">{request.items.reduce((sum, item) => sum + Number(item.original_qty), 0)}</b>{ui(" وحدة مطلوبة")}</span>
+                <span className="flex flex-wrap gap-x-1.5">
+                  {ui("الكميات المطلوبة:")} <QuantityBreakdown values={quantitiesByUnit(request.items, "original_qty")} />
+                </span>
                 <span>{formatDate(request.created_at)}{request.need_by_date ? (ui(" · الحاجة ") + (formatDate(request.need_by_date))) : ""}</span>
               </div>
               <span className="flex items-center gap-1.5 text-xs font-semibold text-primary">{ui("التفاصيل والإجراءات")}<ChevronDown className="h-4 w-4 transition-transform group-open/request:rotate-180" />
@@ -587,9 +634,9 @@ function RequestList({ stage, requests, options, actor, canCreate, canPlan, canW
             </summary>
           <CardContent className="space-y-4 border-t border-border/50 bg-muted/[0.12] px-4 pb-4 pt-4 sm:px-5">
             <div className="grid gap-2 sm:grid-cols-3">
-              <MiniStat label={ui("مطلوب أصلاً")} value={request.items.reduce((sum, item) => sum + Number(item.original_qty), 0)} />
-              <MiniStat label={ui("مصروف من المخزن")} value={request.items.reduce((sum, item) => sum + Number(item.issue_qty), 0)} />
-              <MiniStat label={ui("مستلم فعلياً")} value={request.items.reduce((sum, item) => sum + Number(item.received_qty), 0)} />
+              <MiniStat label={ui("مطلوب أصلاً")} values={quantitiesByUnit(request.items, "original_qty")} />
+              <MiniStat label={ui("مصروف من المخزن")} values={quantitiesByUnit(request.items, "issue_qty")} />
+              <MiniStat label={ui("مستلم فعلياً")} values={quantitiesByUnit(request.items, "received_qty")} />
             </div>
             <div className="space-y-2">
               {request.items.map((item) => (
@@ -600,16 +647,18 @@ function RequestList({ stage, requests, options, actor, canCreate, canPlan, canW
             {stage === "planning" && canPlan && request.status === "pending_planning" && (
               <PlanningReview request={request} onDone={onRefresh} />
             )}
-            {stage === "warehouse" && canWarehouse && request.status === "pending_warehouse" && options && (
+            {stage === "warehouse" && canWarehouse && work.review && options && (
               <WarehouseReview request={request} options={options} onDone={onRefresh} />
             )}
-            {stage === "procurement" && canProcure && ["pending_procurement", "purchasing", "partially_received"].includes(request.status) && (
-              <ProcurementPanel request={request} onDone={onRefresh} />
+            {stage === "procurement" && canProcure && work.buyLines.length > 0 && (
+              <ProcurementPanel key={work.buyLines.map((line) => `${line.id}:${line.purchased_qty}`).join("|")}
+                requestId={request.id} pendingItems={work.buyLines} onDone={onRefresh} />
             )}
-            {stage === "warehouse" && canWarehouse && options && (
-              <ReceiptPanels request={request} options={options} onDone={onRefresh} />
+            {stage === "warehouse" && canWarehouse && options && work.receiveBatches.length > 0 && (
+              <ReceiptPanels request={request} readyBatches={work.receiveBatches} options={options} onDone={onRefresh} />
             )}
-            {request.batches.length > 0 && <BatchHistory batches={request.batches as PurchaseBatch[]} canSend={stage === "procurement" && canProcure} onDone={onRefresh} />}
+            {request.batches.length > 0 && <BatchHistory batches={request.batches}
+              sendIds={stage === "procurement" && canProcure ? work.sendBatches.map((batch) => batch.id) : []} onDone={onRefresh} />}
             {request.receipts.length > 0 && (
               <ReceiptHistory
                 request={request}
@@ -622,18 +671,30 @@ function RequestList({ stage, requests, options, actor, canCreate, canPlan, canW
           </CardContent>
           </details>
         </Card>
-      ))}
+        );
+      })}
     </div>
   );
 }
 
-function MiniStat({ label, value }: { label: string; value: number }) {
-  return <div className="flex justify-between gap-2 border-b py-1.5 text-xs"><span className="text-muted-foreground">{ui(label)}</span><b className="tabular-nums">{value}</b></div>;
+type UnitTotals = ReturnType<typeof quantitiesByUnit>;
+
+function QuantityBreakdown({ values }: { values: UnitTotals }) {
+  return values.length ? (
+    <b className="text-foreground tabular-nums">{values.map(({ unit, quantity }) => (
+      `${quantity.toLocaleString(displayLocale(), { maximumFractionDigits: 3 })} ${unit || ui("بدون وحدة")}`
+    )).join(" · ")}</b>
+  ) : <b className="text-foreground">—</b>;
+}
+
+function MiniStat({ label, values }: { label: string; values: UnitTotals }) {
+  return <div className="flex flex-wrap justify-between gap-x-2 gap-y-1 border-b py-1.5 text-xs">
+    <span className="text-muted-foreground">{ui(label)}</span><QuantityBreakdown values={values} />
+  </div>;
 }
 
 function RequestLine({ request, item, receipts }: { request: MaterialRequest; item: MaterialRequestItem; receipts: RequestReceipt[] }) {
   const notArrived = receipts.flatMap((receipt) => receipt.items).some((line) => line.request_item_id === item.id && line.did_not_arrive);
-  const expected = Number(item.issue_qty) + Number(item.purchase_qty);
   const remaining = Math.max(0, Number(item.planning_approved_qty ?? item.requested_qty) - Number(item.issue_qty) - Number(item.received_qty));
   return (
     <div className={`grid gap-2 rounded-md border p-3 sm:grid-cols-[1.4fr_repeat(5,0.7fr)] ${notArrived ? "border-destructive/50 bg-destructive/5" : ""}`}>
@@ -802,16 +863,16 @@ function getAvailable(options: MaterialRequestOptions, warehouseId: string, item
   return Number(stock.find((row) => row.warehouse_id === warehouseId && row.item_id === itemId)?.quantity ?? 0);
 }
 
-function ProcurementPanel({ request, onDone }: { request: MaterialRequest; onDone: () => void }) {
+function ProcurementPanel({ requestId, pendingItems, onDone }: {
+  requestId: string; pendingItems: MaterialRequestItem[]; onDone: () => void;
+}) {
   const [supplier, setSupplier] = useState("");
   const [documentNumber, setDocumentNumber] = useState("");
   const [purchaseDate, setPurchaseDate] = useState(todayInBaghdad());
   const [notes, setNotes] = useState("");
-  const [quantities, setQuantities] = useState<Record<string, string>>(() => Object.fromEntries(request.items.map((item) => [item.id, String(Math.max(0, item.purchase_qty - item.purchased_qty))])));
+  const [quantities, setQuantities] = useState<Record<string, string>>(() => Object.fromEntries(pendingItems.map((item) => [item.id, String(Math.max(0, item.purchase_qty - item.purchased_qty))])));
   const [notPurchased, setNotPurchased] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const pendingItems = request.items.filter((item) => item.purchase_qty > item.purchased_qty && !item.not_purchased_reason);
-  if (!pendingItems.length) return <p className="rounded-md border p-3 text-sm text-muted-foreground">{ui("لا توجد كميات شراء متبقية غير محسومة.")}</p>;
   const saveBatch = async () => {
     if (!supplier.trim()) return toast.error(ui("أدخل اسم المورد"));
     setBusy(true);
@@ -824,7 +885,7 @@ function ProcurementPanel({ request, onDone }: { request: MaterialRequest; onDon
         return { id: item.id, quantity, not_purchased_reason: reason };
       });
       const result = await createMaterialPurchaseBatch({ data: {
-        request_id: request.id,
+        request_id: requestId,
         supplier,
         document_number: documentNumber,
         purchase_date: purchaseDate,
@@ -859,32 +920,24 @@ function ProcurementPanel({ request, onDone }: { request: MaterialRequest; onDon
   );
 }
 
-function ReceiptPanels({ request, options, onDone }: { request: MaterialRequest; options: MaterialRequestOptions; onDone: () => void }) {
-  const batches = request.batches as PurchaseBatch[];
-  const receipts = request.receipts as RequestReceipt[];
-  const readyBatches = batches.filter((batch) => batch.status === "sent_to_warehouse" && batch.items.some((item) =>
-    item.purchased_qty > receipts.flatMap((receipt) => receipt.items)
-      .filter((receiptItem) => receiptItem.batch_item_id === item.id)
-      .reduce((sum, receiptItem) => sum + Number(receiptItem.received_qty), 0),
-  ));
-  if (!readyBatches.length) return null;
+function ReceiptPanels({ request, readyBatches, options, onDone }: {
+  request: MaterialRequest; readyBatches: ReceiptBatch[]; options: MaterialRequestOptions; onDone: () => void;
+}) {
   return (
     <div className="space-y-3">
       <h3 className="font-semibold">{ui("دفعات بانتظار الاستلام الفعلي")}</h3>
-      {readyBatches.map((batch) => (
-        <ReceiptForm key={batch.id} request={request} batch={batch} receipts={receipts} options={options} onDone={onDone} />
+      {readyBatches.map((receiptBatch) => (
+        <ReceiptForm key={`${receiptBatch.batch.id}:${receiptBatch.lines.map(({ item, remaining }) => `${item.id}:${remaining}`).join("|")}`}
+          request={request} receiptBatch={receiptBatch} options={options} onDone={onDone} />
       ))}
     </div>
   );
 }
 
-function ReceiptForm({ request, batch, receipts, options, onDone }: {
-  request: MaterialRequest; batch: PurchaseBatch; receipts: RequestReceipt[];
-  options: MaterialRequestOptions; onDone: () => void;
+function ReceiptForm({ request, receiptBatch, options, onDone }: {
+  request: MaterialRequest; receiptBatch: ReceiptBatch; options: MaterialRequestOptions; onDone: () => void;
 }) {
-  const receiptItems = batch.items.filter((item) => item.purchased_qty > 0 && item.purchased_qty > receipts.flatMap((receipt) => receipt.items)
-    .filter((receiptItem) => receiptItem.batch_item_id === item.id)
-    .reduce((sum, receiptItem) => sum + Number(receiptItem.received_qty), 0));
+  const { batch, lines: receiptItems } = receiptBatch;
   const mainWarehouses = options.warehouses.filter((warehouse) => warehouse.is_main);
   const [warehouseId, setWarehouseId] = useState(mainWarehouses[0]?.id ?? "");
   const [notes, setNotes] = useState("");
@@ -895,15 +948,12 @@ function ReceiptForm({ request, batch, receipts, options, onDone }: {
     idempotencyKey.current = window.sessionStorage.getItem(storageKey) ?? window.crypto.randomUUID();
     window.sessionStorage.setItem(storageKey, idempotencyKey.current);
   }
-  const [lines, setLines] = useState(() => Object.fromEntries(receiptItems.map((batchItem) => {
+  const [lines, setLines] = useState(() => Object.fromEntries(receiptItems.map(({ item: batchItem, remaining }) => {
     const requestItem = request.items.find((item) => item.id === batchItem.request_item_id);
-    const receivedBefore = receipts.flatMap((receipt) => receipt.items)
-      .filter((line) => line.batch_item_id === batchItem.id)
-      .reduce((sum, line) => sum + Number(line.received_qty), 0);
     const existing = options.items.find((item) => item.id === requestItem?.warehouse_item_id) ??
       options.items.find((item) => item.name.trim().toLocaleLowerCase("ar") === requestItem?.item_name.trim().toLocaleLowerCase("ar") && item.kind === (request.request_type === "equipment" ? "tool" : "material"));
     return [batchItem.id, {
-      received_qty: String(Math.max(0, batchItem.purchased_qty - receivedBefore)),
+      received_qty: String(remaining),
       did_not_arrive: false,
       exclusion_reason: "",
       approved_by: "",
@@ -922,7 +972,7 @@ function ReceiptForm({ request, batch, receipts, options, onDone }: {
     if (!warehouseId) return toast.error(ui("حدد المخزن الرئيسي الذي سيستقبل الكمية"));
     setBusy(true);
     try {
-      const payload = receiptItems.map((batchItem) => {
+      const payload = receiptItems.map(({ item: batchItem }) => {
         const line = lines[batchItem.id];
         const receiptValue = Number(line.received_qty);
         const excluded = line.exclusion_reason.trim();
@@ -962,7 +1012,7 @@ function ReceiptForm({ request, batch, receipts, options, onDone }: {
         <Field label={ui("المخزن الرئيسي")}><select className="h-10 rounded-md border bg-background px-2 text-sm" value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)}><option value="">{ui("اختر المخزن")}</option>{mainWarehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}</select></Field>
       </div>
       {!mainWarehouses.length && <p role="alert" className="text-sm text-destructive">{ui("لا يوجد مخزن رئيسي نشط؛ عيّن مخزناً رئيسياً قبل تأكيد الاستلام.")}</p>}
-      {receiptItems.map((batchItem) => {
+      {receiptItems.map(({ item: batchItem, received, remaining }) => {
         const requestItem = request.items.find((item) => item.id === batchItem.request_item_id)!;
         const line = lines[batchItem.id];
         const normalizedNewName = line.new_item_name.trim().toLocaleLowerCase("ar");
@@ -971,10 +1021,9 @@ function ReceiptForm({ request, batch, receipts, options, onDone }: {
           return normalizedItemName === normalizedNewName ||
             normalizedItemName.includes(normalizedNewName) || normalizedNewName.includes(normalizedItemName);
         });
-        const remaining = Math.max(0, Number(batchItem.purchased_qty) - receipts.flatMap((receipt) => receipt.items).filter((entry) => entry.batch_item_id === batchItem.id).reduce((sum, entry) => sum + Number(entry.received_qty), 0));
         return (
           <div key={batchItem.id} className={`grid gap-2 rounded-md border p-3 sm:grid-cols-2 lg:grid-cols-5 ${line.did_not_arrive ? "border-destructive bg-destructive/5" : "bg-background"}`}>
-            <div className="self-end text-sm font-semibold">{requestItem.item_name}<p className="text-xs font-normal text-muted-foreground">{ui("مطلوب أصلاً ")}{requestItem.original_qty}{ui(" · مشترى ")}{batchItem.purchased_qty}{ui(" · سبق استلامه ")}{batchItem.purchased_qty - remaining}{ui(" · متبقي ")}{remaining}</p></div>
+            <div className="self-end text-sm font-semibold">{requestItem.item_name}<p className="text-xs font-normal text-muted-foreground">{ui("مطلوب أصلاً ")}{requestItem.original_qty}{ui(" · مشترى ")}{batchItem.purchased_qty}{ui(" · سبق استلامه ")}{received}{ui(" · متبقي ")}{remaining}</p></div>
             <Field label={ui("المستلم فعلياً")}><Input type="number" min="0" max={remaining} step="0.001" value={line.did_not_arrive ? "0" : line.received_qty} disabled={line.did_not_arrive} onChange={(event) => setLine(batchItem.id, "received_qty", event.target.value)} /></Field>
             <label className="flex min-h-10 items-center gap-2 self-end text-sm"><input type="checkbox" checked={line.did_not_arrive} onChange={(event) => setLine(batchItem.id, "did_not_arrive", event.target.checked)} />{ui(" لم يصل")}</label>
             <Field label={ui("الصنف المخزني")}><select className="h-10 w-full rounded-md border bg-background px-2 text-sm" value={line.warehouse_item_id} onChange={(event) => { setLine(batchItem.id, "warehouse_item_id", event.target.value); if (event.target.value) setLine(batchItem.id, "new_item_name", ""); }}><option value="">{ui("إنشاء صنف عند الاستلام")}</option>{typeItems.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.unit}</option>)}</select></Field>
@@ -994,14 +1043,14 @@ function ReceiptForm({ request, batch, receipts, options, onDone }: {
   );
 }
 
-function BatchHistory({ batches, canSend, onDone }: { batches: PurchaseBatch[]; canSend: boolean; onDone: () => void }) {
+function BatchHistory({ batches, sendIds, onDone }: { batches: PurchaseBatch[]; sendIds: string[]; onDone: () => void }) {
   return (
-    <details className="rounded-md border px-3 py-2">
+    <details open={sendIds.length > 0 || undefined} className="rounded-md border px-3 py-2">
       <summary className="cursor-pointer text-sm font-semibold">{ui("دفعات الشراء (")}{batches.length})</summary>
       <div className="mt-3 space-y-2">
         {batches.map((batch) => <div key={batch.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/30 p-3 text-sm">
           <div><b>{batch.supplier}</b> · {batch.document_number || ui("دون رقم مستند")} · {formatDate(batch.purchase_date)}<p className="text-xs text-muted-foreground">{batch.status === "sent_to_warehouse" ? ui("أرسلت للاستلام") : ui("مسودة شراء")}</p></div>
-          {canSend && batch.status === "draft" && <SendBatchAction batch={batch} onDone={onDone} />}
+          {sendIds.includes(batch.id) && <SendBatchAction batch={batch} onDone={onDone} />}
         </div>)}
       </div>
     </details>
@@ -1109,10 +1158,14 @@ function EmptyRequests({ text }: { text: string }) {
   return <div className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">{text}</div>;
 }
 
-function requestResponsibleStage(status: string) {
-  if (status === "pending_planning") return "planning";
-  if (["pending_warehouse", "pending_receipt", "partially_received"].includes(status)) return "warehouse";
-  if (["pending_procurement", "purchasing"].includes(status)) return "procurement";
-  if (["received", "closed"].includes(status)) return "done";
-  return "applicant";
+function matchesResponsible(request: MaterialRequest, work: RequestWork, responsible: string) {
+  const planning = request.status === "pending_planning";
+  const warehouse = stageWorkActions(work, "warehouse").length > 0;
+  const procurement = stageWorkActions(work, "procurement").length > 0;
+  const done = ["received", "closed", "cancelled", "rejected"].includes(request.status);
+  if (responsible === "planning") return planning;
+  if (responsible === "warehouse") return warehouse;
+  if (responsible === "procurement") return procurement;
+  if (responsible === "done") return done;
+  return responsible === "applicant" && ["draft", "returned"].includes(request.status);
 }
