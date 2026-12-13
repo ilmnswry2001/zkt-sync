@@ -31,6 +31,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { WorkflowBadge } from "@/components/ui/workflow-badge";
+import { PlanStatusBadge } from "@/components/PlanStatusBadge";
+import { planStatusLabel } from "@/lib/work-plan-status";
 import { StaffNameChips } from "@/components/StaffNameChips";
 import { PlanEmployeePicker } from "@/components/PlanEmployeePicker";
 import { PlanBiometricMatch } from "@/components/PlanBiometricMatch";
@@ -208,12 +211,6 @@ const WORK_PLAN_COLORS = [
   "#ec4899",
 ];
 
-const planStatusLabel: Record<SiteWorkPlan["status"], string> = {
-  requested: "في انتظار التخطيط",
-  planning_approved: "موافق عليه من التخطيط",
-  management_review: "قيد إدراج الكوادر",
-  finalized: "الخطة النهائية",
-};
 const siteStatusLabel: Record<string, string> = {
   active: "نشط",
   planned: "مخطط",
@@ -1847,9 +1844,9 @@ function PlanningPage() {
                           </div>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Badge variant="secondary">{planStatusLabel[plan.status]}</Badge>
-                        <Badge variant="outline">
+                      <div className="flex min-w-0 max-w-full items-center gap-1.5 sm:gap-2">
+                        <PlanStatusBadge status={plan.status} />
+                        <Badge variant="outline" className="shrink-0 whitespace-nowrap">
                           {(plan.specialties ?? []).reduce(
                             (sum, item) => sum + Number(item.quantity || 0),
                             0,
@@ -1887,7 +1884,7 @@ function PlanningPage() {
                       </div>
                       {plan.ctr_overrun_reason && (
                         <div className="rounded-lg border border-destructive/40 p-3 text-sm">
-                          <h4 className="font-semibold text-destructive">{ui("سبب تجاوز CTR")}</h4>
+                          <h4><WorkflowBadge kind="alert">{ui("سبب تجاوز CTR")}</WorkflowBadge></h4>
                           <p className="mt-1 whitespace-pre-wrap break-words">{plan.ctr_overrun_reason}</p>
                         </div>
                       )}
@@ -1978,8 +1975,8 @@ function PlanningPage() {
                           </div>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Badge variant="secondary">{ui("موافق عليه")}</Badge>
+                      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+                        <PlanStatusBadge status={plan.status} />
                         <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
                       </div>
                     </summary>

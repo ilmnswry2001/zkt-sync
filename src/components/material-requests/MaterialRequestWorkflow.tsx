@@ -6,6 +6,7 @@ import { ChevronDown, FileDown, Plus, Search, Send, SlidersHorizontal, X } from 
 import * as XLSX from "xlsx";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
+import { WorkflowBadge } from "@/components/ui/workflow-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -595,11 +596,11 @@ function RequestList({ stage, requests, workById, options, actor, canCreate, can
                 {request.need_by_date && request.need_by_date < todayInBaghdad() && !["received", "closed", "rejected", "cancelled"].includes(request.status) && <Badge variant="destructive" className="rounded-full">{ui("متأخر")}</Badge>}
               </CardTitle>
               {actions.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5" aria-label={ui("الإجراءات المتاحة")}>
-                {actions.map((action) => <Badge key={action} variant="outline" className="border-primary/30 bg-primary/5 text-primary">
+                {actions.map((action) => <WorkflowBadge key={action} kind="action">
                   {ui(ACTION_LABELS[action])}
                   {action === "receive" && ` · ${work.receiveBatches.length}`}
                   {action === "send" && ` · ${work.sendBatches.length}`}
-                </Badge>)}
+                </WorkflowBadge>)}
               </div>}
               <p className="mt-2 truncate text-xs text-muted-foreground">
                 {request.created_by_name || ui("مقدم الطلب")} <span className="mx-1 text-border">•</span> {request.department_name} <span className="mx-1 text-border">•</span> {request.site_name}

@@ -28,6 +28,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { PlanStatusBadge } from "@/components/PlanStatusBadge";
+import { planStatusLabel } from "@/lib/work-plan-status";
 import { StaffNameChips } from "@/components/StaffNameChips";
 import {
   DropdownMenu,
@@ -142,12 +144,6 @@ const WORK_PLAN_COLORS = [
   "#ec4899",
 ];
 
-const planStatusLabel: Record<SiteWorkPlan["status"], string> = {
-  requested: "في انتظار التخطيط",
-  planning_approved: "موافق عليه من التخطيط",
-  management_review: "قيد إدراج الكوادر",
-  finalized: "الخطة النهائية",
-};
 const siteStatusLabel: Record<string, string> = {
   active: "نشط",
   planned: "مخطط",
@@ -1121,7 +1117,7 @@ export default function PlanningPage({ userId }: { userId: string }) {
             </section>
           )}
           {activeWorkPlanTab === "request" && isEngineer && (
-            <div className="space-y-5 pb-28 md:pb-4">
+            <div className="space-y-5 md:pb-4">
               <div className="grid grid-cols-1 gap-3 rounded-xl border bg-card p-3 sm:grid-cols-2 lg:grid-cols-[1.2fr_0.8fr_1.5fr]">
                 <div className="space-y-2">
                   <Label>{ui("موقع العمل")}</Label>
@@ -1361,14 +1357,19 @@ export default function PlanningPage({ userId }: { userId: string }) {
           )}
 
           {activeWorkPlanTab === "request" && (
-            <section className="space-y-3 rounded-xl border bg-card p-4">
+            <section className="space-y-3 rounded-xl border bg-card p-4 max-md:mb-[calc(8rem+env(safe-area-inset-bottom))]">
               <h2 className="font-semibold">{ui("طلباتي المرسلة")}</h2>
               {workPlansQuery.isLoading ? <p role="status">{ui("جارٍ تحميل الطلبات…")}</p> : !workPlansQuery.isError && (
                 workPlans.length ? <ul className="divide-y">
                   {workPlans.map(plan => (
-                    <li key={plan.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                      <span>{plan.site_name} · <bdi>{plan.request_date}</bdi></span>
-                      <Badge variant="outline">{ui(planStatusLabel[plan.status])}</Badge>
+                    <li key={plan.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-3">
+                      <span className="min-w-0 basis-full font-medium [overflow-wrap:anywhere] sm:basis-auto">
+                        {plan.site_name}
+                      </span>
+                      <span className="whitespace-nowrap text-sm tabular-nums text-muted-foreground max-[360px]:basis-full sm:me-auto">
+                        <bdi dir="ltr">{plan.request_date}</bdi>
+                      </span>
+                      <PlanStatusBadge status={plan.status} />
                     </li>
                   ))}
                 </ul> : <p className="text-sm text-muted-foreground">{ui("لا توجد طلبات مرسلة.")}</p>
