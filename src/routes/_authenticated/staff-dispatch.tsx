@@ -132,12 +132,14 @@ function StaffDispatchEditor({ userId }: { userId: string }) {
       p_mode: "directory", p_term: directory.term,
     }, signal),
   });
-  const locationReady = !destination && destinationKind !== "custom" && location.valid && !location.waiting;
+  const [pendingAction, setPendingAction] = useState<"save" | "copy" | "print" | null>(null);
+  const browseDestinations = !!pendingAction && !destinationSearch.trim();
+  const locationReady = !destination && destinationKind !== "custom" && (browseDestinations || location.valid) && !location.waiting;
   const destinationQuery = useQuery({
     queryKey: ["staff-dispatch", userId, "destination", destinationKind, location.term],
     enabled: locationReady,
     queryFn: async ({ signal }): Promise<Destination[]> => {
-      const tokens = location.term.split(" ");
+      const tokens = location.term.split(" ").filter(Boolean);
       if (destinationKind === "workshop") {
         let request = supabase.from("daily_workshops").select("id,name").eq("is_active", true);
         for (const token of tokens) request = request.ilike("name", `%${token}%`);
@@ -190,17 +192,18 @@ function StaffDispatchEditor({ userId }: { userId: string }) {
     }
   };
 
+  const needsDestination = !destination?.label.trim();
   const missing = [
     !date && "حدّد تاريخ النشرة",
     !title.trim() && "أدخل عنوان النشرة",
-    !destination?.label.trim() && (destinationKind === "custom" ? "اكتب اسم الوجهة" :
-      destinationKind === "site" ? "اختر الموقع من نتائج البحث أو استخدم اسماً مخصصاً" : "اختر الورشة من نتائج البحث"),
     employees.length > 1000 && "الحد الأعلى 1000 موظف",
   ].filter(Boolean);
-  const validHeader = missing.length === 0;
+  const canStartExport = !missing.length && employees.length > 0;
+  const canStartSave = !missing.length && (status === "draft" || employees.length > 0);
+  if (needsDestination) missing.push("اضغط على الإجراء المطلوب لاختيار الموقع أو الورشة قبل المتابعة");
   if (!employees.length) missing.push(status === "draft" ? "يمكن حفظ المسودة دون كادر. أضف موظفاً للنسخ والطباعة" : "أضف موظفاً قبل تثبيت النشرة");
-  const saveBlocked = !validHeader || (status !== "draft" && !employees.length);
-  const exportReady = validHeader && employees.length > 0;
+  const saveBlocked = needsDestination || !canStartSave;
+  const exportReady = !needsDestination && canStartExport;
   const saveDispatch = async () => {
     if (busy || saveBlocked || !destination) return;
     setBusy(true);
@@ -242,6 +245,50 @@ function StaffDispatchEditor({ userId }: { userId: string }) {
     }
   };
 
+  const saveLabel = status === "draft" ? "حفظ المسودة" : ui("حفظ النشرة");
+  const runAction = (action: NonNullable<typeof pendingAction>) => {
+    if (busy) return;
+    if (needsDestination) {
+      setPendingAction(action);
+      return;
+    }
+    if (action === "save" ? saveBlocked : !exportReady) return;
+    setPendingAction(null);
+    if (action === "save") return void saveDispatch();
+    if (action === "copy") return void copyMessage();
+    try {
+      if (!printStaffDispatch(exportData)) toast.error(ui("اسمح بالنوافذ المنبثقة لطباعة التقرير"));
+    } catch {
+      toast.error("تعذر تجهيز النشرة للطباعة");
+    }
+  };
+  const destinationPicker = (
+    <div className="flex min-w-0 flex-col gap-3">
+      <Label htmlFor="dispatch-destination">{ui("الموقع / الورشة")}</Label>
+      <div className="flex flex-wrap gap-2">
+        {([["site", "موقع"], ["workshop", "ورشة"], ["custom", "اسم مخصص"]] as const).map(([kind, label]) =>
+          <Button key={kind} size="sm" variant={destinationKind === kind ? "secondary" : "outline"}
+            onClick={() => { if (kind !== destinationKind) changeDestination(kind); }}>{ui(label)}</Button>,
+        )}
+      </div>
+      {destinationKind === "custom" ? <Input id="dispatch-destination" maxLength={180} value={destination?.label ?? ""}
+        onChange={(event) => setDestination({ kind: "custom", id: "", label: event.target.value })} />
+        : destination ? <div id="dispatch-destination" className="flex items-center justify-between gap-2 rounded-md border p-2">
+          <span className="break-words text-sm">{destination.label}</span>
+          <Button size="icon" variant="ghost" aria-label={ui("تغيير الوجهة")} onClick={() => changeDestination(destinationKind)}><X /></Button>
+        </div> : <Input id="dispatch-destination" type="search" maxLength={100} value={destinationSearch}
+          placeholder={ui("ابحث بحرفين على الأقل")} onChange={(event) => setDestinationSearch(event.target.value)} />}
+      {!destination && destinationKind !== "custom" && <p className="text-sm text-muted-foreground">{location.waiting ? "جارٍ البحث…" : locationReady ? "اضغط على النتيجة لتثبيت الوجهة" : "اكتب حرفين على الأقل ثم اختر من القائمة"}</p>}
+      {locationReady && <>
+        <SearchState waiting={destinationQuery.isPending} failed={destinationQuery.isError} empty={!destinationQuery.data?.length} retry={() => void destinationQuery.refetch()} />
+        <div className="max-h-44 space-y-1 overflow-auto">
+          {destinationQuery.data?.map((item) => <Button key={item.id} variant="ghost"
+            className="h-auto w-full justify-start whitespace-normal text-start" onClick={() => { setDestination(item); setDestinationSearch(""); }}>{item.label}</Button>)}
+        </div>
+      </>}
+    </div>
+  );
+
   return <main dir={direction()} className="mx-auto max-w-7xl space-y-5">
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div className="space-y-1">
@@ -269,30 +316,7 @@ function StaffDispatchEditor({ userId }: { userId: string }) {
               </div>
               <Input id="dispatch-date" dir="ltr" type="date" value={date} onChange={(event) => changeDate(event.target.value)} />
             </div>
-            <div className="flex min-w-0 flex-col gap-3">
-              <Label htmlFor="dispatch-destination">{ui("الموقع / الورشة")}</Label>
-              <div className="flex flex-wrap gap-2">
-                {([["site", "موقع"], ["workshop", "ورشة"], ["custom", "اسم مخصص"]] as const).map(([kind, label]) =>
-                  <Button key={kind} size="sm" variant={destinationKind === kind ? "secondary" : "outline"}
-                    onClick={() => { if (kind !== destinationKind) changeDestination(kind); }}>{ui(label)}</Button>,
-                )}
-              </div>
-              {destinationKind === "custom" ? <Input id="dispatch-destination" maxLength={180} value={destination?.label ?? ""}
-                onChange={(event) => setDestination({ kind: "custom", id: "", label: event.target.value })} />
-                : destination ? <div id="dispatch-destination" className="flex items-center justify-between gap-2 rounded-md border p-2">
-                  <span className="break-words text-sm">{destination.label}</span>
-                  <Button size="icon" variant="ghost" aria-label={ui("تغيير الوجهة")} onClick={() => changeDestination(destinationKind)}><X /></Button>
-                </div> : <Input id="dispatch-destination" type="search" maxLength={100} value={destinationSearch}
-                  placeholder={ui("ابحث بحرفين على الأقل")} onChange={(event) => setDestinationSearch(event.target.value)} />}
-              {!destination && destinationKind !== "custom" && <p className="text-sm text-muted-foreground">{location.waiting ? "جارٍ البحث…" : location.valid ? "اضغط على النتيجة لتثبيت الوجهة" : "اكتب حرفين على الأقل ثم اختر من القائمة"}</p>}
-              {locationReady && <>
-                <SearchState waiting={destinationQuery.isPending} failed={destinationQuery.isError} empty={!destinationQuery.data?.length} retry={() => void destinationQuery.refetch()} />
-                <div className="max-h-44 space-y-1 overflow-auto">
-                  {destinationQuery.data?.map((item) => <Button key={item.id} variant="ghost"
-                    className="h-auto w-full justify-start whitespace-normal text-start" onClick={() => setDestination(item)}>{item.label}</Button>)}
-                </div>
-              </>}
-            </div>
+            {pendingAction ? <div /> : destinationPicker}
             <div className="flex flex-col gap-3">
               <Label htmlFor="dispatch-title">{ui("عنوان النشرة")}</Label>
               <Input id="dispatch-title" maxLength={160} value={title} onChange={(event) => setTitle(event.target.value)} />
@@ -369,11 +393,10 @@ function StaffDispatchEditor({ userId }: { userId: string }) {
             </div>
             <div className="flex flex-wrap gap-2">
               {missing.length > 0 && <p role="status" className="w-full rounded-lg bg-muted p-3 text-sm">{missing.join(" · ")}</p>}
-              <Button disabled={saveBlocked} onClick={() => void saveDispatch()}>{busy ? "جارٍ المعالجة…" : status === "draft" ? "حفظ المسودة" : ui("حفظ النشرة")}</Button>
-              <Button variant="outline" disabled={!exportReady} onClick={() => void copyMessage()}><Copy />{ui("نسخ رسالة واتساب")}</Button>
-              <Button variant="outline" disabled={!exportReady} onClick={() => {
-                try { if (!printStaffDispatch(exportData)) toast.error(ui("اسمح بالنوافذ المنبثقة لطباعة التقرير")); } catch { toast.error("تعذر تجهيز النشرة للطباعة"); }
-              }}><Printer />{ui("تصدير PDF")}</Button>
+              {destination?.label.trim() && <p className="w-full break-words text-sm">الوجهة · {destination.label}</p>}
+              <Button disabled={!canStartSave} onClick={() => runAction("save")}>{busy ? "جارٍ المعالجة…" : saveLabel}</Button>
+              <Button variant="outline" disabled={!canStartExport} onClick={() => runAction("copy")}><Copy />{ui("نسخ رسالة واتساب")}</Button>
+              <Button variant="outline" disabled={!canStartExport} onClick={() => runAction("print")}><Printer />{ui("تصدير PDF")}</Button>
             </div>
           </CardContent>
         </Card>
@@ -393,6 +416,21 @@ function StaffDispatchEditor({ userId }: { userId: string }) {
         </CardContent>
       </Card>
     </fieldset>
+
+    <Dialog open={!!pendingAction} onOpenChange={open => { if (!open) setPendingAction(null); }}>
+      <DialogContent dir={direction()} className="max-h-[85dvh] overflow-y-auto">
+        <DialogHeader><DialogTitle>تحديد وجهة النشرة</DialogTitle></DialogHeader>
+        {pendingAction && destinationPicker}
+        {!!destination?.label.trim() && missing.length > 0 && <p role="status" className="text-sm">{missing.join(" · ")}</p>}
+        <div className="flex flex-wrap gap-2">
+          <Button disabled={pendingAction === "save" ? saveBlocked : !exportReady}
+            onClick={() => pendingAction && runAction(pendingAction)}>
+            {pendingAction === "save" ? saveLabel : pendingAction === "copy" ? "نسخ رسالة واتساب" : "تصدير PDF"}
+          </Button>
+          <Button variant="outline" onClick={() => setPendingAction(null)}>العودة للنشرة</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
 
     <Dialog open={directoryOpen} onOpenChange={setDirectoryOpen}>
       <DialogContent dir={direction()} className="max-h-[85vh] overflow-y-auto">
