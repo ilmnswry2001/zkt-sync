@@ -64,8 +64,9 @@ function Pager({
 }
 
 function TrackingPage() {
-  const { isHR, isAdmin, roles, user, permissionsLoading } = useAuth();
+  const { isHR, isAdmin, isOwner, roles, user, permissionsLoading } = useAuth();
   const canScan = roles.includes("security_guard") || roles.includes("site_admin");
+  const canViewScan = canScan || isOwner;
   if (permissionsLoading) return <p>جارٍ التحميل…</p>;
   if (!user || (!isHR && !canScan)) return <p>لا تملك صلاحية تتبع المركبات.</p>;
   return (
@@ -73,14 +74,14 @@ function TrackingPage() {
       <h1 className="text-2xl font-bold">تتبع المركبات</h1>
       <Tabs defaultValue={canScan ? "scan" : "history"}>
         <TabsList className="h-auto flex-wrap">
-          {canScan && <TabsTrigger value="scan">مسح المركبة</TabsTrigger>}
+          {canViewScan && <TabsTrigger value="scan">مسح المركبة</TabsTrigger>}
           <TabsTrigger value="history">سجل الحركات</TabsTrigger>
           {isHR && <TabsTrigger value="vehicles">تفعيل المركبات</TabsTrigger>}
           {isAdmin && <TabsTrigger value="posts">نقاط الحراسة</TabsTrigger>}
         </TabsList>
-        {canScan && (
+        {canViewScan && (
           <TabsContent value="scan">
-            <Scan userId={user.id} />
+            <Scan userId={user.id} canScan={canScan} />
           </TabsContent>
         )}
         <TabsContent value="history">
@@ -200,7 +201,7 @@ function Vehicles() {
   );
 }
 
-function Scan({ userId }: { userId: string }) {
+function Scan({ userId, canScan }: { userId: string; canScan: boolean }) {
   const [direction, setDirection] = useState("in");
   const [receipt, setReceipt] = useState("");
   const pending = useRef(false);
@@ -246,7 +247,9 @@ function Scan({ userId }: { userId: string }) {
   return (
     <section className={panel}>
       <ErrorText error={post.error || scan.error} />
-      {post.isLoading ? (
+      {!canScan ? (
+        <p>يمكنك مراجعة نقطة المسح. تسجيل الحركة يتطلب حساب حراسة أو مسؤول موقع مرتبطاً بنقطة فعلية.</p>
+      ) : post.isLoading ? (
         <p>جارٍ تحميل نقطة المسح…</p>
       ) : !post.data && !post.error ? (
         <p>اطلب من مدير النظام ربط حسابك بنقطة حراسة.</p>
@@ -269,9 +272,9 @@ function Scan({ userId }: { userId: string }) {
         </select>
       </label>
       <VehicleQrScanner
-        disabled={!post.data || scan.isPending}
+        disabled={!canScan || !post.data || scan.isPending}
         onScan={(code) => {
-          if (!pending.current) {
+          if (canScan && post.data && !pending.current) {
             pending.current = true;
             setReceipt("");
             scan.mutate(code);

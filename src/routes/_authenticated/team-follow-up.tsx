@@ -200,7 +200,7 @@ const isSiteAdministrator = (employee: Employee) =>
   /ادار|إدار|site\s*admin|administrator/i.test(employee.position ?? "");
 
 function TeamFollowUpPage() {
-  const { user, isAdmin, isHR, roles, isDepartmentManager, permissionsLoading } = useAuth();
+  const { user, isAdmin, isOwner, isHR, roles, isDepartmentManager, permissionsLoading } = useAuth();
   const queryClient = useQueryClient();
   const [date, setDate] = useState(today);
   const [departmentId, setDepartmentId] = useState("all");
@@ -223,6 +223,7 @@ function TeamFollowUpPage() {
     scheduledTime: "",
   });
   const canSeeAll = isAdmin || isHR;
+  const canViewGuidance = isDepartmentManager || isOwner;
 
   const departmentsQuery = useQuery({
     queryKey: ["team-follow-up-departments"],
@@ -980,13 +981,13 @@ function TeamFollowUpPage() {
         </CardContent>
       </Card>
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-5">
-        <TabsList className={`grid h-auto w-full ${isDepartmentManager ? "grid-cols-2 sm:grid-cols-6" : "grid-cols-2 sm:grid-cols-5"} gap-1 rounded-2xl border bg-muted/60 p-1.5`}>
+        <TabsList className={`grid h-auto w-full ${canViewGuidance ? "grid-cols-2 sm:grid-cols-6" : "grid-cols-2 sm:grid-cols-5"} gap-1 rounded-2xl border bg-muted/60 p-1.5`}>
           <TabsTrigger className="rounded-xl py-2.5" value="tasks">{ui("مهام الفريق")}</TabsTrigger>
           <TabsTrigger className="rounded-xl py-2.5" value="scheduled">{ui("المهام المجدولة")}</TabsTrigger>
           <TabsTrigger className="rounded-xl py-2.5" value="stats">{ui("الإحصائيات")}</TabsTrigger>
           <TabsTrigger className="rounded-xl py-2.5" value="team">{ui("المتابعة اليومية")}</TabsTrigger>
           <TabsTrigger className="rounded-xl py-2.5" value="evaluation">{ui("تقييم الموظفين")}</TabsTrigger>
-          {isDepartmentManager && <TabsTrigger className="rounded-xl py-2.5" value="guidance">{ui("إرسال التوجيه")}</TabsTrigger>}
+          {canViewGuidance && <TabsTrigger className="rounded-xl py-2.5" value="guidance">{isDepartmentManager ? ui("إرسال التوجيه") : ui("نطاق التوجيه")}</TabsTrigger>}
         </TabsList>
         {failures.length > 0 ? <Card role="alert"><CardContent className="space-y-3 p-5">
           {failures.map(({ label, query }) => <p key={label}>{ui("تعذر تحميل ")}{ui(label)}: {ui(formatErrorMessage(query.error))}</p>)}
@@ -1033,6 +1034,27 @@ function TeamFollowUpPage() {
           </Card>
         </TabsContent>
 
+        {isOwner && !isDepartmentManager && <TabsContent value="guidance">
+          <Card>
+            <CardHeader>
+              <CardTitle>{ui("نطاق توجيهات القسم")}</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                {ui("اختر القسم من الفلتر لمراجعة المستلمين. الإرسال متاح لرئيس القسم المعيّن.")}
+              </p>
+            </CardHeader>
+            <CardContent>
+              <p className="mb-3 font-medium">{ui("الحسابات المرتبطة")} · {guidanceRecipients.length}</p>
+              <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                {guidanceRecipients.map((recipient) => (
+                  <li key={recipient.userId} className="rounded-xl border bg-muted/30 p-3">
+                    <bdi>{recipient.name}</bdi>
+                    <p className="text-xs text-muted-foreground">{departmentById.get(recipient.departmentId ?? "")?.name}</p>
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+        </TabsContent>}
         {isDepartmentManager && <TabsContent value="guidance" className="space-y-5">
           <Card className="overflow-hidden rounded-3xl border-0 bg-gradient-to-br from-teal-950 via-teal-900 to-emerald-800 text-white shadow-xl">
             <CardHeader className="border-b border-white/10 pb-5">

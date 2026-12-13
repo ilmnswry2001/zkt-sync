@@ -1,3 +1,4 @@
+import { useErpOwner } from "./use-erp-owner";
 import { canUseStaffDispatch } from "@/lib/staff-dispatch";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -80,6 +81,7 @@ export function useAuth() {
   }, []);
 
   const isAdmin = roles.includes("admin");
+  const { isOwner } = useErpOwner(isAdmin && !permissionsLoading ? user?.id : undefined);
   const isEngineer = roles.includes("engineer") && !isAdmin;
   const canDispatch = canUseStaffDispatch(roles);
   const canTrack = roles.some((r) => ["hr", "security_guard", "site_admin"].includes(r));
@@ -128,6 +130,7 @@ export function useAuth() {
     permissionsLoading,
     permissionError,
     isAdmin,
+    isOwner,
     isEngineer,
     allowedSections: sections,
     canAccessSection: (path: string) => !sections || sections.includes(path) || (path === "/project-plans" && sections.includes("/planning")),

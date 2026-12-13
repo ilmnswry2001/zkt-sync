@@ -30,8 +30,11 @@ CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
 CREATE SCHEMA auth; GRANT USAGE ON SCHEMA auth TO authenticated;
 CREATE TABLE auth.users(id uuid PRIMARY KEY);
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('fixture.user',true),'')::uuid $$;
-CREATE FUNCTION public.is_admin(uid uuid) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT uid = '${admin}'::uuid $$;
+
 CREATE TABLE public.user_roles(user_id uuid,role text);
+CREATE FUNCTION public.is_admin(uid uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$
+  SELECT EXISTS(SELECT FROM public.user_roles WHERE user_id=uid AND role='admin')
+$$;
 CREATE FUNCTION public.has_role(uid uuid, role_name text) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT exists(select 1 from public.user_roles r where r.user_id=uid and r.role=role_name) $$;
 CREATE FUNCTION public.set_updated_at() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.updated_at=now(); RETURN NEW; END $$;
 CREATE TABLE public.departments(id uuid PRIMARY KEY,name text,manager_user_id uuid);
@@ -210,4 +213,86 @@ INSERT INTO plan_staffing_permissions VALUES ('${manager}', true,true,'{}');
   assert.equal((await value("select daily_inventory_board($1,true,'','','all',1)", [day])).rows.length, 6);
   await source("DELETE FROM user_roles WHERE user_id='" + manager + "';");
   await assert.rejects(detail(), /permission|privilege/i);
+
+  await t.test(
+    "verified owner reviews without a planning assignment and cannot transfer access",
+    async () => {
+      const owner = id(82);
+      await actor(admin);
+      const probe = await readFile(new URL("./erp-owner-access-readonly.sql", import.meta.url), "utf8");
+      await exec(`RESET ROLE;
+      ALTER TABLE auth.users ADD COLUMN email text, ADD COLUMN email_confirmed_at timestamptz,
+        ADD COLUMN banned_until timestamptz, ADD COLUMN deleted_at timestamptz;
+      INSERT INTO auth.users(id,email) VALUES ('${owner}','admin@attendance.app');
+      INSERT INTO user_roles VALUES ('${owner}','admin'), ('${manager}','planning_officer');
+      UPDATE departments SET is_planning_department=false;
+      INSERT INTO site_daily_reports(id,site_id,report_date) VALUES ('${report}','${site}','2026-12-13');
+      INSERT INTO site_daily_report_lines(report_id,kind,catalog_item_id,item_name,total_count,site_count,workshop_count)
+        VALUES ('${report}','worker_specialty','${trade}','Fixture Trade',4,2,2);
+      INSERT INTO wage_rates(title,daily_rate,currency,created_at,updated_at)
+        VALUES ('Fixture Trade',25000,'IQD','2026-10-01','2026-10-01');
+    `);
+      assert.equal(await value(probe), "REVIEW");
+      await exec("UPDATE auth.users SET email_confirmed_at=now() WHERE id='" + owner + "'");
+      assert.equal(await value(probe), "READY");
+      await exec("BEGIN; ALTER FUNCTION daily_inventory_access(boolean) SECURITY INVOKER;");
+      assert.equal(await value(probe), "REVIEW");
+      await exec("ROLLBACK;");
+      await migration("20261213210000_verified_erp_owner_access");
+      assert.equal(await value(probe), "APPLIED");
+      assert.equal(await value(check), "APPLIED");
+      await exec("SET ROLE anon;");
+      await assert.rejects(value("select is_erp_owner()"), /permission/i);
+      const saveCtr = () => value("select save_project_ctr_quantity($1,$2,$3,$3,true,3)", [site, trade, day]);
+      await actor(owner);
+      assert.equal(await value("select is_erp_owner()"), true);
+      assert.equal(await value("select is_planning_department_member()"), false);
+      await saveCtr();
+      const current = await detail();
+      assert.equal(current.state, "pending");
+      assert.equal(current.amount, 100000);
+      assert.equal((await query("select * from daily_inventory_materials($1,$2)", [day, site])).length, 1);
+      await assert.rejects(decide(current.token, "approved", "  "), /سبب/);
+      for (const uid of [admin, requester, member, stranger]) {
+        await actor(uid);
+        assert.equal(await value("select is_erp_owner()"), false);
+        await assert.rejects(saveCtr(), /permission|privilege/i);
+        await assert.rejects(board(), /permission|privilege/i);
+        await assert.rejects(detail(), /permission|privilege/i);
+        await assert.rejects(decide(current.token, "approved", "review"), /permission|privilege/i);
+      }
+      await actor(owner);
+      await exec("RESET ROLE; DELETE FROM user_roles WHERE user_id='" + owner + "' AND role='admin'");
+      await actor(owner);
+      assert.equal(await value("select is_erp_owner()"), false);
+      await assert.rejects(decide(current.token, "approved", "Role revoked"), /permission|privilege/i);
+      await exec("RESET ROLE; INSERT INTO user_roles VALUES ('" + owner + "','admin')");
+      await actor(owner);
+      await decide(current.token, "approved", "Verified by owner");
+      assert.equal((await detail()).history[0].actor, owner);
+      await query("select set_planning_department($1)", [department]);
+      await actor(manager);
+      assert.equal((await detail()).state, "approved");
+      await actor(member);
+      await assert.rejects(detail(), /permission|privilege/i);
+      await saveCtr();
+      for (const change of [
+        "banned_until=now()+interval '1 day'",
+        "banned_until=null,deleted_at=now()",
+        "deleted_at=null,email_confirmed_at=null",
+      ]) {
+        await exec("RESET ROLE; UPDATE auth.users SET " + change + " WHERE id='" + owner + "'");
+        await actor(owner);
+        assert.equal(await value("select is_erp_owner()"), false);
+        await assert.rejects(detail(), /permission|privilege/i);
+      }
+      await exec(`RESET ROLE;
+      UPDATE auth.users SET email='changed@example.test',email_confirmed_at=now() WHERE id='${owner}';
+      UPDATE auth.users SET email='admin@attendance.app',email_confirmed_at=now() WHERE id='${admin}';`);
+      assert.equal(await value(probe), "REVIEW");
+      await actor(admin);
+      assert.equal(await value("select is_erp_owner()"), false);
+      await assert.rejects(detail(), /permission|privilege/i);
+    },
+  );
 });
