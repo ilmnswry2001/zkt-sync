@@ -21,17 +21,6 @@ export const accountRoles = {
 } satisfies Record<Role, [label: string, description: string]>;
 
 export const roleKeys = Object.keys(accountRoles) as [Role, ...Role[]];
-export const initialRolePages: Partial<Record<Role, string>> = {
-  security_guard: "/vehicle-tracking",
-  engineer: "/planning",
-  planning_officer: "/planning",
-  warehouse_keeper: "/warehouses",
-  procurement_officer: "/procurement",
-  maintenance_manager: "/maintenance",
-  maintenance_admin: "/maintenance",
-  accountant: "/payroll",
-};
-
 export const passwordSchema = z.string().min(8, "كلمة المرور يجب أن تكون 8 أحرف على الأقل").max(72);
 const rolesSchema = z.array(z.enum(roleKeys)).max(roleKeys.length);
 const sectionsSchema = z

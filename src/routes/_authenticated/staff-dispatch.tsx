@@ -132,7 +132,7 @@ function StaffDispatchEditor({ userId }: { userId: string }) {
       p_mode: "directory", p_term: directory.term,
     }, signal),
   });
-  const [pendingAction, setPendingAction] = useState<"save" | "copy" | "print" | null>(null);
+  const [pendingAction, setPendingAction] = useState<"save" | "copy" | null>(null);
   const browseDestinations = !!pendingAction && !destinationSearch.trim();
   const locationReady = !destination && destinationKind !== "custom" && (browseDestinations || location.valid) && !location.waiting;
   const destinationQuery = useQuery({
@@ -200,7 +200,7 @@ function StaffDispatchEditor({ userId }: { userId: string }) {
   ].filter(Boolean);
   const canStartExport = !missing.length && employees.length > 0;
   const canStartSave = !missing.length && (status === "draft" || employees.length > 0);
-  if (needsDestination) missing.push("اضغط على الإجراء المطلوب لاختيار الموقع أو الورشة قبل المتابعة");
+  if (needsDestination) missing.push("الوجهة مطلوبة للحفظ ونسخ الرسالة فقط. يمكنك طباعة الكادر مباشرة.");
   if (!employees.length) missing.push(status === "draft" ? "يمكن حفظ المسودة دون كادر. أضف موظفاً للنسخ والطباعة" : "أضف موظفاً قبل تثبيت النشرة");
   const saveBlocked = needsDestination || !canStartSave;
   const exportReady = !needsDestination && canStartExport;
@@ -255,7 +255,10 @@ function StaffDispatchEditor({ userId }: { userId: string }) {
     if (action === "save" ? saveBlocked : !exportReady) return;
     setPendingAction(null);
     if (action === "save") return void saveDispatch();
-    if (action === "copy") return void copyMessage();
+    void copyMessage();
+  };
+  const printRoster = () => {
+    if (busy || !canStartExport) return;
     try {
       if (!printStaffDispatch(exportData)) toast.error(ui("اسمح بالنوافذ المنبثقة لطباعة التقرير"));
     } catch {
@@ -396,7 +399,7 @@ function StaffDispatchEditor({ userId }: { userId: string }) {
               {destination?.label.trim() && <p className="w-full break-words text-sm">الوجهة · {destination.label}</p>}
               <Button disabled={!canStartSave} onClick={() => runAction("save")}>{busy ? "جارٍ المعالجة…" : saveLabel}</Button>
               <Button variant="outline" disabled={!canStartExport} onClick={() => runAction("copy")}><Copy />{ui("نسخ رسالة واتساب")}</Button>
-              <Button variant="outline" disabled={!canStartExport} onClick={() => runAction("print")}><Printer />{ui("تصدير PDF")}</Button>
+              <Button variant="outline" disabled={!canStartExport} onClick={printRoster}><Printer />{ui("طباعة / حفظ PDF")} · A4</Button>
             </div>
           </CardContent>
         </Card>
@@ -425,7 +428,7 @@ function StaffDispatchEditor({ userId }: { userId: string }) {
         <div className="flex flex-wrap gap-2">
           <Button disabled={pendingAction === "save" ? saveBlocked : !exportReady}
             onClick={() => pendingAction && runAction(pendingAction)}>
-            {pendingAction === "save" ? saveLabel : pendingAction === "copy" ? "نسخ رسالة واتساب" : "تصدير PDF"}
+            {pendingAction === "save" ? saveLabel : "نسخ رسالة واتساب"}
           </Button>
           <Button variant="outline" onClick={() => setPendingAction(null)}>العودة للنشرة</Button>
         </div>

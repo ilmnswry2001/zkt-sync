@@ -21,7 +21,7 @@ const createAccountSchema = accountAccessSchema
     email: z.string().trim().email("البريد الإلكتروني غير صالح").max(320),
     password: passwordSchema,
   })
-  .refine((data) => data.roles.length > 0, "اختر دوراً واحداً على الأقل");
+  .refine((data) => data.roles.length > 0 || data.allowedSections.length > 0, "اختر دوراً أو صفحة واحدة على الأقل");
 
 const updatePasswordSchema = z.object({
   userId: z.string().uuid(),

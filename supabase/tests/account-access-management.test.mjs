@@ -86,6 +86,10 @@ test("account directory stays scoped and access changes commit together", async 
   assert.deepEqual(updated.plan, { canRequest: true, canApprove: false, canStaffAll: false, specialties: ["HSE"] });
   await assert.rejects(save({ roles: ["admin"], expected: original }), { code: "40001" });
   assert.deepEqual(await access(), updated);
+  await save({ roles: [], expected: updated });
+  const pagesOnly = await access();
+  assert.deepEqual(pagesOnly.roles, []);
+  assert.deepEqual(pagesOnly.allowedSections, ["/warehouses"]);
 
   await login(id(2));
   assert.equal((await db.query("SELECT * FROM public.plan_staffing_permissions")).rows.length, 1);

@@ -48,7 +48,6 @@ import { supabase } from "@/integrations/supabase/client";
 import {
   accountAccessSchema,
   accountRoles,
-  initialRolePages,
   passwordSchema,
   roleKeys,
   type AccountAccess,
@@ -452,7 +451,7 @@ function AccountEditor({
   const [original] = useState(loadedAccess);
   const initial: AccountAccess = {
     fullName: original?.fullName ?? "",
-    roles: original?.roles ?? ["data_entry"],
+    roles: original?.roles ?? [],
     departmentIds: original?.departments.map((item) => item.id) ?? [],
     allowedSections: original?.allowedSections ?? [],
     plan: original?.plan ?? {
@@ -463,7 +462,7 @@ function AccountEditor({
     },
   };
   const [access, setAccess] = useState(initial);
-  const [scopeCustomized, setScopeCustomized] = useState(false);
+  const [scopeCustomized, setScopeCustomized] = useState(initial.allowedSections.length > 0);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [departments, setDepartments] = useState(original?.departments ?? []);
@@ -473,12 +472,7 @@ function AccountEditor({
   const draft = { ...access, departmentIds: departments.map((item) => item.id) };
   const changed = JSON.stringify(draft) !== JSON.stringify(initial) || !!(email || password);
   const oneDepartment = access.roles.includes("department_manager");
-  const fixedScope = access.roles.includes("admin")
-    ? "admin"
-    : access.roles.includes("engineer")
-      ? "engineer"
-      : null;
-
+  const fixedScope = access.roles.includes("admin");
   const save = useMutation({
     mutationFn: async () => {
       if (accountId && original) {
@@ -511,16 +505,21 @@ function AccountEditor({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setError("");
+    if (!fixedScope && !draft.allowedSections.length && (scopeCustomized || !draft.roles.length)) {
+      setTab("scope");
+      setError("اختر صفحة واحدة على الأقل أو عُد إلى صفحات الدور إن كان للحساب دور.");
+      return;
+    }
     const validation = accountAccessSchema.safeParse(draft);
     if (
       draft.fullName.trim().length < 2 ||
-      (!original && (!email.trim() || password.length < 8 || !draft.roles.length))
+      (!original && (!email.trim() || password.length < 8))
     ) {
       setTab("roles");
       setError(
         original
           ? "أدخل الاسم الكامل."
-          : "أدخل الاسم والبريد، واختر دوراً، واستخدم كلمة مرور من ٨ أحرف على الأقل.",
+          : "أدخل الاسم والبريد واستخدم كلمة مرور من ٨ أحرف على الأقل.",
       );
       return;
     }
@@ -609,6 +608,7 @@ function AccountEditor({
                         <Badge variant="secondary">
                           {numberFormat.format(access.roles.length)}{ui(" دور")}</Badge>
                       </div>
+                      <p className="text-sm text-muted-foreground">يمكن ترك الأدوار فارغة وتحديد الصفحات مباشرة من «الأقسام والصفحات».</p>
                       <div className="grid gap-2 sm:grid-cols-2">
                         {roleKeys.map((key) => {
                           const selected = access.roles.includes(key);
@@ -626,15 +626,7 @@ function AccountEditor({
                                     checked === true
                                       ? [...access.roles, key]
                                       : access.roles.filter((role) => role !== key);
-                                  const allowedSections =
-                                    !original && !scopeCustomized
-                                      ? [
-                                          ...new Set(
-                                            roles.flatMap((role) => initialRolePages[role] ?? []),
-                                          ),
-                                        ]
-                                      : access.allowedSections;
-                                  setAccess({ ...access, roles, allowedSections });
+                                  setAccess({ ...access, roles });
                                 }}
                               />
                               <span className="min-w-0">
@@ -662,7 +654,14 @@ function AccountEditor({
                         setScopeCustomized(true);
                         setAccess({ ...access, allowedSections });
                       }}
-                      fixedScope={fixedScope}
+                      accountId={accountId}
+                      email={original?.email ?? email}
+                      roles={access.roles}
+                      customized={scopeCustomized}
+                      resetSections={() => {
+                        setScopeCustomized(false);
+                        setAccess({ ...access, allowedSections: [] });
+                      }}
                     />
                   </TabsContent>
                   <TabsContent value="plan">

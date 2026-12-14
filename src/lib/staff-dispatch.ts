@@ -2,9 +2,7 @@ import { escapeHtml, printReport } from "@/lib/report-print";
 import { todayInBaghdad } from "@/lib/date-time";
 import { ui } from "@/lib/ui-language";
 
-const dispatchRoles = ["admin", "hr", "supervisor", "planning_officer", "site_admin"];
-
-export const canUseStaffDispatch = (roles: string[]) => roles.some((role) => dispatchRoles.includes(role));
+export { canUseStaffDispatch } from "@/lib/account-pages";
 
 export const dispatchStatuses = ["draft", "confirmed", "completed"] as const;
 export type DispatchStatus = (typeof dispatchStatuses)[number];
@@ -70,7 +68,7 @@ export function printStaffDispatch({ date, destination, title, notes, employees 
   ).join("");
   return printReport(title, `<section dir="rtl" class="ops-report ops-sheet">
     <header class="ops-header"><div><span class="ops-kicker">EMAD_tc</span><h2>${escapeHtml(title)}</h2>
-    <p>${escapeHtml(destination)}</p></div><div class="ops-document"><b>${ui("نشرة الكوادر الميدانية")}</b>
+    ${destination ? `<p>${escapeHtml(destination)}</p>` : ""}</div><div class="ops-document"><b>${ui("نشرة الكوادر الميدانية")}</b>
     <span dir="ltr">${escapeHtml(date)}</span><small>${ui("إجمالي الكادر")}: ${employees.length}</small></div></header>
     <h3>${ui("كشف الكادر")}</h3><table class="ops-roster"><thead><tr><th>#</th><th>${ui("اسم الموظف")}</th>
     <th>${ui("الرقم الوظيفي")}</th><th>${ui("العنوان الوظيفي")}</th><th>${ui("رقم الهاتف")}</th><th>${ui("توقيع الحضور")}</th></tr></thead>

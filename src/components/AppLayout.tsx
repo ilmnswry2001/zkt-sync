@@ -1,4 +1,4 @@
-import { canUseStaffDispatch } from "@/lib/staff-dispatch";
+import { eligiblePage, includesPage, matchesPage } from "@/lib/account-pages";
 import { direction, ui } from "@/lib/ui-language";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { GuideNavigation } from "@/lib/guide-navigation";
@@ -115,7 +115,7 @@ const nav = [
   { to: "/system-map", label: "خريطة النظام", icon: Network },
 ] as const;
 
-export const SECTION_OPTIONS = nav.map(({ to, label }) => ({ to, label }));
+export const SECTION_OPTIONS = nav.map(item => ({ to: item.to, label: item.label, access: "access" in item ? item.access : undefined }));
 
 type NavItem = (typeof nav)[number];
 
@@ -185,9 +185,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     isOwner,
     isHR,
     isCompanyManager,
-    isMaintenanceStaff,
     signOut,
-    canAccessSection,
     allowedSections,
     permissionsLoading,
     permissionError,
@@ -202,10 +200,8 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     },
   });
   const operationalAlertsQuery = useOperationalAlerts();
-  const operationalAlerts = operationalAlertsQuery.data?.recent ?? [];
-  const alertCount = operationalAlertsQuery.data?.count ?? 0;
   const [alertsOpen, setAlertsOpen] = useState(false);
-  const [hasLinkedEmployee, setHasLinkedEmployee] = useState(false);
+  const [hasLinkedEmployee, setHasLinkedEmployee] = useState<boolean>();
   useEffect(() => {
     let current = true;
     if (!user?.email) {
@@ -236,23 +232,23 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   }, [user?.email]);
   const canViewOperationalAlerts =
     isAdmin || isHR || isCompanyManager || roles.includes("department_manager");
-  const blocked =
-    !permissionsLoading &&
-    !!allowedSections &&
-    pathname !== "/profile" && pathname !== "/system-map" && pathname !== "/project-plans" &&
-    !((planningMembership.data || planningMembership.isPending) && (pathname === "/planning" || pathname === "/projects")) &&
-    !allowedSections.some(
-      (p) =>
-        pathname === p ||
-        pathname.startsWith(p + "/") ||
-        (p === "/planning" && pathname === "/project-plans") ||
-        (p === "/forms" && pathname === "/attendance-forms") ||
-        (p === "/certifications" && pathname === "/form-center"),
-    );
+  const checkingScope = permissionsLoading ||
+    (!!allowedSections && ((allowedSections.includes("/projects") && planningMembership.isPending) ||
+      (allowedSections.includes("/leaves") && hasLinkedEmployee === undefined)));
+  const visibleNav = nav.filter(item => !permissionsLoading && !permissionError && (isOwner ||
+    (includesPage(allowedSections, item.to) && eligiblePage(item, {
+      roles, isCompanyManager, hasLinkedEmployee, planningMember: planningMembership.data,
+    }))));
+  const blocked = !checkingScope && !isOwner && allowedSections !== null && pathname !== "/profile" &&
+    !visibleNav.some(item => matchesPage(item.to, pathname));
+  const operationalAlerts = (operationalAlertsQuery.data?.recent ?? []).filter(alert =>
+    !allowedSections || visibleNav.some(item => matchesPage(item.to, alert.href.split("?")[0])),
+  );
+  const alertCount = allowedSections ? operationalAlerts.length : operationalAlertsQuery.data?.count ?? 0;
+  const firstPage = visibleNav[0]?.to;
   useEffect(() => {
-    if (blocked && pathname === "/planning") void navigate({ to: "/project-plans" });
-    else if (blocked && allowedSections?.[0]) void navigate({ to: allowedSections[0] as any });
-  }, [blocked, allowedSections, navigate, pathname]);
+    if (blocked && firstPage) void navigate({ to: firstPage, replace: true });
+  }, [blocked, firstPage, navigate, pathname]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [themeMode, setThemeMode] = useState<"light" | "dark">("light");
@@ -294,82 +290,6 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       pathname.startsWith(item.to + "/") ||
       (item.to === "/planning" && pathname === "/project-plans"),
   );
-  const visibleNav = nav.filter((item) => {
-    if (isOwner) return true;
-    if (item.to === "/planning" && user) return true;
-    if (item.to === "/projects" && planningMembership.data) return true;
-    if (item.to === "/vehicle-tracking" && !roles.some((r) => ["admin", "hr", "site_admin", "security_guard"].includes(r))) return false;
-    if (item.to === "/staff-dispatch" && !canUseStaffDispatch(roles)) return false;
-    if (item.to !== "/system-map" && !canAccessSection(item.to) && !(item.to === "/attendance-forms" && canAccessSection("/forms"))) return false;
-    if ("access" in item && item.access === "admin" && !isAdmin) return false;
-    if ("access" in item && item.access === "mobileSync" && !roles.some((role) => ["admin", "hr", "supervisor", "site_admin"].includes(role))) return false;
-    if ("access" in item && item.access === "hr" && !isHR) return false;
-    if (
-      "access" in item &&
-      item.access === "leave" &&
-      !isAdmin &&
-      !isHR &&
-      !isCompanyManager &&
-      !roles.some((role) => ["department_manager", "data_entry"].includes(role)) &&
-      !hasLinkedEmployee
-    )
-      return false;
-    if ("access" in item && item.access === "finance" && !isAdmin && !isHR && !isCompanyManager && !roles.includes("accountant"))
-      return false;
-    if ("access" in item && item.access === "executive" && !isAdmin && !isCompanyManager)
-      return false;
-    if (
-      "access" in item &&
-      item.access === "command" &&
-      !isAdmin &&
-      !isHR &&
-      !isCompanyManager &&
-      !roles.some((role) => ["supervisor", "data_entry"].includes(role))
-    )
-      return false;
-    if (
-      "access" in item &&
-      item.access === "planning" &&
-      !isAdmin &&
-      !isHR &&
-      !isCompanyManager &&
-      !roles.some((role) =>
-        ["supervisor", "department_manager", "planning_officer", "engineer", "site_admin"].includes(
-          role,
-        ),
-      )
-    )
-      return false;
-    if (
-      "access" in item &&
-      item.access === "procurement" &&
-      !isAdmin &&
-      !isCompanyManager &&
-      !roles.includes("procurement_officer")
-    )
-      return false;
-    if (
-      "access" in item &&
-      item.access === "requests" &&
-      !isAdmin &&
-      !isHR &&
-      !isCompanyManager &&
-      !roles.some((role) =>
-        [
-          "supervisor",
-          "department_manager",
-          "engineer",
-          "site_admin",
-          "planning_officer",
-          "warehouse_keeper",
-          "procurement_officer",
-        ].includes(role),
-      )
-    )
-      return false;
-    if ("access" in item && item.access === "maintenance" && !isMaintenanceStaff) return false;
-    return true;
-  });
   const navSettingsQuery = useQuery({
     queryKey: ["navigation-settings"],
     queryFn: async () => {
@@ -1015,7 +935,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               role="alert"
               className="rounded-2xl border border-amber-300 bg-amber-50 p-6 text-sm text-amber-950 shadow-sm dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100"
             >{ui("تعذر التحقق من صلاحيات الحساب. أعد تحميل الصفحة، وإذا استمرت المشكلة تواصل مع مدير النظام.")}</div>
-          ) : blocked && !allowedSections?.length ? (
+          ) : checkingScope ? <p role="status">{ui("جارٍ التحقق من الصلاحيات…")}</p> : blocked && !firstPage ? (
             <div
               role="alert"
               className="rounded-2xl border bg-card p-6 text-sm text-muted-foreground shadow-sm"

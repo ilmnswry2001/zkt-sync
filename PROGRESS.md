@@ -278,3 +278,8 @@
 
 ## 2026-12-13 - Combined CTR and inventory release
 - Recorded the standing preference to merge completed tasks after checks. Both original log entries retained. Verified identical feature files and SQL artifacts, combined TypeScript, ESLint, non-minified build and synthetic Edge flows for both project tabs.
+
+## 2026-12-14 — Account page selection and destination-free roster printing
+- Shared role-based navigation and account preview. Explicit selections replace role shortcuts, including direct-route checks and alert links. Allow creation without a role when pages are specified. Preserve admin access, existing action checks and RLS.
+- Staff dispatch now prints the selected roster using the existing A4 stylesheet without requiring a destination. Save and message copy still require a destination.
+- Verified TypeScript, 57 project tests, 3 page-scope tests and the isolated PGlite account-access test including a roleless save. Local Chrome with simulated auth/data verified site-admin preview, removal/reset, single-page selection without roles, and an A4 PDF (594.96 by 841.92 pt) without destination. No production changes or SQL migration required.

@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { SECTION_OPTIONS } from "@/components/AppLayout";
 import { useDirectorySearch } from "@/hooks/use-directory-search";
+import { eligiblePage, includesPage, pageScope } from "@/lib/account-pages";
 import type { AccountDepartment } from "@/lib/account-access";
 
 export function AccountScopeFields({
@@ -18,14 +19,18 @@ export function AccountScopeFields({
   singleDepartment,
   sections,
   onSections,
-  fixedScope,
+  roles, accountId, email, customized, resetSections,
 }: {
   departments: AccountDepartment[];
   onDepartments: (next: AccountDepartment[]) => void;
   singleDepartment: boolean;
   sections: string[];
   onSections: (next: string[]) => void;
-  fixedScope: "admin" | "engineer" | null;
+  roles: string[];
+  accountId?: string;
+  email: string;
+  customized: boolean;
+  resetSections: () => void;
 }) {
   const [departmentSearch, setDepartmentSearch] = useState("");
   const [sectionSearch, setSectionSearch] = useState("");
@@ -44,15 +49,40 @@ export function AccountScopeFields({
       return data;
     },
   });
-  const sectionOptions: { to: string; label: string }[] = [
-    ...SECTION_OPTIONS,
-    ...sections
-      .filter((path) => !SECTION_OPTIONS.some((item) => item.to === path))
-      .map((path) => ({
-        to: path,
-        label: path === "/project-plans" ? "خطط المشاريع" : path,
-      })),
-  ];
+  const fixedScope = roles.includes("admin");
+  const departmentIds = departments.map(d => d.id);
+  const context = useQuery({
+    queryKey: ["accounts", "page-context", accountId, email, departmentIds],
+    enabled: !fixedScope,
+    queryFn: async ({ signal }) => {
+      const [ceo, employee] = await Promise.all([
+        accountId ? supabase.from("form_role_assignments").select("role").eq("user_id", accountId)
+          .eq("role", "ceo").limit(1).abortSignal(signal) : null,
+        email ? supabase.from("employees").select("department_id").eq("status", "active")
+          .ilike("email", email.trim().replace(/[\%_]/g, "\$&")).limit(2).abortSignal(signal) : null,
+      ]);
+      if (ceo?.error || employee?.error) throw ceo?.error ?? employee?.error;
+      const hasLinkedEmployee = employee?.data?.length === 1;
+      const linkedDepartment = hasLinkedEmployee && employee?.data?.[0]?.department_id;
+      const ids = linkedDepartment ? [...departmentIds, linkedDepartment] : departmentIds;
+      const conditions = [
+        ...(accountId ? ["manager_user_id.eq." + accountId] : []),
+        ...(ids.length ? ["id.in.(" + ids.join(",") + ")"] : []),
+      ];
+      const planning = conditions.length ? await supabase.from("departments").select("id")
+        .eq("is_planning_department" as never, true).or(conditions.join(",")).limit(1).abortSignal(signal) : null;
+      if (planning?.error) throw planning.error;
+      return { hasLinkedEmployee, isCompanyManager: !!ceo?.data?.length, planningMember: !!planning?.data?.length };
+    },
+  });
+  const defaults = pageScope(roles, null);
+  const sectionOptions = SECTION_OPTIONS.map(item => ({
+    ...item, eligible: eligiblePage(item, { roles, ...context.data }),
+  }));
+  const selected = customized && !fixedScope ? sections : sectionOptions
+    .filter(item => item.eligible && (roles.length || context.data?.isCompanyManager) && includesPage(defaults, item.to))
+    .map(item => item.to);
+  const count = sectionOptions.filter(item => item.eligible && selected.includes(item.to)).length;
   const visibleSections = sectionOptions.filter(({ label }) =>
     label.toLowerCase().includes(sectionSearch.trim().toLowerCase()),
   );
@@ -130,65 +160,56 @@ export function AccountScopeFields({
       </section>
       <section className="space-y-3 rounded-xl border p-4">
         <div className="flex items-center justify-between gap-2">
-          <Label htmlFor={fixedScope ? undefined : "account-section-search"}>{ui("صفحات النظام")}</Label>
-          <Badge variant="outline">
-            {fixedScope
-              ? ui("يتحدد بالدور")
-              : sections.length
-                ? ((sections.length) + ui(" محددة"))
-                : ui("حسب الدور")}
-          </Badge>
+          <Label htmlFor="account-section-search">{ui("صفحات النظام")}</Label>
+          <Badge variant="outline">{customized && !fixedScope ? "مخصص" : "حسب الدور"} · {count} صفحة</Badge>
         </div>
-        {fixedScope ? (
-          <p className="text-sm leading-6 text-muted-foreground">
-            {fixedScope === "admin"
-              ? ui("مدير النظام يستطيع فتح جميع صفحات الإدارة.")
-              : ui("دور المهندس يحدد نطاق الصفحات على الخطط وطلبات المواد والمعدات.")}
-          </p>
-        ) : (
-          <>
-            <p className="text-sm leading-6 text-muted-foreground">{ui("اختيار صفحات يخصص القائمة مع إبقاء الصفحات المرتبطة بالدور. صلاحية تنفيذ الإجراءات تُحدد حسب الدور في كل قسم.")}</p>
-            <div className="relative">
-              <Search
-                className="absolute start-3 top-3 size-4 text-muted-foreground"
-                aria-hidden="true"
+        <p className="text-sm leading-6 text-muted-foreground">
+          {fixedScope ? "مدير النظام يستطيع فتح جميع الصفحات." :
+            "تظهر للحساب الصفحات المحددة فقط. الصفحات المقفلة تتطلب صلاحية إضافية، وتبقى صلاحيات البيانات والإجراءات حسب الدور."}
+        </p>
+        {!fixedScope && context.isError && <p role="alert">تعذّر التحقق من ارتباط الموظف أو التخطيط. <Button type="button" variant="link" onClick={() => void context.refetch()}>إعادة المحاولة</Button></p>}
+        {!fixedScope && context.isPending && <p role="status">جارٍ حساب صفحات الحساب…</p>}
+        <div className="relative">
+          <Search
+            className="absolute start-3 top-3 size-4 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <Input
+            id="account-section-search"
+            className="ps-9"
+            value={sectionSearch}
+            onChange={(event) => setSectionSearch(event.target.value)}
+            placeholder={ui("ابحث باسم الصفحة")}
+          />
+        </div>
+        <div className="grid max-h-48 gap-1 overflow-y-auto rounded-lg border p-2 sm:grid-cols-2">
+          {visibleSections.map((section) => (
+            <label
+              key={section.to}
+              className="flex items-start gap-2 rounded-md p-2 text-sm hover:bg-muted"
+            >
+              <Checkbox
+                checked={section.eligible && selected.includes(section.to)}
+                disabled={fixedScope || !section.eligible || !context.isSuccess}
+                onCheckedChange={(checked) =>
+                  onSections(
+                    checked === true
+                      ? [...selected.filter(path => path !== section.to), section.to]
+                      : selected.filter((path) => path !== section.to),
+                  )
+                }
               />
-              <Input
-                id="account-section-search"
-                className="ps-9"
-                value={sectionSearch}
-                onChange={(event) => setSectionSearch(event.target.value)}
-                placeholder={ui("ابحث باسم الصفحة")}
-              />
-            </div>
-            <div className="grid max-h-48 gap-1 overflow-y-auto rounded-lg border p-2 sm:grid-cols-2">
-              {visibleSections.map((section) => (
-                <label
-                  key={section.to}
-                  className="flex items-start gap-2 rounded-md p-2 text-sm hover:bg-muted"
-                >
-                  <Checkbox
-                    checked={sections.includes(section.to)}
-                    onCheckedChange={(checked) =>
-                      onSections(
-                        checked === true
-                          ? [...sections, section.to]
-                          : sections.filter((path) => path !== section.to),
-                      )
-                    }
-                  />
-                  {ui(section.label)}
-                </label>
-              ))}
-              {!visibleSections.length && (
-                <p className="p-2 text-sm text-muted-foreground">{ui("لا توجد صفحة مطابقة.")}</p>
-              )}
-            </div>
-            {!!sections.length && (
-              <Button type="button" variant="outline" size="sm" onClick={() => onSections([])}>{ui("العودة إلى صفحات الدور")}</Button>
-            )}
-          </>
-        )}
+              {ui(section.label)}{!section.eligible && <span className="text-xs text-muted-foreground">يتطلب صلاحية</span>}
+            </label>
+          ))}
+          {!visibleSections.length && (
+            <p className="p-2 text-sm text-muted-foreground">{ui("لا توجد صفحة مطابقة.")}</p>
+          )}
+        </div>
+        {!fixedScope && <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={() => onSections([])}>إلغاء تحديد الكل</Button>
+          <Button type="button" variant="outline" size="sm" onClick={resetSections}>{ui("العودة إلى صفحات الدور")}</Button>
+        </div>}
       </section>
     </div>
   );

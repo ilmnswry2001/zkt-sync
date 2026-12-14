@@ -1,5 +1,5 @@
 import { useErpOwner } from "./use-erp-owner";
-import { canUseStaffDispatch } from "@/lib/staff-dispatch";
+import { includesPage, pageScope } from "@/lib/account-pages";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { User } from "@supabase/supabase-js";
@@ -32,14 +32,18 @@ export function useAuth() {
 
   useEffect(() => {
     let mounted = true;
+    let resolvedUser: string | undefined;
+    let request = 0;
     const fetchRoles = async (uid: string) => {
-      setPermissionsLoading(true);
+      const current = ++request;
+      if (uid !== resolvedUser) setPermissionsLoading(true);
       const [rolesResult, formRolesResult, profileResult] = await Promise.all([
         supabase.from("user_roles").select("role").eq("user_id", uid),
         supabase.from("form_role_assignments").select("role").eq("user_id", uid).eq("role", "ceo"),
         supabase.from("profiles").select("full_name, allowed_sections").eq("id", uid).maybeSingle(),
       ]);
-      if (!mounted) return;
+      if (!mounted || current !== request) return;
+      resolvedUser = uid;
       const failed = !!(rolesResult.error || formRolesResult.error || profileResult.error);
       setPermissionError(failed);
       setRoles(failed ? [] : (rolesResult.data ?? []).map((role: any) => role.role));
@@ -60,6 +64,8 @@ export function useAuth() {
       setUser(session?.user ?? null);
       if (session?.user) fetchRoles(session.user.id);
       else {
+        request++;
+        resolvedUser = undefined;
         setRoles([]);
         setAllowedSections(null);
         setProfileName(null);
@@ -83,45 +89,7 @@ export function useAuth() {
   const isAdmin = roles.includes("admin");
   const { isOwner } = useErpOwner(isAdmin && !permissionsLoading ? user?.id : undefined);
   const isEngineer = roles.includes("engineer") && !isAdmin;
-  const canDispatch = canUseStaffDispatch(roles);
-  const canTrack = roles.some((r) => ["hr", "security_guard", "site_admin"].includes(r));
-  const trackingSections = canTrack ? ["/vehicle-tracking"] : [];
-  const roleSections = [
-    ...trackingSections,
-    ...(canDispatch ? ["/staff-dispatch"] : []),
-    ...(roles.some((role) => ["hr", "supervisor", "site_admin"].includes(role)) ? ["/mobile-sync"] : []),
-    ...(roles.includes("planning_officer") || roles.some((role) => ["supervisor", "department_manager", "site_admin"].includes(role)) || isCompanyManager
-      ? ["/planning"]
-      : []),
-    ...(roles.includes("warehouse_keeper") || isCompanyManager ? ["/warehouses"] : []),
-    ...(roles.includes("accountant") || roles.includes("hr") || isCompanyManager ? ["/payroll", "/advances", "/wages"] : []),
-    ...(roles.includes("maintenance_manager") || roles.includes("maintenance_admin") ? ["/maintenance"] : []),
-    ...(roles.some((role) => ["engineer", "supervisor", "department_manager", "site_admin", "planning_officer", "warehouse_keeper", "procurement_officer"].includes(role)) || isCompanyManager
-      ? ["/requests"]
-      : []),
-  ];
-  const baseSections = permissionError
-    ? []
-    : isAdmin
-      ? null
-      : isEngineer
-        ? ["/project-plans", "/planning", "/requests", ...trackingSections, ...(canDispatch ? ["/staff-dispatch"] : [])]
-        : allowedSections
-          ? [...new Set([...allowedSections, ...roleSections])]
-          : null;
-  const hasWorkflowOnlyRole = roles.some((role) =>
-    ["planning_officer", "warehouse_keeper", "procurement_officer"].includes(role),
-  ) && !roles.some((role) =>
-    ["admin", "hr", "supervisor", "department_manager", "engineer", "site_admin"].includes(role),
-  );
-  const sections = hasWorkflowOnlyRole && baseSections === null
-    ? roleSections.filter((section) =>
-        section === "/vehicle-tracking" ||
-        (roles.includes("planning_officer") && (section === "/planning" || section === "/staff-dispatch")) ||
-        (roles.includes("warehouse_keeper") && section === "/warehouses") ||
-          section === "/requests",
-      )
-    : roles.length === 1 && roles[0] === "security_guard" ? ["/vehicle-tracking"] : baseSections;
+  const sections = permissionError ? [] : pageScope(roles, allowedSections);
 
   return {
     user,
@@ -133,7 +101,7 @@ export function useAuth() {
     isOwner,
     isEngineer,
     allowedSections: sections,
-    canAccessSection: (path: string) => !sections || sections.includes(path) || (path === "/project-plans" && sections.includes("/planning")),
+    canAccessSection: (path: string) => includesPage(sections, path),
     isCompanyManager,
     isHR: roles.includes("hr") || isAdmin,
     canManageEmployees: roles.some((r) => ["admin", "hr", "data_entry", "department_manager", "site_admin"].includes(r)),
