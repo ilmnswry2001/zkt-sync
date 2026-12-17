@@ -21,6 +21,7 @@ import { Route as AuthenticatedCommandCenterRouteImport } from './routes/_authen
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedDepartmentsRouteImport } from './routes/_authenticated/departments'
 import { Route as AuthenticatedDevicesRouteImport } from './routes/_authenticated/devices'
+import { Route as AuthenticatedEmployeeIdsRouteImport } from './routes/_authenticated/employee-ids'
 import { Route as AuthenticatedEmployeesRouteImport } from './routes/_authenticated/employees'
 import { Route as AuthenticatedFilesRouteImport } from './routes/_authenticated/files'
 import { Route as AuthenticatedFormCenterRouteImport } from './routes/_authenticated/form-center'
@@ -40,6 +41,7 @@ import { Route as AuthenticatedProjectPlansRouteImport } from './routes/_authent
 import { Route as AuthenticatedProjectsRouteImport } from './routes/_authenticated/projects'
 import { Route as AuthenticatedRequestsRouteImport } from './routes/_authenticated/requests'
 import { Route as AuthenticatedSafetyRouteImport } from './routes/_authenticated/safety'
+import { Route as AuthenticatedSecurityClearancesRouteImport } from './routes/_authenticated/security-clearances'
 import { Route as AuthenticatedSelfAttendanceRouteImport } from './routes/_authenticated/self-attendance'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedShiftSchedulesRouteImport } from './routes/_authenticated/shift-schedules'
@@ -57,6 +59,7 @@ import { Route as AuthenticatedWarehousesRouteImport } from './routes/_authentic
 import { Route as AuthenticatedWorkCenterRouteImport } from './routes/_authenticated/work-center'
 import { Route as DigitalFormIdRouteImport } from './routes/digital-form.$id'
 import { Route as FTokenRouteImport } from './routes/f.$token'
+import { Route as VerifyTokenRouteImport } from './routes/verify.$token'
 import { Route as AuthenticatedEmployeesEmployeeIdRouteImport } from './routes/_authenticated/employees.$employeeId'
 import { Route as AuthenticatedFormsIndexRouteImport } from './routes/_authenticated/forms.index'
 import { Route as AuthenticatedFormsInboxRouteImport } from './routes/_authenticated/forms.inbox'
@@ -130,6 +133,12 @@ const AuthenticatedDevicesRoute = AuthenticatedDevicesRouteImport.update({
   path: '/devices',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedEmployeeIdsRoute =
+  AuthenticatedEmployeeIdsRouteImport.update({
+    id: '/employee-ids',
+    path: '/employee-ids',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedEmployeesRoute = AuthenticatedEmployeesRouteImport.update({
   id: '/employees',
   path: '/employees',
@@ -229,6 +238,12 @@ const AuthenticatedSafetyRoute = AuthenticatedSafetyRouteImport.update({
   path: '/safety',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedSecurityClearancesRoute =
+  AuthenticatedSecurityClearancesRouteImport.update({
+    id: '/security-clearances',
+    path: '/security-clearances',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedSelfAttendanceRoute =
   AuthenticatedSelfAttendanceRouteImport.update({
     id: '/self-attendance',
@@ -319,6 +334,11 @@ const FTokenRoute = FTokenRouteImport.update({
   path: '/f/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const VerifyTokenRoute = VerifyTokenRouteImport.update({
+  id: '/verify/$token',
+  path: '/verify/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedEmployeesEmployeeIdRoute =
   AuthenticatedEmployeesEmployeeIdRouteImport.update({
     id: '/$employeeId',
@@ -380,6 +400,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/departments': typeof AuthenticatedDepartmentsRoute
   '/devices': typeof AuthenticatedDevicesRoute
+  '/employee-ids': typeof AuthenticatedEmployeeIdsRoute
   '/employees': typeof AuthenticatedEmployeesRouteWithChildren
   '/files': typeof AuthenticatedFilesRoute
   '/form-center': typeof AuthenticatedFormCenterRoute
@@ -399,6 +420,7 @@ export interface FileRoutesByFullPath {
   '/projects': typeof AuthenticatedProjectsRoute
   '/requests': typeof AuthenticatedRequestsRoute
   '/safety': typeof AuthenticatedSafetyRoute
+  '/security-clearances': typeof AuthenticatedSecurityClearancesRoute
   '/self-attendance': typeof AuthenticatedSelfAttendanceRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/shift-schedules': typeof AuthenticatedShiftSchedulesRoute
@@ -416,6 +438,7 @@ export interface FileRoutesByFullPath {
   '/work-center': typeof AuthenticatedWorkCenterRoute
   '/digital-form/$id': typeof DigitalFormIdRoute
   '/f/$token': typeof FTokenRoute
+  '/verify/$token': typeof VerifyTokenRoute
   '/employees/$employeeId': typeof AuthenticatedEmployeesEmployeeIdRoute
   '/forms/inbox': typeof AuthenticatedFormsInboxRoute
   '/api/public/attendance-reminders': typeof ApiPublicAttendanceRemindersRoute
@@ -438,6 +461,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/departments': typeof AuthenticatedDepartmentsRoute
   '/devices': typeof AuthenticatedDevicesRoute
+  '/employee-ids': typeof AuthenticatedEmployeeIdsRoute
   '/employees': typeof AuthenticatedEmployeesRouteWithChildren
   '/files': typeof AuthenticatedFilesRoute
   '/form-center': typeof AuthenticatedFormCenterRoute
@@ -456,6 +480,7 @@ export interface FileRoutesByTo {
   '/projects': typeof AuthenticatedProjectsRoute
   '/requests': typeof AuthenticatedRequestsRoute
   '/safety': typeof AuthenticatedSafetyRoute
+  '/security-clearances': typeof AuthenticatedSecurityClearancesRoute
   '/self-attendance': typeof AuthenticatedSelfAttendanceRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/shift-schedules': typeof AuthenticatedShiftSchedulesRoute
@@ -473,6 +498,7 @@ export interface FileRoutesByTo {
   '/work-center': typeof AuthenticatedWorkCenterRoute
   '/digital-form/$id': typeof DigitalFormIdRoute
   '/f/$token': typeof FTokenRoute
+  '/verify/$token': typeof VerifyTokenRoute
   '/employees/$employeeId': typeof AuthenticatedEmployeesEmployeeIdRoute
   '/forms/inbox': typeof AuthenticatedFormsInboxRoute
   '/api/public/attendance-reminders': typeof ApiPublicAttendanceRemindersRoute
@@ -497,6 +523,7 @@ export interface FileRoutesById {
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/departments': typeof AuthenticatedDepartmentsRoute
   '/_authenticated/devices': typeof AuthenticatedDevicesRoute
+  '/_authenticated/employee-ids': typeof AuthenticatedEmployeeIdsRoute
   '/_authenticated/employees': typeof AuthenticatedEmployeesRouteWithChildren
   '/_authenticated/files': typeof AuthenticatedFilesRoute
   '/_authenticated/form-center': typeof AuthenticatedFormCenterRoute
@@ -516,6 +543,7 @@ export interface FileRoutesById {
   '/_authenticated/projects': typeof AuthenticatedProjectsRoute
   '/_authenticated/requests': typeof AuthenticatedRequestsRoute
   '/_authenticated/safety': typeof AuthenticatedSafetyRoute
+  '/_authenticated/security-clearances': typeof AuthenticatedSecurityClearancesRoute
   '/_authenticated/self-attendance': typeof AuthenticatedSelfAttendanceRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/shift-schedules': typeof AuthenticatedShiftSchedulesRoute
@@ -533,6 +561,7 @@ export interface FileRoutesById {
   '/_authenticated/work-center': typeof AuthenticatedWorkCenterRoute
   '/digital-form/$id': typeof DigitalFormIdRoute
   '/f/$token': typeof FTokenRoute
+  '/verify/$token': typeof VerifyTokenRoute
   '/_authenticated/employees/$employeeId': typeof AuthenticatedEmployeesEmployeeIdRoute
   '/_authenticated/forms/inbox': typeof AuthenticatedFormsInboxRoute
   '/api/public/attendance-reminders': typeof ApiPublicAttendanceRemindersRoute
@@ -557,6 +586,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/departments'
     | '/devices'
+    | '/employee-ids'
     | '/employees'
     | '/files'
     | '/form-center'
@@ -576,6 +606,7 @@ export interface FileRouteTypes {
     | '/projects'
     | '/requests'
     | '/safety'
+    | '/security-clearances'
     | '/self-attendance'
     | '/settings'
     | '/shift-schedules'
@@ -593,6 +624,7 @@ export interface FileRouteTypes {
     | '/work-center'
     | '/digital-form/$id'
     | '/f/$token'
+    | '/verify/$token'
     | '/employees/$employeeId'
     | '/forms/inbox'
     | '/api/public/attendance-reminders'
@@ -615,6 +647,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/departments'
     | '/devices'
+    | '/employee-ids'
     | '/employees'
     | '/files'
     | '/form-center'
@@ -633,6 +666,7 @@ export interface FileRouteTypes {
     | '/projects'
     | '/requests'
     | '/safety'
+    | '/security-clearances'
     | '/self-attendance'
     | '/settings'
     | '/shift-schedules'
@@ -650,6 +684,7 @@ export interface FileRouteTypes {
     | '/work-center'
     | '/digital-form/$id'
     | '/f/$token'
+    | '/verify/$token'
     | '/employees/$employeeId'
     | '/forms/inbox'
     | '/api/public/attendance-reminders'
@@ -673,6 +708,7 @@ export interface FileRouteTypes {
     | '/_authenticated/dashboard'
     | '/_authenticated/departments'
     | '/_authenticated/devices'
+    | '/_authenticated/employee-ids'
     | '/_authenticated/employees'
     | '/_authenticated/files'
     | '/_authenticated/form-center'
@@ -692,6 +728,7 @@ export interface FileRouteTypes {
     | '/_authenticated/projects'
     | '/_authenticated/requests'
     | '/_authenticated/safety'
+    | '/_authenticated/security-clearances'
     | '/_authenticated/self-attendance'
     | '/_authenticated/settings'
     | '/_authenticated/shift-schedules'
@@ -709,6 +746,7 @@ export interface FileRouteTypes {
     | '/_authenticated/work-center'
     | '/digital-form/$id'
     | '/f/$token'
+    | '/verify/$token'
     | '/_authenticated/employees/$employeeId'
     | '/_authenticated/forms/inbox'
     | '/api/public/attendance-reminders'
@@ -726,6 +764,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   DigitalFormIdRoute: typeof DigitalFormIdRoute
   FTokenRoute: typeof FTokenRoute
+  VerifyTokenRoute: typeof VerifyTokenRoute
   ApiPublicAttendanceRemindersRoute: typeof ApiPublicAttendanceRemindersRoute
   ApiPublicSubmitFormRoute: typeof ApiPublicSubmitFormRoute
   ApiPublicZkSyncRoute: typeof ApiPublicZkSyncRoute
@@ -817,6 +856,13 @@ declare module '@tanstack/react-router' {
       path: '/devices'
       fullPath: '/devices'
       preLoaderRoute: typeof AuthenticatedDevicesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/employee-ids': {
+      id: '/_authenticated/employee-ids'
+      path: '/employee-ids'
+      fullPath: '/employee-ids'
+      preLoaderRoute: typeof AuthenticatedEmployeeIdsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/employees': {
@@ -952,6 +998,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSafetyRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/security-clearances': {
+      id: '/_authenticated/security-clearances'
+      path: '/security-clearances'
+      fullPath: '/security-clearances'
+      preLoaderRoute: typeof AuthenticatedSecurityClearancesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/self-attendance': {
       id: '/_authenticated/self-attendance'
       path: '/self-attendance'
@@ -1071,6 +1124,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/verify/$token': {
+      id: '/verify/$token'
+      path: '/verify/$token'
+      fullPath: '/verify/$token'
+      preLoaderRoute: typeof VerifyTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/employees/$employeeId': {
       id: '/_authenticated/employees/$employeeId'
       path: '/$employeeId'
@@ -1177,6 +1237,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedDepartmentsRoute: typeof AuthenticatedDepartmentsRoute
   AuthenticatedDevicesRoute: typeof AuthenticatedDevicesRoute
+  AuthenticatedEmployeeIdsRoute: typeof AuthenticatedEmployeeIdsRoute
   AuthenticatedEmployeesRoute: typeof AuthenticatedEmployeesRouteWithChildren
   AuthenticatedFilesRoute: typeof AuthenticatedFilesRoute
   AuthenticatedFormCenterRoute: typeof AuthenticatedFormCenterRoute
@@ -1196,6 +1257,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedProjectsRoute: typeof AuthenticatedProjectsRoute
   AuthenticatedRequestsRoute: typeof AuthenticatedRequestsRoute
   AuthenticatedSafetyRoute: typeof AuthenticatedSafetyRoute
+  AuthenticatedSecurityClearancesRoute: typeof AuthenticatedSecurityClearancesRoute
   AuthenticatedSelfAttendanceRoute: typeof AuthenticatedSelfAttendanceRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedShiftSchedulesRoute: typeof AuthenticatedShiftSchedulesRoute
@@ -1223,6 +1285,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedDepartmentsRoute: AuthenticatedDepartmentsRoute,
   AuthenticatedDevicesRoute: AuthenticatedDevicesRoute,
+  AuthenticatedEmployeeIdsRoute: AuthenticatedEmployeeIdsRoute,
   AuthenticatedEmployeesRoute: AuthenticatedEmployeesRouteWithChildren,
   AuthenticatedFilesRoute: AuthenticatedFilesRoute,
   AuthenticatedFormCenterRoute: AuthenticatedFormCenterRoute,
@@ -1242,6 +1305,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedProjectsRoute: AuthenticatedProjectsRoute,
   AuthenticatedRequestsRoute: AuthenticatedRequestsRoute,
   AuthenticatedSafetyRoute: AuthenticatedSafetyRoute,
+  AuthenticatedSecurityClearancesRoute: AuthenticatedSecurityClearancesRoute,
   AuthenticatedSelfAttendanceRoute: AuthenticatedSelfAttendanceRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedShiftSchedulesRoute: AuthenticatedShiftSchedulesRoute,
@@ -1268,6 +1332,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   DigitalFormIdRoute: DigitalFormIdRoute,
   FTokenRoute: FTokenRoute,
+  VerifyTokenRoute: VerifyTokenRoute,
   ApiPublicAttendanceRemindersRoute: ApiPublicAttendanceRemindersRoute,
   ApiPublicSubmitFormRoute: ApiPublicSubmitFormRoute,
   ApiPublicZkSyncRoute: ApiPublicZkSyncRoute,
