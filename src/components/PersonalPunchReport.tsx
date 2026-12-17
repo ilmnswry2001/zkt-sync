@@ -1,6 +1,6 @@
 import reportLogo from "@/assets/attendance-karrar.png?inline";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
@@ -81,8 +81,26 @@ const clock = (v: string) =>
     hour: "2-digit",
     minute: "2-digit",
   });
+async function loadMonth(selected: string, period: string, canPick: boolean) {
+  let id = selected;
+  if (!id) {
+    const own = await supabase.rpc("current_employee_id");
+    if (own.error) throw own.error;
+    id = own.data;
+  }
+  if (!id) throw Error(canPick ? "اختر موظفاً لعرض التقرير" : "الحساب غير مرتبط بموظف");
+  const { data, error } = await (supabase as SupabaseClient).rpc("personal_punch_month", {
+    p_employee: id,
+    p_month: period + "-01",
+  });
+  if (error) throw error;
+  return data as Report;
+}
+
 export function PersonalPunchReport({ month, employeeId }: { month: string; employeeId: string }) {
   const { user, isHR, roles, permissionsLoading } = useAuth();
+  const [system, setSystem] = useState(false);
+  const [ids, setIds] = useState<string[]>([]);
   const [open, setOpen] = useState(false);
   const [period, setPeriod] = useState(month);
   const [selected, setSelected] = useState("");
@@ -104,23 +122,11 @@ export function PersonalPunchReport({ month, employeeId }: { month: string; empl
   });
   const report = useQuery({
     queryKey: ["monthly", "personal", user?.id, period, selected, canPick],
-    enabled: open && !permissionsLoading && !!period,
+    enabled: open && !system && !permissionsLoading && !!period,
     refetchInterval: 30000,
     retry: false,
     queryFn: async () => {
-      let id = canPick ? selected : "";
-      if (!id) {
-        const own = await supabase.rpc("current_employee_id");
-        if (own.error) throw own.error;
-        id = own.data;
-      }
-      if (!id) throw Error(canPick ? "اختر موظفاً لعرض التقرير" : "الحساب غير مرتبط بموظف");
-      const { data, error } = await (supabase as SupabaseClient).rpc("personal_punch_month", {
-        p_employee: id,
-        p_month: period + "-01",
-      });
-      if (error) throw error;
-      return data as Report;
+      return loadMonth(canPick ? selected : "", period, canPick);
     },
   });
   const data = report.data;
@@ -156,6 +162,8 @@ export function PersonalPunchReport({ month, employeeId }: { month: string; empl
     <Dialog open={open} onOpenChange={setOpen}>
       <Button
         onClick={() => {
+          setSystem(false);
+          setIds(canPick && employeeId ? [employeeId] : []);
           setSelected(canPick ? employeeId : "");
           setPeriod(month);
           setSearch("");
@@ -169,6 +177,21 @@ export function PersonalPunchReport({ month, employeeId }: { month: string; empl
         <DialogHeader>
           <DialogTitle>معاينة تقرير الحضور الشخصي</DialogTitle>
         </DialogHeader>
+        <div className="flex gap-2">
+          {[false, true].map((mode) => (
+            <Button
+              key={String(mode)}
+              aria-pressed={mode === system}
+              variant={mode === system ? "default" : "outline"}
+              onClick={() => {
+                setSystem(mode);
+                setSearch("");
+              }}
+            >
+              {mode ? "تقرير النظام" : "تقرير البصمة"}
+            </Button>
+          ))}
+        </div>
         <div className="flex flex-wrap items-end gap-3">
           <label>
             الشهر
@@ -176,31 +199,35 @@ export function PersonalPunchReport({ month, employeeId }: { month: string; empl
           </label>
           {canPick && (
             <label>
-              الموظف
+              {system ? "إضافة موظف" : "الموظف"}
               <Input
                 placeholder="الاسم أو الرقم الوظيفي"
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);
-                  setSelected("");
+                  if (!system) setSelected("");
                 }}
               />
             </label>
           )}
-          <label>
-            اتجاه الورقة
-            <select
-              className="block h-10 rounded border bg-background"
-              value={Number(landscape)}
-              onChange={(e) => setLandscape(e.target.value === "1")}
-            >
-              <option value="0">عمودي</option>
-              <option value="1">أفقي</option>
-            </select>
-          </label>
-          <Button disabled={!data || report.isError || !!search} onClick={print}>
-            طباعة A4
-          </Button>
+          {!system && (
+            <>
+              <label>
+                اتجاه الورقة
+                <select
+                  className="block h-10 rounded border bg-background"
+                  value={Number(landscape)}
+                  onChange={(e) => setLandscape(e.target.value === "1")}
+                >
+                  <option value="0">عمودي</option>
+                  <option value="1">أفقي</option>
+                </select>
+              </label>
+              <Button disabled={!data || report.isError || !!search} onClick={print}>
+                طباعة A4
+              </Button>
+            </>
+          )}
         </div>
         {canPick && search && (
           <div className="max-h-36 overflow-auto">
@@ -216,7 +243,9 @@ export function PersonalPunchReport({ month, employeeId }: { month: string; empl
                           variant="ghost"
                           key={e.id}
                           onClick={() => {
-                            setSelected(e.id);
+                            if (system)
+                              setIds((prev) => (prev.includes(e.id) ? prev : [...prev, e.id]));
+                            else setSelected(e.id);
                             setSearch("");
                           }}
                         >
@@ -226,7 +255,17 @@ export function PersonalPunchReport({ month, employeeId }: { month: string; empl
                     : "لا توجد نتائج"}
           </div>
         )}
-        {!search &&
+        {system && open && user && !permissionsLoading && period && (
+          <SystemPreview
+            period={period}
+            uid={user.id}
+            canPick={canPick}
+            ids={canPick ? ids : []}
+            remove={(id) => setIds((prev) => prev.filter((x) => x !== id))}
+          />
+        )}
+        {!system &&
+          !search &&
           (report.isError ? (
             <p role="alert">{report.error.message}</p>
           ) : report.isLoading ? (
@@ -331,5 +370,192 @@ export function PersonalPunchReport({ month, employeeId }: { month: string; empl
           ))}
       </DialogContent>
     </Dialog>
+  );
+}
+const systemCss = `
+@page{size:A4 landscape;margin:8mm}
+#system-paper{background:white;color:#102d43;direction:rtl;font:10pt Arial,sans-serif;print-color-adjust:exact}
+#system-paper article{break-inside:avoid;padding:5mm 0;border-bottom:1px dashed #7591a2}
+#system-paper header{background:#123752;color:white;border-right:2mm solid #0aa196;display:flex;align-items:center;justify-content:space-between;gap:4mm;padding:3mm;font-weight:bold;overflow-wrap:anywhere}
+#system-paper table{table-layout:fixed;border-collapse:collapse;width:100%;margin:3mm 0;font:8pt Arial,sans-serif}
+#system-paper th,#system-paper td{border:1px solid #91aab6;padding:1mm 0;text-align:center;color:#102d43;white-space:normal;font:inherit;line-height:1.35;height:8mm;box-sizing:border-box}
+#system-paper tr>*:first-child{width:15mm;background:#d8e9ef;font-weight:bold}
+#system-paper thead th{background:#166476;color:white;font-weight:bold}
+#system-paper thead th:first-child{color:#102d43}
+#system-paper tbody tr:first-child td{background:#edf5f8}
+#system-paper td[data-alert]{color:#912b24;background:#fff0e9!important;font-weight:bold}
+#system-paper footer{font-size:9pt}
+@media screen{#system-paper{width:281mm;padding:0 3mm}#system-paper .new-sheet{border-top:4mm solid #ccd8dd}}
+@media print{body{margin:0}#system-paper .new-sheet{break-before:page}}
+`;
+const baghdadTime = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Asia/Baghdad",
+  hourCycle: "h23",
+});
+
+function SystemPreview({
+  period,
+  uid,
+  canPick,
+  ids,
+  remove,
+}: {
+  period: string;
+  uid: string;
+  canPick: boolean;
+  ids: string[];
+  remove: (id: string) => void;
+}) {
+  const [separate, setSeparate] = useState(false);
+  const selectedIds = canPick && ids.length ? ids : [""];
+  const reports = useQueries({
+    queries: selectedIds.map((id) => ({
+      queryKey: ["monthly", "personal", uid, period, id, canPick],
+      queryFn: () => loadMonth(id, period, canPick),
+      retry: false,
+    })),
+  });
+  const ready = reports.every((r) => r.isSuccess && !r.isFetching && r.data);
+  function printSystem() {
+    const paper = document.getElementById("system-paper");
+    if (!ready || !paper) return;
+    const page = window.open("", "_blank");
+    if (!page) return window.alert("اسمح بالنوافذ المنبثقة للطباعة");
+    page.opener = null;
+    const style = page.document.createElement("style");
+    style.textContent = systemCss;
+    page.document.head.append(style);
+    page.document.title = "تقرير النظام " + period;
+    page.document.body.append(paper.cloneNode(true));
+    page.print();
+  }
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        {reports.map((r, i) => (
+          <div key={selectedIds[i]} className="rounded-lg border bg-muted px-2 text-sm">
+            {r.isError ? (
+              <span role="alert">{r.error.message}</span>
+            ) : (
+              (r.data?.name ?? "جارٍ التحميل…")
+            )}
+            {selectedIds[i] && (
+              <Button variant="ghost" size="sm" onClick={() => remove(selectedIds[i])}>
+                إزالة
+              </Button>
+            )}
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        {canPick && (
+          <label>
+            توزيع الكشوف
+            <select
+              className="mx-2 rounded-lg border bg-background p-2"
+              value={Number(separate)}
+              onChange={(e) => setSeparate(e.target.value === "1")}
+            >
+              <option value="0">معًا في الورقة</option>
+              <option value="1">كل موظف بورقة</option>
+            </select>
+          </label>
+        )}
+        <Button disabled={!ready} onClick={printSystem}>
+          طباعة A4 أفقي
+        </Button>
+      </div>
+      {ready && (
+        <div className="min-w-0 overflow-auto rounded-xl border">
+          <style>{systemCss}</style>
+          <div id="system-paper" lang="ar">
+            {reports.map(({ data }, i) => {
+              if (!data) return null;
+              const days = buildAttendanceDays(
+                monthDates(period),
+                data.logs,
+                data.days,
+                null,
+                todayInBaghdad(),
+                "monthly",
+                0,
+                [],
+                [],
+                true,
+              );
+              return (
+                <article
+                  key={selectedIds[i]}
+                  className={i && (separate || i % 2 === 0) ? "new-sheet" : ""}
+                >
+                  <header>
+                    <span>كشف الحضور الشهري · تقرير النظام</span>
+                    <bdi>{data.name}</bdi>
+                    <span>
+                      الرقم الوظيفي <bdi>{data.number}</bdi>
+                    </span>
+                    <bdi>{period}</bdi>
+                  </header>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>اليوم</th>
+                        {days.map((d) => (
+                          <th key={d.date}>{d.date.slice(-2)}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <th>الحالة</th>
+                        {days.map((d) => (
+                          <td
+                            key={d.date}
+                            data-alert={
+                              ["absent", "incomplete", "rejected"].includes(d.status ?? "") ||
+                              undefined
+                            }
+                          >
+                            {d.status ? labels[d.status] : "—"}
+                          </td>
+                        ))}
+                      </tr>
+                      <tr>
+                        <th>الدخول</th>
+                        {days.map((d) => (
+                          <td key={d.date} dir="ltr">
+                            {d.check_in ? baghdadTime.format(new Date(d.check_in)) : "—"}
+                          </td>
+                        ))}
+                      </tr>
+                      <tr>
+                        <th>الخروج</th>
+                        {days.map((d) => (
+                          <td key={d.date} dir="ltr">
+                            {d.check_out ? (
+                              <>
+                                {baghdadTime.format(new Date(d.check_out))}
+                                {dateKeyInTimeZone(d.check_out) > d.date && <div>+1</div>}
+                              </>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                        ))}
+                      </tr>
+                    </tbody>
+                  </table>
+                  <footer>
+                    توقيت بغداد · <bdi dir="ltr">+1</bdi> خروج في اليوم التالي · (—) غير مسجّل
+                  </footer>
+                </article>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </>
   );
 }

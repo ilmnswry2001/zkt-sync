@@ -81,12 +81,39 @@ set test.role='employee';
     ).n,
     4,
   );
+  const verifyDay = await readFile(
+    new URL("./plan-work-day-readonly.sql", import.meta.url),
+    "utf8",
+  );
+  assert.equal((await one(verifyDay)).plan_work_day, "READY");
+  await db.exec(
+    await readFile(
+      new URL("../migrations/20261217210000_exact_plan_work_day.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  assert.equal((await one(verifyDay)).plan_work_day, "APPLIED");
   await punch("2026-12-01 22:00");
+  await punch("2026-12-01 22:00");
+  assert.deepEqual(
+    await one(
+      "select count(*)::int n, min(state) state from punch_reviews where work_day='2026-12-01'",
+    ),
+    { n: 1, state: "unavailable" },
+  );
+  assert.equal((await one("select count(*)::int n from punch_notices")).n, 2);
+  await db.exec(`insert into site_work_plans values('${id(90)}','${id(4)}','2026-12-01','finalized','[]');
+    insert into published_plan_shifts values('${id(90)}','${id(3)}')`);
+  await punch("2026-12-01 22:20");
   await db.exec(
     "select decide_plan_punch(id,false,'reason') from punch_reviews where state='pending'",
   );
   assert.equal(
-    (await one("select state from punch_reviews where work_day='2026-12-01'")).state,
+    (
+      await one(
+        "select state from punch_reviews where work_day='2026-12-01' and plan_id is not null",
+      )
+    ).state,
     "rejected",
   );
   await db.exec(`update site_work_plans set assigned_staff='[{"employees":[{"id":"${id(2)}"}]}]'`);
@@ -95,6 +122,7 @@ set test.role='employee';
     (await one("select count(*)::int n from punch_reviews where work_day='2026-11-30'")).n,
     2,
   );
+  await db.exec("update site_work_plans set request_date='2026-12-02' where id='" + id(90) + "'");
   await punch("2026-12-02 22:00");
   assert.equal(
     (await one("select state from punch_reviews where work_day='2026-12-02'")).state,

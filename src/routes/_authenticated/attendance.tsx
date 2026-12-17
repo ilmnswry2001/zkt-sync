@@ -282,7 +282,7 @@ function AttendancePage() {
         .select("*")
         .eq("site_id", siteId)
         .eq("status", "finalized")
-        .lte("request_date", date)
+        .eq("request_date", date)
         .order("request_date", { ascending: false })
         .order("created_at", { ascending: false })
         .order("id", { ascending: false })
@@ -328,7 +328,7 @@ function AttendancePage() {
   const approveBiometric = async () => {
     if (approvingBiometric || !canPublishBiometrics) return;
     const plan = finalizedPlanQuery.data;
-    if (!siteId || !date || !plan || plan.site_id !== siteId || plan.request_date > date) {
+    if (!siteId || !date || !plan || plan.site_id !== siteId || plan.request_date !== date) {
       toast.error(ui("اعتمد خطة نهائية سارية للموقع والتاريخ المحددين أولاً"));
       return;
     }
