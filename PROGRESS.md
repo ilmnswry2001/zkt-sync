@@ -296,3 +296,8 @@
 ## 2026-12-17 — Personal report print layout
 - Implemented the supplied Attendance Sheet layout with embedded supplied logo, left-to-right day columns and Arabic summary. Landscape is default, portrait splits days into two blocks. Unavailable overtime, differential and short hours display a dash.
 - Chrome mock report verified all 30 dates, missing exit, embedded logo and one-page PDF in both A4 orientations. Reviewed both layouts. TypeScript and 58 tests passed. No data or SQL changes.
+
+## 2026-12-17 — Monthly system print and work-day plan matching
+- Added system preview using the existing personal month RPC and picker permissions. Preserved the original punch print template and stylesheet. System output uses one full month per table, Baghdad clock and explicit next-day marker.
+- Changed the site follow-up query and punch classifier to require the resolved work date. No historical updates. Run plan-work-day-readonly.sql first, apply 20261217210000_exact_plan_work_day.sql only on READY, then verify APPLIED.
+- Isolated punch-review.test.mjs passed, including yesterday-only, replay and employee access. Built Edge /monthly with synthetic data: October 2026, two employees, one combined vs two separate A4 landscape pages, original punch PDF, self-only view. No browser errors. Browser adapter mocked RPCs. No live data or deployment. Build used local dependencies plus locked ts-custom-error from cache because clean installation could not resolve the Lovable config version.
