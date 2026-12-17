@@ -49,7 +49,8 @@ const sheetCss = `
 #personal-paper tbody td{border-block:1px dashed #999}
 #personal-paper tbody tr:last-child td{border-bottom:1px solid #333}
 #personal-paper .identity{display:grid;grid-template-columns:30% 1fr;align-items:center;gap:.4cqw;font-size:1cqw}
-#personal-paper time{display:block;font:normal .63cqw/1.45 Arial;white-space:nowrap}
+#personal-paper td:not(:first-child){padding:.22cqw .12cqw}
+#personal-paper time{display:block;font:normal .52cqw/1.65 Arial;white-space:nowrap;text-align:center;font-variant-numeric:tabular-nums}
 #personal-paper td strong{display:block;font-size:1cqw}
 #personal-paper small{display:block;font-size:.68cqw}
 #personal-paper footer{font-size:1cqw;line-height:2;text-align:right}
@@ -305,7 +306,6 @@ function PunchSheet({
         </div>
         <div className="legend">
           <span>AB = Absent</span>
-          <span dir="rtl">الأوقات بتوقيت بغداد · (+١) اليوم التالي</span>
         </div>
 
         {(landscape ? [0] : [0, 16]).map((start) => (
