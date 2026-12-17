@@ -1,3 +1,4 @@
+import { PunchNotice } from "@/components/OutsidePlan";
 import { eligiblePage, includesPage, matchesPage } from "@/lib/account-pages";
 import { direction, ui } from "@/lib/ui-language";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
@@ -930,6 +931,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               )}
             </div>
           </header>
+          {user && !permissionError && <PunchNotice uid={user.id}/>}
           {permissionError ? (
             <div
               role="alert"

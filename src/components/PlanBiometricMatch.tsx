@@ -46,10 +46,11 @@ export function PlanBiometricMatch({
       const data: Punch[] = [];
       for (let offset = 0; offset < ids.length; offset += 100) {
         for (let from = 0; ; from += 1000) {
-          const page = await supabase.from("attendance_logs")
+          const page = await (supabase as import("@supabase/supabase-js").SupabaseClient).from("reviewed_punches")
             .select("employee_id, employee_no, verify_time, device_id, is_suspicious")
             .in("employee_id", ids.slice(offset, offset + 100))
-            .gte("verify_time", start.toISOString()).lt("verify_time", end.toISOString())
+            .gte("verify_time", start.toISOString()).lt("verify_time", new Date(end.getTime()+86400000).toISOString())
+            .eq("work_day",planDate.slice(0,10)).or("review_state.is.null,review_state.not.in.(pending,rejected)")
             .order("verify_time").order("id").range(from, from + 999);
           if (page.error) throw page.error;
           data.push(...(page.data as Punch[]));

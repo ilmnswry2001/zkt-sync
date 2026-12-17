@@ -1,12 +1,14 @@
 import { dateKeyInTimeZone, instantAtTimeInTimeZone } from "./date-time.ts";
 
 export type DayStatus = "present" | "absent" | "leave" | "holiday" | "rest";
-export type ComputedStatus = DayStatus | "incomplete";
+export type ComputedStatus = DayStatus | "incomplete" | "pending" | "rejected";
 export type PayType = "daily" | "monthly";
 
 export const FRIDAY_OVERTIME_HOURS = 10;
 
 export type AttendancePunch = {
+  work_day?: string;
+  review_state?: string | null;
   verify_time: string;
   status?: number | null;
   source?: string | null;
@@ -17,8 +19,9 @@ export function summarizeAttendancePunches(
   punches: AttendancePunch[],
   shiftEnd?: string | null,
   graceMinutes = 0,
+  strict = false,
 ) {
-  const ordered = [...punches].sort((a, b) => Date.parse(a.verify_time) - Date.parse(b.verify_time));
+  const ordered = [...new Map(punches.map(p => [JSON.stringify([Date.parse(p.verify_time), p.self_event_type ?? p.status]),p])).values()].sort((a, b) => Date.parse(a.verify_time) - Date.parse(b.verify_time));
   const events = ordered.map((punch) => {
     if (punch.self_event_type === "check_in") return { punch, type: "in" as const };
     if (punch.self_event_type === "check_out") return { punch, type: "out" as const };
@@ -32,12 +35,12 @@ export function summarizeAttendancePunches(
       default: return { punch, type: null };
     }
   });
-  const hasStructuredEvents = events.some(({ punch }) => punch.status != null || punch.self_event_type != null);
+  const hasStructuredEvents = strict || events.some(({ punch }) => punch.status != null || punch.self_event_type != null);
   let inferredCheckout = false;
   const last = events.at(-1);
   // Some terminals report every punch as check-in. Interpret only the final
   // device punch, leaving explicit exits, breaks and mobile events intact.
-  if (events.length >= 2 && last && events.every(({ punch }) =>
+  if (!strict && events.length >= 2 && last && events.every(({ punch }) =>
     punch.status === 0 && !punch.self_event_type && punch.source !== "mobile_self" && punch.source !== "manual"
   )) {
     const firstTime = events[0].punch.verify_time;
@@ -170,12 +173,13 @@ export function buildAttendanceDays(
   graceMinutes = 0,
   weeklySchedules: WeeklyShiftSchedule[] = [],
   storedOvertime: AttendanceDailyOvertime[] = [],
+  personal = false,
 ): AttendanceDay[] {
   const byDay = new Map<string, AttendancePunch[]>();
   for (const log of logs) {
     // UTC string slicing shifted Baghdad after-midnight punches into the previous wage day;
     // assign a punch to the company's civil date before attendance and payroll are counted.
-    const date = dateKeyInTimeZone(log.verify_time);
+    const date = log.work_day ?? dateKeyInTimeZone(log.verify_time);
     const dayPunches = byDay.get(date) ?? [];
     dayPunches.push(log);
     byDay.set(date, dayPunches);
@@ -184,7 +188,16 @@ export function buildAttendanceDays(
   const officialHolidays = new Set(overrides.filter((day) => day.status === "holiday").map((day) => day.work_date));
   const storedOvertimeByDate = new Map(storedOvertime.map((item) => [item.work_date, item.overtime_hours]));
   return dates.map((date) => {
-    const times = byDay.get(date) ?? [];
+    const raw = byDay.get(date) ?? [];
+    const times = raw.filter(p => p.review_state !== "pending" && p.review_state !== "rejected");
+    const approved = times.some(p => p.review_state === "approved");
+    const review = raw.some(p => p.review_state === "pending") ? "pending" : "rejected";
+    if (raw.length && !times.length) {
+      const original = summarizeAttendancePunches(raw, null, 0, true);
+      return { date, check_in: original.check_in, check_out: original.check_out,
+        hours: 0, overtime_hours: 0, status: review as ComputedStatus, manual: false,
+        notes: null, punches: raw.length };
+    }
     const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
     const schedule = weeklySchedules
       .filter((item) => item.weekday === weekday && item.effective_from <= date &&
@@ -194,6 +207,7 @@ export function buildAttendanceDays(
       times,
       schedule?.end_time ?? shiftEnd,
       schedule?.grace_minutes ?? graceMinutes,
+      personal || approved,
     );
     const complete = attendance.complete;
     const friday = isFriday(date);
@@ -210,7 +224,7 @@ export function buildAttendanceDays(
           schedule?.grace_minutes ?? graceMinutes,
         )
       : attendance;
-    const calculatedOvertime = hasMobileCheckout || attendance.inferred_checkout
+    const calculatedOvertime = approved || times.length !== raw.length || hasMobileCheckout || attendance.inferred_checkout
       ? undefined
       : storedOvertimeByDate.get(date);
     let overtime = manualOvertime > 0
@@ -238,7 +252,7 @@ export function buildAttendanceDays(
       check_out: attendance.check_out,
       hours: Math.round(attendance.hours * 100) / 100,
       overtime_hours: Math.max(0, Math.round(overtime * 100) / 100),
-      status: dailyRestDay && date <= today
+      status: approved ? "present" : dailyRestDay && date <= today
         ? hasAnyPunch ? auto : officialHolidays.has(date) ? "holiday" : "rest"
         : override?.status ?? auto,
       manual: !!override,

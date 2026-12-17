@@ -1,3 +1,4 @@
+import { OutsidePlan } from "@/components/OutsidePlan";
 import { DailyInventoryBoard } from "@/components/DailyInventoryBoard";
 import { useAuth } from "@/hooks/use-auth";
 import { direction, displayLocale, ui } from "@/lib/ui-language";
@@ -901,6 +902,7 @@ function AttendancePage() {
               <FileText className="w-5 h-5 text-primary" />{ui("متابعة النشر")}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-5">
+            {isHR && siteId && date && <OutsidePlan key={siteId+date} site={siteId} date={date} uid={user?.id??""} plan={finalizedPlanQuery.data?.id}/> }
             {dailyCrewQuery.error && (
               <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{ui("تعذر تحميل إسنادات كادر اليوم: ")}{ui(formatErrorMessage(dailyCrewQuery.error))}
               </p>
@@ -913,7 +915,7 @@ function AttendancePage() {
             ) : finalizedPlanQuery.isLoading || reportsQuery.isLoading ? (
               <div className="rounded-xl border border-dashed p-6 text-center text-muted-foreground">{ui("جارٍ تحميل الخطة النهائية...")}</div>
             ) : !finalizedPlanQuery.data ? (
-              <div className="rounded-xl border border-dashed p-6 text-center text-muted-foreground">{ui("لا توجد خطة نهائية معتمدة لهذا الموقع حتى الآن.")}</div>
+              <div className="rounded-xl border border-dashed p-6 text-center text-muted-foreground">{ui("الخطة غير متاحة للتحقق")}</div>
             ) : (
               <div className="space-y-5">
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-3">

@@ -5,7 +5,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import {
-  type AttendanceDailyOvertime,
+  type AttendanceDailyOvertime, type AttendancePunch,
   buildAttendanceDays,
   calculatePayroll,
   loadAllRows,
@@ -111,18 +111,18 @@ export const getMonthlySheet = createServerFn({ method: "GET" })
       const batch = (employees ?? []).slice(i, i + 100);
       const [logs, overrides, weeklySchedules, storedOvertime, leaveOverrides] = await Promise.all([
         loadAllRows((from, to) =>
-          supabase
-            .from("attendance_logs")
-            .select("employee_no, verify_time, status, source, self_event_type")
+          (supabase as SupabaseClient).from("reviewed_punches")
+            .select("employee_no, verify_time, status, source, self_event_type, work_day, review_state")
             .in(
               "employee_no",
               batch.map((e) => e.employee_no),
             )
             .gte("verify_time", logStart)
-            .lt("verify_time", logEnd)
+            .lt("verify_time", new Date(Date.parse(logEnd) + 86400000).toISOString())
+            .gte("work_day", start).lt("work_day", endDate)
             .order("verify_time")
             .order("id")
-            .range(from, to),
+            .range(from, to).returns<(AttendancePunch & { employee_no: string })[]>(),
         ),
         loadAllRows((from, to) =>
           supabase
@@ -224,15 +224,15 @@ export const getEmployeeMonthly = createServerFn({ method: "GET" })
 
     const [logs, overrides, additions, penalties, leaveOverrides, weeklySchedules, storedOvertime, wageRates] = await Promise.all([
       loadAllRows((from, to) =>
-        supabase
-          .from("attendance_logs")
-          .select("verify_time, status, source, self_event_type")
+        (supabase as SupabaseClient).from("reviewed_punches")
+            .select("employee_no, verify_time, status, source, self_event_type, work_day, review_state")
           .eq("employee_no", emp.employee_no)
           .gte("verify_time", logStart)
-          .lt("verify_time", logEnd)
+          .lt("verify_time", new Date(Date.parse(logEnd) + 86400000).toISOString())
+            .gte("work_day", start).lt("work_day", endDate)
           .order("verify_time")
           .order("id")
-          .range(from, to),
+          .range(from, to).returns<(AttendancePunch & { employee_no: string })[]>(),
       ),
       loadAllRows((from, to) =>
         supabase

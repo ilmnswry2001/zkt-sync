@@ -184,15 +184,14 @@ async function readPayroll(month: string, includeAssets = true) {
           .order("id")
           .range(from, to),
       ),
-      loadAllRows((from, to) =>
-        payroll.rpc("payroll_read_logs", {p_start:attendanceRange.start,p_end:attendanceRange.end})
-          .select("id, employee_no, verify_time, status, source, self_event_type")
-          .gte("verify_time", attendanceRange.start)
-          .lt("verify_time", attendanceRange.end)
-          .order("verify_time")
-          .order("id")
-          .range(from, to),
-      ),
+      loadAllRows<AttendanceLog>(async (from, to) => {
+        const result = await (payroll as import("@supabase/supabase-js").SupabaseClient)
+          .rpc("reviewed_payroll_logs", { p_start: attendanceRange.start, p_end: attendanceRange.end })
+          .select("id, employee_no, verify_time, status, source, self_event_type, work_day, review_state")
+          .order("verify_time").order("id").range(from, to);
+        if (!result.error && !Array.isArray(result.data)) throw new Error("تعذر تحميل حركات المسير");
+        return { data: result.data as AttendanceLog[] | null, error: result.error };
+      }),
       loadAllRows((from, to) =>
         payroll.rpc("payroll_read_days", {p_start:`${month}-01`,p_end:nextMonth})
           .select("employee_id, work_date, status, notes, overtime_hours")

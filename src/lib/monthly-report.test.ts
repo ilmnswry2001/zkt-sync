@@ -231,3 +231,21 @@ test("mobile checkout completes attendance while overtime requires an approved o
   assert.equal(pending.overtime_hours, 0);
   assert.equal(approved.overtime_hours, 2);
 });
+
+test("personal report never infers a checkout and excludes unresolved wage days", () => {
+ const date="2026-11-30";
+ const enter={work_day:date,status:0,verify_time:date+"T08:00:00+03:00"};
+ const again={...enter,verify_time:date+"T14:00:00+03:00"};
+ const [day]=buildAttendanceDays([date],[enter,again],[],null,date,"monthly",0,[],[],true);
+ assert.equal(day.check_out,null);
+ assert.equal(day.hours,0);
+ for (const state of ["pending","rejected","approved"]){
+ const pair=[{...enter,verify_time:date+"T22:00:00+03:00"},{...enter,status:1,verify_time:"2026-12-01T06:00:00+03:00"}];
+ const days=buildAttendanceDays([date],[...pair,...pair].map(p=>({...p,review_state:state})),[],"06:00",date);
+ const summary=summarizeDays(days);
+ assert.equal(summary.presentDays,state==="approved"?1:0);
+ assert.equal(summary.absentDays,0);
+ assert.equal(summary.totalHours,state==="approved"?8:0);
+ assert.equal(summary.totalOvertimeHours,0);
+ }
+});

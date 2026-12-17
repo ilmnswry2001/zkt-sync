@@ -1,3 +1,4 @@
+import { PersonalPunchReport } from "@/components/PersonalPunchReport";
 import { direction, displayLocale, ui } from "@/lib/ui-language";
 import { useDirectorySearch } from "@/hooks/use-directory-search";
 import { formatErrorMessage } from "@/lib/error-message";
@@ -117,6 +118,8 @@ const statuses: { value: DayStatus; label: string; code: string; className: stri
 ];
 
 const computedStatusLabels: Record<ComputedStatus, { label: string; code: string; className: string }> = {
+  pending: { label: "حضور معلّق", code: "معلّق", className: "bg-amber-500/20" },
+  rejected: { label: "غير معتمد", code: "غير معتمد", className: "bg-muted" },
   present: statuses[0],
   absent: statuses[1],
   leave: statuses[2],
@@ -589,6 +592,7 @@ function MonthlyPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <PersonalPunchReport month={month} employeeId={employeeId}/>
           <div className="flex items-center rounded-xl border border-border/70 bg-background/90 p-1 text-foreground shadow-xs">
             <Button
               type="button"

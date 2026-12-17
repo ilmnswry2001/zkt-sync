@@ -287,3 +287,8 @@
 ## 2026-12-17 — Multi-device attendance agent desktop dashboard
 - Traced Devices → zkteco_multi_agent.py → per-device agent.py. Added an Arabic Tk dashboard for interactive Windows launches with device status, last successful counts, search, issue filter and stop confirmation. Retained --console, noninteractive operation, sync protocol, queue and retry intervals.
 - Four offline Python tests passed using generated bundles and simulated ZK/HTTP interfaces, including child startup/shutdown, network unavailability, failed upload recovery, deduplication and console logs. Verified Tk totals/search/filter with six sample devices. No real device traffic, key rotation or production changes.
+
+## 2026-12-17 — Personal monthly attendance and outside-plan review
+- Worked from local 807f09d without fetching. Added strict original-punch personal A4 report, site/device and plan/shift links, new-punch review snapshots, one-time reasoned decisions, in-app notices and reviewed monthly/payroll inputs. Existing approved/paid runs remain locked.
+- Verified TypeScript, 58 project tests, isolated PGlite migration and permissions test (including read-only checks, overnight month boundary, replay, missing plan, approval, rejection and locked run). Chrome with mock data verified report month, missing exit, both A4 PDF sizes, mandatory reason and submission. No production verification.
+- Apply 20261217140000_punch_review.sql after existing migrations. Check supabase/tests/punch-review-readonly.sql before and after. Configure explicit shift and device links before new punches arrive. No retroactive review or notification.
