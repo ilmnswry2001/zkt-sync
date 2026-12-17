@@ -306,3 +306,5 @@
 - Shared the authorized selection across print modes. System sheets show name, position, device ID, weekdays, Baghdad 12-hour punches and attendance/absence counts. Punch sheets share one grid with only device ID and name in the identity cell, without present marks or durations.
 - Built Edge /monthly, synthetic October: five punch rows in one A4 landscape table, single punch sheet, two system sheets together and separately, self-only account. Inspected rendered PDFs. TypeScript, focused ESLint, build and isolated punch-review test passed, including leading zeros and unauthorized reads.
 - Run month-report-device-readonly.sql before 20261217220000_month_report_device_identity.sql and again after. Only apply on READY. No live database changes.
+
+- 2026-12-18 · Punch sheet: inset and center times and remove the time-zone legend. Build passed. Checked 15 time labels in both orientations through /monthly and inspected the 31-day PDF.
