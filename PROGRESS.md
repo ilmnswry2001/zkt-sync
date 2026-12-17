@@ -283,3 +283,7 @@
 - Shared role-based navigation and account preview. Explicit selections replace role shortcuts, including direct-route checks and alert links. Allow creation without a role when pages are specified. Preserve admin access, existing action checks and RLS.
 - Staff dispatch now prints the selected roster using the existing A4 stylesheet without requiring a destination. Save and message copy still require a destination.
 - Verified TypeScript, 57 project tests, 3 page-scope tests and the isolated PGlite account-access test including a roleless save. Local Chrome with simulated auth/data verified site-admin preview, removal/reset, single-page selection without roles, and an A4 PDF (594.96 by 841.92 pt) without destination. No production changes or SQL migration required.
+
+## 2026-12-17 — Multi-device attendance agent desktop dashboard
+- Traced Devices → zkteco_multi_agent.py → per-device agent.py. Added an Arabic Tk dashboard for interactive Windows launches with device status, last successful counts, search, issue filter and stop confirmation. Retained --console, noninteractive operation, sync protocol, queue and retry intervals.
+- Four offline Python tests passed using generated bundles and simulated ZK/HTTP interfaces, including child startup/shutdown, network unavailability, failed upload recovery, deduplication and console logs. Verified Tk totals/search/filter with six sample devices. No real device traffic, key rotation or production changes.

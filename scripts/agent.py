@@ -9,6 +9,7 @@ import hashlib
 import hmac
 import json
 import logging
+import os
 import sqlite3
 import sys
 import time
@@ -19,6 +20,16 @@ from zoneinfo import ZoneInfo
 
 LOG = logging.getLogger("zkt-agent")
 RECORD_FORMAT_VERSION = 2
+MONITORED = os.environ.get("ZKTECO_DASHBOARD") == "1"
+
+
+def report_progress(stage: str, **counts) -> None:
+    """Send only operational status to the local bundle, never attendance payloads."""
+    if MONITORED:
+        try:
+            print(json.dumps({"stage": stage, **counts}), flush=True)
+        except (OSError, ValueError):
+            pass
 
 def timestamp(value: datetime) -> str:
     if value.tzinfo is None:
@@ -196,6 +207,7 @@ def main() -> int:
                 time.sleep(min(10, max(1, next_sync_at - time.monotonic())))
                 continue
 
+            report_progress("reading")
             zkt = ZK(cfg["device_ip"].strip(), port=cfg.getint("device_port", 4370),
                      timeout=cfg.getint("timeout_seconds", 10), password=cfg.getint("device_password", 0),
                      force_udp=False, ommit_ping=True)
@@ -217,6 +229,7 @@ def main() -> int:
             rows = db.execute("SELECT fingerprint, payload FROM queue ORDER BY created_at LIMIT 5000").fetchall()
             ack = {"inserted": 0, "duplicates": 0, "unmatched": 0}
             if rows:
+                report_progress("uploading")
                 ack = signed_post(session, cfg["sync_url"].strip(), cfg, {"serial": cfg["serial"].strip(), "logs": [json.loads(r[1]) for r in rows]})
                 if not all(k in ack for k in ("inserted", "duplicates", "unmatched")):
                     raise RuntimeError("Cloud acknowledgement is incomplete")
@@ -233,6 +246,8 @@ def main() -> int:
                          ack["inserted"], ack["duplicates"], ack["unmatched"], db.execute("SELECT count(*) FROM queue").fetchone()[0])
             else:
                 LOG.info("No new attendance records; device and cloud connection are healthy")
+            report_progress("synced", inserted=ack["inserted"], duplicates=ack["duplicates"],
+                            unmatched=ack["unmatched"])
             if command:
                 signed_post(session, command_url, cfg, {
                     "action": "complete", "serial": cfg["serial"].strip(), "command_id": command["id"],
@@ -241,6 +256,7 @@ def main() -> int:
             sync_ok = True
             next_sync_at = time.monotonic() + interval
         except Exception as error:
+            report_progress("failed")
             log_http_failure(error)
             if command:
                 try:
@@ -267,7 +283,7 @@ if __name__ == "__main__":
     if hasattr(sys.stderr, "reconfigure"):
         sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     log_file = logging.FileHandler(Path(__file__).with_name("agent.log"), encoding="utf-8")
-    logging.basicConfig(level=logging.INFO, handlers=[log_file, logging.StreamHandler(sys.stdout)],
+    logging.basicConfig(level=logging.INFO, handlers=[log_file] if MONITORED else [log_file, logging.StreamHandler(sys.stdout)],
                         format="%(asctime)s %(levelname)s %(message)s")
     try:
         raise SystemExit(main())
