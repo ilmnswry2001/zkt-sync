@@ -1,10 +1,11 @@
+import reportLogo from "@/assets/attendance-karrar.png?inline";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useDirectorySearch } from "@/hooks/use-directory-search";
-import { todayInBaghdad } from "@/lib/date-time";
+import { dateKeyInTimeZone, todayInBaghdad } from "@/lib/date-time";
 import {
   buildAttendanceDays,
   monthDates,
@@ -16,6 +17,47 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
+const codes = {
+  present: "v",
+  absent: "AB",
+  holiday: "H",
+  rest: "R",
+  leave: "L",
+  incomplete: "!",
+  pending: "P",
+  rejected: "×",
+};
+const displayDate = (s: string) => s.split("-").reverse().join("/");
+const sheetCss = `
+#personal-paper{container-type:inline-size;color:#080808;background:white;font:normal 12px Calibri,Arial,sans-serif;direction:ltr;text-align:left;print-color-adjust:exact}
+#personal-paper *{box-sizing:border-box}
+#personal-paper header{display:flex;align-items:flex-start;gap:2.6cqw;padding:2cqw 1.5cqw 0 .3cqw;line-height:1.2;font-size:1.9cqw}
+#personal-paper h2{font:bold 3cqw/1.2 Calibri,Arial;margin:0}
+#personal-paper header img{width:7.2cqw;height:auto;margin:1.4cqw 0 0 auto}
+#personal-paper header aside{text-align:center;font-size:1.2cqw}
+#personal-paper header i{display:flex;justify-content:center;align-items:end;width:5.4cqw;height:5.4cqw;background:#808080;color:white;font-size:1.4cqw}
+#personal-paper .legend{display:flex;gap:2.2cqw;align-items:center;padding:0 1cqw;font-size:1.04cqw;line-height:1.9}
+#personal-paper .legend.end{justify-content:flex-end;padding-right:5cqw;gap:4cqw}
+#personal-paper table{width:100%;table-layout:fixed;border-collapse:collapse;color:inherit;line-height:1.15;text-align:center;font-size:.9cqw}
+#personal-paper th,#personal-paper td{padding:0;border:1px solid #333;font-weight:normal;vertical-align:middle}
+#personal-paper th{height:3.6cqw;font-size:1.05cqw}
+#personal-paper td{height:5.2cqw;border-inline:1px dashed #ccc;overflow-wrap:anywhere}
+#personal-paper tr>*:first-child{width:17.2%;border-inline:1px solid #333;font-size:.87cqw;padding:.2cqw .45cqw}
+#personal-paper td:last-child{border-right:1px solid #333}
+#personal-paper .spread{display:flex;justify-content:space-between;gap:.4cqw;align-items:center}
+#personal-paper .summary{display:grid;grid-template-columns:repeat(6,1fr);row-gap:.3cqw;margin-top:.25cqw}
+#personal-paper .summary span{grid-column:span 2}
+#personal-paper .summary span:nth-child(4){grid-column:2/span 2}
+#personal-paper time{display:block;font:normal .56cqw/1.2 Arial;white-space:nowrap}
+#personal-paper td strong{display:block;font-size:1cqw}
+#personal-paper small{display:block;font-size:.68cqw}
+#personal-paper footer{font-size:1cqw;line-height:2;text-align:right}
+#personal-paper table+table{margin-top:2cqw}
+#personal-paper.vertical time{font-size:.92cqw}
+#personal-paper.vertical small{font-size:1cqw}
+#personal-paper.vertical td{height:8cqw}
+#personal-paper.vertical tr>*:first-child{font-size:1.12cqw;width:22%}
+`;
 const labels = {
   present: "حاضر",
   absent: "غائب",
@@ -33,14 +75,19 @@ type Report = {
   days: { work_date: string; status: DayStatus; notes: null }[];
 };
 const clock = (v: string) =>
-  new Date(v).toLocaleTimeString("en-GB", { timeZone: "Asia/Baghdad", hour12: false });
+  new Date(v).toLocaleTimeString("en-US", {
+    timeZone: "Asia/Baghdad",
+    hour12: true,
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 export function PersonalPunchReport({ month, employeeId }: { month: string; employeeId: string }) {
   const { user, isHR, roles, permissionsLoading } = useAuth();
   const [open, setOpen] = useState(false);
   const [period, setPeriod] = useState(month);
   const [selected, setSelected] = useState("");
   const [search, setSearch] = useState("");
-  const [landscape, setLandscape] = useState(false);
+  const [landscape, setLandscape] = useState(true);
   const canPick = isHR || roles.includes("accountant");
   const lookup = useDirectorySearch(search);
   const options = useQuery({
@@ -92,8 +139,8 @@ export function PersonalPunchReport({ month, employeeId }: { month: string; empl
       )
     : [];
   const totals = summarizeDays(days);
-  const css = `@page{size:A4 ${landscape ? "landscape" : "portrait"};margin:10mm}body{margin:0}article{font:10pt Tahoma,Arial;color:#123643;direction:rtl}h2{margin:0 0 6px}p{margin:6px 0}table{width:100%;border-collapse:collapse;text-align:center}th,td{border:1px solid #bbcaca;padding:3px}th{background:#e0f2ef}tr{break-inside:avoid}thead{display:table-header-group}tr:nth-child(even){background:#f6f9fa}`;
-  function print() {
+  const css = `@page{size:A4 ${landscape ? "landscape" : "portrait"};margin:7mm}body{margin:0}${sheetCss}`;
+  async function print() {
     const page = window.open("", "_blank");
     if (!page) return window.alert("اسمح بالنوافذ المنبثقة للطباعة");
     page.opener = null;
@@ -102,7 +149,8 @@ export function PersonalPunchReport({ month, employeeId }: { month: string; empl
     page.document.head.append(style);
     page.document.body.append(document.getElementById("personal-paper")!.cloneNode(true));
     page.document.title = "الحضور " + period;
-    page.print();
+    await page.document.images[0]?.decode().catch(() => undefined);
+    if (!page.closed) page.print();
   }
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -185,70 +233,99 @@ export function PersonalPunchReport({ month, employeeId }: { month: string; empl
             "جارٍ التحميل…"
           ) : (
             data && (
-              <div className="overflow-auto rounded border bg-white p-4 text-slate-900">
-                <article
-                  dir="rtl"
-                  id="personal-paper"
-                  className="min-w-[600px] text-center text-sm [&_td]:border [&_td]:p-1 [&_th]:bg-teal-50"
-                >
-                  <h2 className="text-xl font-bold">تقرير الحضور الشخصي · {period}</h2>
-                  <p>
-                    {data.name} · {data.number} · توقيت بغداد
-                  </p>
-                  <p>
-                    حضور {totals.presentDays} · غياب {totals.absentDays} · معلّق{" "}
-                    {days.filter((d) => d.status === "pending").length} · غير مكتمل{" "}
-                    {totals.incompleteDays} · ساعات العمل {totals.totalHours}
-                  </p>
-                  <table className="w-full">
-                    <thead>
-                      <tr>
-                        {["التاريخ", "اليوم", "الدخول", "الخروج", "الساعات", "الحالة"].map((h) => (
-                          <th key={h}>{h}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {days.map((d) => (
-                        <tr key={d.date}>
-                          <td>{d.date}</td>
-                          <td>
-                            {new Date(d.date + "T12:00Z").toLocaleDateString("ar-IQ", {
-                              weekday: "long",
-                              timeZone: "Asia/Baghdad",
-                            })}
-                          </td>
-                          <td>{d.check_in ? clock(d.check_in) : "—"}</td>
-                          <td>
-                            {d.check_out
-                              ? clock(d.check_out) +
-                                (data.logs.some(
-                                  (l) =>
-                                    l.verify_time === d.check_out &&
-                                    l.work_day === d.date &&
-                                    new Date(Date.parse(l.verify_time) + 10800000)
-                                      .toISOString()
-                                      .slice(0, 10) > d.date,
-                                )
-                                  ? " (+١)"
-                                  : "")
-                              : d.check_in
-                                ? "خروج غير مسجّل"
-                                : "—"}
-                          </td>
-                          <td>
-                            {d.check_in && d.check_out && d.hours > 0 ? d.hours.toFixed(2) : "—"}
-                          </td>
-                          <td>{d.status ? labels[d.status] : "—"}
-                            {data.logs.some(l => l.work_day === d.date && l.review_state === "unavailable")
-                              && <small> · الخطة غير متاحة للتحقق</small>}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  <p>الأوقات من البصمات الأصلية · (+١) خروج في اليوم التالي</p>
-                </article>
+              <div dir="ltr" className="overflow-auto rounded border bg-white p-4">
+                <style>{sheetCss}</style>
+                <div style={{ minWidth: landscape ? 1050 : 720 }}>
+                  <article id="personal-paper" className={landscape ? "" : "vertical"} lang="ar">
+                    <header>
+                      <div>
+                        <h2>Attendance Sheet</h2>
+                        {displayDate(days[0].date)} - {displayDate(days[days.length - 1].date)}
+                      </div>
+                      <img src={reportLogo} alt="AL-KARRAR" />
+                      <aside>
+                        <i>A4</i>Page 1/1
+                      </aside>
+                    </header>
+                    <div className="legend end">
+                      <span>R = Restday</span>
+                      <span>O = Offday</span>
+                      <span>H = Holiday</span>
+                    </div>
+                    <div className="legend">
+                      <span>v = Present</span>
+                      <span>L = إجازة</span>
+                      <span>! = غير مكتمل</span>
+                      <span>P = معلّق</span>
+                      <span>× = غير معتمد</span>
+                    </div>
+                    <div className="legend">
+                      <span>AB = Absent</span>
+                      <span dir="rtl">الأوقات بتوقيت بغداد · (+١) اليوم التالي</span>
+                    </div>
+                    {(landscape ? [days] : [days.slice(0, 16), days.slice(16)]).map((group) => (
+                      <table key={group[0].date}>
+                        <thead>
+                          <tr>
+                            <th>
+                              <div className="spread">
+                                <span>User ID</span>
+                                <span>Name</span>
+                              </div>
+                              <div className="summary">
+                                <span>Work</span>
+                                <span>Overtime</span>
+                                <span>Diff OT</span>
+                                <span>Leave</span>
+                                <span>Short</span>
+                              </div>
+                            </th>
+                            {group.map((d) => (
+                              <th key={d.date}>{Number(d.date.slice(-2))}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr>
+                            <td>
+                              <div className="spread">
+                                <bdi>{data.number}</bdi>
+                                <bdi dir="rtl">{data.name}</bdi>
+                              </div>
+                              <div className="summary">
+                                <span>{totals.totalHours.toFixed(2)}</span>
+                                <span>—</span>
+                                <span>—</span>
+                                <span>{totals.leaveDays}</span>
+                                <span>—</span>
+                              </div>
+                            </td>
+                            {group.map((d) => (
+                              <td key={d.date} title={d.status ? labels[d.status] : d.date}>
+                                <strong>{d.status ? codes[d.status] : ""}</strong>
+                                {d.check_in && <time>{clock(d.check_in)}</time>}
+                                {d.check_out ? (
+                                  <time>
+                                    {clock(d.check_out)}
+                                    {dateKeyInTimeZone(d.check_out) > d.date ? "⁺¹" : ""}
+                                  </time>
+                                ) : d.check_in ? (
+                                  <small dir="rtl">خروج غير مسجّل</small>
+                                ) : null}
+                                {d.hours > 0 && <small>{d.hours.toFixed(2)}</small>}
+                              </td>
+                            ))}
+                          </tr>
+                        </tbody>
+                      </table>
+                    ))}
+                    <footer dir="rtl">
+                      كشف الحضور الشهري · ساعات العمل {totals.totalHours.toFixed(2)} · حضور{" "}
+                      {totals.presentDays} · غياب {totals.absentDays} · إجازة {totals.leaveDays} ·
+                      غير مكتمل {totals.incompleteDays} · معلّق {days.filter(d => d.status === "pending").length} · (—) غير متاح
+                    </footer>
+                  </article>
+                </div>
               </div>
             )
           ))}

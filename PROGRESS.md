@@ -292,3 +292,7 @@
 - Worked from local 807f09d without fetching. Added strict original-punch personal A4 report, site/device and plan/shift links, new-punch review snapshots, one-time reasoned decisions, in-app notices and reviewed monthly/payroll inputs. Existing approved/paid runs remain locked.
 - Verified TypeScript, 58 project tests, isolated PGlite migration and permissions test (including read-only checks, overnight month boundary, replay, missing plan, approval, rejection and locked run). Chrome with mock data verified report month, missing exit, both A4 PDF sizes, mandatory reason and submission. No production verification.
 - Apply 20261217140000_punch_review.sql after existing migrations. Check supabase/tests/punch-review-readonly.sql before and after. Configure explicit shift and device links before new punches arrive. No retroactive review or notification.
+
+## 2026-12-17 — Personal report print layout
+- Implemented the supplied Attendance Sheet layout with embedded supplied logo, left-to-right day columns and Arabic summary. Landscape is default, portrait splits days into two blocks. Unavailable overtime, differential and short hours display a dash.
+- Chrome mock report verified all 30 dates, missing exit, embedded logo and one-page PDF in both A4 orientations. Reviewed both layouts. TypeScript and 58 tests passed. No data or SQL changes.
