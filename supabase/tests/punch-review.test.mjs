@@ -38,6 +38,12 @@ set test.role='employee';
   );
   assert.equal((await one(check)).trigger_enabled, true);
   assert.equal((await one(check)).unsafe_write, false);
+  await db.exec(`alter table employees add column attendance_device_id text, add column position text;
+    update employees set attendance_device_id='0042', position='Test role' where id='${id(2)}'`);
+  const identityCheck = await readFile(new URL("./month-report-device-readonly.sql", import.meta.url), "utf8");
+  assert.equal((await one(identityCheck)).monthly_device_identity, "READY");
+  await db.exec(await readFile(new URL("../migrations/20261217220000_month_report_device_identity.sql", import.meta.url), "utf8"));
+  assert.equal((await one(identityCheck)).monthly_device_identity, "APPLIED");
   const punch = (date, status = 0) =>
     db.exec(
       `insert into attendance_logs(employee_id,employee_no,site_id,verify_time,status) values('${id(2)}','123','${id(4)}','${date}+03',${status})`,
@@ -54,6 +60,8 @@ set test.role='employee';
   assert.equal(r.d, "2026-11-30");
   const report = async (n) => one(`select personal_punch_month('${id(n)}','2026-11-01') r`);
   assert.equal((await report(2)).r.logs.length, 4);
+  assert.equal((await report(2)).r.device_id, "0042");
+  assert.equal((await report(2)).r.position, "Test role");
   await assert.rejects(report(1), /مخوّل/);
   const decide = (reason = "verified") =>
     db.exec(`select decide_plan_punch('${r.id}',true,'${reason}')`);

@@ -301,3 +301,8 @@
 - Added system preview using the existing personal month RPC and picker permissions. Preserved the original punch print template and stylesheet. System output uses one full month per table, Baghdad clock and explicit next-day marker.
 - Changed the site follow-up query and punch classifier to require the resolved work date. No historical updates. Run plan-work-day-readonly.sql first, apply 20261217210000_exact_plan_work_day.sql only on READY, then verify APPLIED.
 - Isolated punch-review.test.mjs passed, including yesterday-only, replay and employee access. Built Edge /monthly with synthetic data: October 2026, two employees, one combined vs two separate A4 landscape pages, original punch PDF, self-only view. No browser errors. Browser adapter mocked RPCs. No live data or deployment. Build used local dependencies plus locked ts-custom-error from cache because clean installation could not resolve the Lovable config version.
+
+## 2026-12-17 — Monthly print identities and grouped punch sheets
+- Shared the authorized selection across print modes. System sheets show name, position, device ID, weekdays, Baghdad 12-hour punches and attendance/absence counts. Punch sheets share one grid with only device ID and name in the identity cell, without present marks or durations.
+- Built Edge /monthly, synthetic October: five punch rows in one A4 landscape table, single punch sheet, two system sheets together and separately, self-only account. Inspected rendered PDFs. TypeScript, focused ESLint, build and isolated punch-review test passed, including leading zeros and unauthorized reads.
+- Run month-report-device-readonly.sql before 20261217220000_month_report_device_identity.sql and again after. Only apply on READY. No live database changes.
