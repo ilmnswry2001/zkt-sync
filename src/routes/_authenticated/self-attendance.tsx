@@ -899,7 +899,7 @@ function SelfAttendancePage() {
                 <div key={form.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm">
                   <span>{ui("استمارة #")}{form.form_no}{ui(" · وقت الخروج المطلوب ")}{form.check_out ?? "—"}</span>
                   <Badge variant={form.status === "executed" ? "default" : form.status === "rejected" ? "destructive" : "secondary"}>
-                    {form.status === "pending_manager" ? ui("بانتظار مدير القسم") : form.status === "pending_ceo" ? ui("بانتظار مدير الشركة") : form.status === "executed" ? ui("معتمد كحضور") : ui("مرفوض")}
+                    {form.status === "pending_manager" ? ui("بانتظار مدير القسم") : form.status === "pending_ceo" ? ui("بانتظار مدير الشركة") : form.status === "pending_execution" ? ui("بانتظار إدخال البيانات") : form.status === "executed" ? ui("معتمد كحضور") : ui("مرفوض")}
                   </Badge>
                 </div>
               )) : <p className="text-sm text-muted-foreground">{ui("لا توجد طلبات خروج مبكر لهذا اليوم.")}</p>}
