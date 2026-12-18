@@ -9,7 +9,8 @@ import { clearBiometricApproval } from "@/lib/project-execution-costs";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { seedReport } from "@/lib/site-report-defaults";
 import { getDailyReport } from "@/lib/attendance.functions";
 import { COMPANY_TIME_ZONE, todayInBaghdad } from "@/lib/date-time";
 import { supabase } from "@/integrations/supabase/client";
@@ -441,18 +442,35 @@ function AttendancePage() {
     [activeEquipment, activeWorkers, usingCatalogFallback],
   );
   // Visiting the publication board must not discard unsaved counts for the same report.
-  const lastForm = useRef<{ key: string; report?: SiteReport; build: typeof buildRows } | null>(null);
+  const formKey = [user?.id, reportSite, reportDate, existingReport?.id, existingReport?.updated_at].join(":");
+  const [draft, setDraft] = useState<{ key: string; counts: Map<string, number>; unmatched: string[]; hasPlan: boolean; failed: boolean }>();
+  const ready = !!reportSite && !!reportDate && draft?.key === formKey && reportsQuery.isSuccess;
+  const defaultPlan = useQuery({
+    queryKey: ["site-report-defaults", user?.id, reportSite, reportDate],
+    enabled: activeTab === "sites" && !!reportSite && !!reportDate && reportsQuery.isSuccess && !existingReport && !ready,
+    retry: 1,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("site_work_plans")
+        .select("specialties, final_plan, request_notes")
+        .eq("site_id", reportSite).eq("request_date", reportDate).eq("status", "finalized")
+        .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+  });
   useEffect(() => {
-    if (activeTab === "sites" && siteId && !catalogQuery.isLoading && !reportsQuery.isLoading) {
-      const key = [user?.id, siteId, date].join(":");
-      const previous = lastForm.current;
-      if (previous?.key === key && previous.report === existingReport && previous.build === buildRows) return;
-      lastForm.current = { key, report: existingReport, build: buildRows };
-      setRows(buildRows(existingReport));
-      setNotes(existingReport?.notes ?? "");
-      setEditingReportId(existingReport?.id ?? null);
-    }
-  }, [activeTab, buildRows, catalogQuery.isLoading, date, existingReport, reportsQuery.isLoading, siteId, user?.id]);
+    if (activeTab !== "sites" || !reportSite || !reportDate || ready || !catalogQuery.isSuccess ||
+        !reportsQuery.isSuccess || reportsQuery.isFetching ||
+        (!existingReport && (defaultPlan.isPending || defaultPlan.isFetching))) return;
+    const failed = !existingReport && defaultPlan.isError;
+    const { rows: initial, ...info } = seedReport(buildRows(existingReport), failed ? null : defaultPlan.data, !!existingReport);
+    setRows(initial);
+    setDraft({ key: formKey, failed, ...info });
+    setNotes(existingReport?.notes ?? "");
+    setEditingReportId(existingReport?.id ?? null);
+  }, [activeTab, reportSite, reportDate, ready, catalogQuery.isSuccess, reportsQuery.isSuccess,
+    reportsQuery.isFetching, existingReport, defaultPlan.isPending, defaultPlan.isFetching,
+    defaultPlan.isError, defaultPlan.data, buildRows, formKey]);
   useEffect(() => {
     if (activeTab === "sites" && !siteId && sites[0]) setSiteId(sites[0].id);
   }, [activeTab, sites, siteId]);
@@ -488,7 +506,7 @@ function AttendancePage() {
       : row.site_count === null && row.workshop_count === null && row.legacy_unsplit ? row.total_count : null;
 
   const saveReport = async () => {
-    if (savingReport || reportsQuery.isError || reportsQuery.isLoading) return;
+    if (!ready || savingReport) return;
     if (!siteId) return toast.error(ui("اختر الموقع أولاً"));
     const incomplete = rows.find(row => row.kind === "worker_specialty" && (
       (row.site_count === null) !== (row.workshop_count === null) ||
@@ -547,7 +565,7 @@ function AttendancePage() {
     await queryClient.invalidateQueries({ queryKey: ["daily-inventory"] });
     if (editingReportId === report.id) {
       setEditingReportId(null);
-      setRows(buildRows());
+      setDraft(undefined);
       setNotes("");
     }
     toast.success(ui("تم حذف التقرير وبنوده"));
@@ -762,6 +780,7 @@ function AttendancePage() {
         >
           <TableCell className="font-medium">
             {row.item_name}
+            {draft?.counts.has(row.id) && <Badge variant="outline" className="ms-2 border-primary/30 bg-primary/5 text-primary">{ui("الخطة")} · {draft.counts.get(row.id)}</Badge>}
             {row.catalog_item_id &&
               catalogs.find((item) => item.id === row.catalog_item_id)?.is_archived && (
                 <Badge variant="secondary" className="mr-2">{ui("قديم مؤرشف")}</Badge>
@@ -1230,6 +1249,17 @@ function AttendancePage() {
                   />
                 </div>
               </div>
+              {!ready ? <p role="status" className="text-sm text-muted-foreground">
+                {!reportSite || !reportDate ? ui("اختر الموقع والتاريخ") : reportsQuery.isError ? ui("تعذر فتح التقرير") : ui("جارٍ تحميل التقرير وأعداد الخطة…")}
+              </p> : <>
+              {!existingReport && <div role="status" className="rounded-xl border border-primary/25 bg-primary/5 p-3 text-sm leading-6">
+                {draft.failed ? <span className="text-destructive">{ui("تعذر تحميل الخطة. أدخل الأعداد يدوياً أو أعد فتح التقرير.")}</span>
+                  : !draft.hasPlan ? ui("لا توجد خطة نهائية متاحة لهذا الموقع واليوم. أدخل الأعداد يدوياً.")
+                  : <><strong>{ui("من الخطة النهائية")} · {draft.counts.size} {ui("بند")}</strong>
+                    <p>{ui("وُضعت أعداد الكوادر في حقل الموقع، والورشة تبدأ بصفر. راجع الأعداد وحالة الآليات حسب التنفيذ قبل الحفظ.")}</p>
+                    {draft.unmatched.length > 0 && <p className="break-words text-destructive">{ui("بنود لم تُعبّأ وتحتاج مراجعة")} · {draft.unmatched.join("، ")}</p>}
+                  </>}
+              </div>}
               <div>
                 <div className="flex items-center gap-2 mb-2">
                   <HardHat className="w-5 h-5 text-primary" />
@@ -1297,6 +1327,7 @@ function AttendancePage() {
                   {editingReportId ? ui("حفظ التعديلات") : ui("حفظ التقرير")}
                 </Button>
               </div>
+              </>}
             </CardContent>
           </Card>
           <Card>
