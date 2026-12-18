@@ -288,3 +288,7 @@
 
 ## تفضيل الرفع إلى GitHub
 - بعد كل تعديل مكتمل طلبه عماد في هذا المشروع، ارفع تغييرات المهمة فقط إلى GitHub وأكمل دمجها في main بعد نجاح الفحوص ووفق حماية الفرع، دون انتظار طلب دمج منفصل. تحقق من وصولها إلى origin/main. اتبع أي توجيه أخص بالمراجعة فقط أو تأجيل الرفع أو الدمج. لا يشمل الدمج تطبيق SQL على الإنتاج أو النشر في Lovable.
+
+
+## 2026-12-18
+Do not rely on erp-focused-changes or the ERP UI design rule. Use the references Imad selects for the feature, with creative judgment.

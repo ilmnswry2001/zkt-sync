@@ -1,5 +1,10 @@
-import { LayoutPicker, AttendanceReview, printAttendance, type RevisionFields } from "@/components/AttendanceFormDocument";
-import { direction, displayLocale, language, ui } from "@/lib/ui-language";
+import {
+  LayoutPicker,
+  AttendanceReview,
+  printAttendance,
+  type RevisionFields,
+} from "@/components/AttendanceFormDocument";
+import { direction, displayLocale, ui } from "@/lib/ui-language";
 import { useDirectorySearch } from "@/hooks/use-directory-search";
 import { formatErrorMessage } from "@/lib/error-message";
 import { createFileRoute } from "@tanstack/react-router";
@@ -13,21 +18,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { MetricCard } from "@/components/MetricCard";
+import { FormState, FormTrail } from "@/components/AttendanceFormDocument";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Check, Clock3, Eye, FileSignature, ListChecks, Plus, Play, Printer, X } from "lucide-react";
 import { toast } from "sonner";
@@ -64,6 +58,7 @@ type FormRow = RevisionFields & {
   check_out: string | null;
   reason: string;
   status: "pending_manager" | "pending_ceo" | "pending_execution" | "executed" | "rejected";
+  rejected_at: string | null;
   rejection_reason: string | null;
   created_at: string;
   employees: { employee_no: string; full_name: string } | null;
@@ -84,28 +79,19 @@ const STATUS_LABEL: Record<string, string> = {
   executed: "منفذة",
   rejected: "مرفوضة",
 };
-const STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
-  pending_manager: "secondary",
-  pending_ceo: "secondary",
-  pending_execution: "outline",
-  executed: "default",
-  rejected: "destructive",
-};
-
-function StatCard({ title, value, icon: Icon, tone }: { title: string; value: number | string; icon: typeof Clock3; tone: string }) {
-  return <Card><CardContent className="p-4 flex items-center gap-3"><div className={`w-10 h-10 rounded-lg flex items-center justify-center ${tone}`}><Icon className="w-5 h-5 text-white" /></div><div><p className="text-xs text-muted-foreground">{title}</p><p className="text-2xl font-bold">{value}</p></div></CardContent></Card>;
-}
-
 function FormsPage() {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [page, setPage] = useState(0);
+  const [number, setNumber] = useState("");
+  const [category, setCategory] = useState("all");
   const [filter, setFilter] = useState<string>("all");
   const [kind, setKind] = useState<"attendance" | "overtime" | "leave" | "early_exit">("attendance");
   const [leaveTypeId, setLeaveTypeId] = useState("");
   const [employeeId, setEmployeeId] = useState("");
   const [employeeLabel, setEmployeeLabel] = useState("");
   const [search, setSearch] = useState("");
-  const [layout,setLayout]=useState<RevisionFields["print_layout"]>("classic");
+  const [layout, setLayout] = useState<RevisionFields["print_layout"]>("classic");
   const [selectedForm, setSelectedForm] = useState<FormRow | null>(null);
 
   const powersFn = useServerFn(getMyFormPowers);
@@ -137,7 +123,7 @@ function FormsPage() {
       return data;
     },
   });
-  const employees = lookup.valid && !lookup.waiting ? employeeResults ?? [] : [];
+  const employees = lookup.valid && !lookup.waiting ? (employeeResults ?? []) : [];
 
   const { data: leaveTypes = [] } = useQuery({
     queryKey: ["forms", "leave-types"],
@@ -154,16 +140,19 @@ function FormsPage() {
     },
   });
 
-  const { data: forms = [] } = useQuery({
-    queryKey: ["forms", filter],
+  const list = useQuery({
+    queryKey: ["forms", "register", filter, category, number, page],
     queryFn: async () => {
       let q = supabase
         .from("forms")
         .select(
-          "id, form_no, print_layout, created_by, employee_id, updated_at, manager_approved_at, ceo_approved_at, executed_at, leave_end_date, work_date, kind, day_status, overtime_hours, check_in, check_out, reason, status, rejection_reason, created_at, employees(employee_no, full_name), department:departments!forms_department_id_fkey(name), target:departments!forms_target_department_id_fkey(name)",
+          "id, form_no, print_layout, created_by, employee_id, updated_at, manager_approved_at, ceo_approved_at, executed_at, leave_end_date, work_date, kind, day_status, overtime_hours, check_in, check_out, reason, status, rejection_reason, rejected_at, created_at, employees(employee_no, full_name), department:departments!forms_department_id_fkey(name), target:departments!forms_target_department_id_fkey(name)",
         )
         .order("created_at", { ascending: false })
-        .limit(200);
+        .order("id")
+        .range(page * 25, page * 25 + 25);
+      if (number) q = q.eq("form_no", Number(number));
+      if (category !== "all") q = q.eq("kind", category as FormRow["kind"]);
       if (filter !== "all") q = q.eq("status", filter as FormRow["status"]);
       const { data, error } = await q;
       if (error) throw error;
@@ -171,22 +160,36 @@ function FormsPage() {
     },
   });
 
-  const { data: statsRows = [] } = useQuery({
+  const forms = list.data?.slice(0, 25) ?? [];
+  const {
+    data: statsRows = [],
+    isLoading: statsLoading,
+    isError: statsError,
+  } = useQuery({
     queryKey: ["forms", "statistics"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("forms").select("status, kind, overtime_hours").limit(1000);
+      const { data, error } = await supabase
+        .from("forms")
+        .select("status, kind, overtime_hours")
+        .order("created_at", { ascending: false })
+        .limit(1000);
       if (error) throw error;
       return data as { status: FormRow["status"]; kind: FormRow["kind"]; overtime_hours: number }[];
     },
   });
 
-  const statistics = useMemo(() => ({
-    total: statsRows.length,
-    pending: statsRows.filter((f) => f.status.startsWith("pending_")).length,
-    executed: statsRows.filter((f) => f.status === "executed").length,
-    rejected: statsRows.filter((f) => f.status === "rejected").length,
-    overtime: statsRows.filter((f) => f.kind === "overtime").reduce((sum, f) => sum + Number(f.overtime_hours || 0), 0),
-  }), [statsRows]);
+  const statistics = useMemo(
+    () => ({
+      total: statsRows.length,
+      pending: statsRows.filter((f) => f.status.startsWith("pending_")).length,
+      executed: statsRows.filter((f) => f.status === "executed").length,
+      rejected: statsRows.filter((f) => f.status === "rejected").length,
+      overtime: statsRows
+        .filter((f) => f.kind === "overtime")
+        .reduce((sum, f) => sum + Number(f.overtime_hours || 0), 0),
+    }),
+    [statsRows],
+  );
 
   const create = useMutation({
     mutationFn: (payload: Parameters<typeof createForm>[0] extends never ? never : any) =>
@@ -202,8 +205,11 @@ function FormsPage() {
   });
 
   const act = useMutation({
-    mutationFn: (payload: { form_id: string; action: "approve" | "reject" | "execute"; note?: string | null }) =>
-      actFn({ data: payload }),
+    mutationFn: (payload: {
+      form_id: string;
+      action: "approve" | "reject" | "execute";
+      note?: string | null;
+    }) => actFn({ data: payload }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["forms"] });
       toast.success(ui("تم تحديث الاستمارة"));
@@ -211,36 +217,39 @@ function FormsPage() {
     onError: (e: any) => toast.error(ui(formatErrorMessage(e)) ?? ui("تعذر تنفيذ الإجراء")),
   });
 
-  const counts = useMemo(() => {
-    const map: Record<string, number> = {};
-    forms.forEach((f) => (map[f.status] = (map[f.status] ?? 0) + 1));
-    return map;
-  }, [forms]);
-
   const canAct = (row: FormRow) =>
     (row.status === "pending_manager" && powers?.manager) ||
     (row.status === "pending_ceo" && powers?.ceo) ||
     (row.status === "pending_execution" && powers?.executor);
 
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center gap-4 flex-wrap">
+    <div dir={direction()} className="min-w-0 space-y-5">
+      <header className="operations-banner flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-slate-900 p-5 text-white sm:p-6">
         <div>
-          <h1 className="text-3xl font-bold flex items-center gap-2">
-            <FileSignature className="w-7 h-7" />{ui(" الاستمارات الإلكترونية")}</h1>
-          <p className="text-muted-foreground mt-1">{ui("استمارات الحضور والوقت الإضافي والإجازات — تمر على مدير القسم ثم مدير الشركة ثم قسم التنفيذ، وبعد التنفيذ تُحتسب في التقرير الشهري.")}</p>
+          <h1 className="flex items-center gap-3 text-2xl font-bold sm:text-3xl">
+            <FileSignature className="size-7 text-teal-300" />
+            {ui("الاستمارات الإلكترونية")}
+          </h1>
+          <p className="operations-date mt-2 text-sm text-slate-300">
+            {ui("الحضور والإجازات والوقت الإضافي والخروج المبكر")}
+          </p>
         </div>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
             <Button>
-              <Plus className="w-4 h-4 ml-2" />{ui(" استمارة جديدة")}</Button>
+              <Plus className="w-4 h-4 ml-2" />
+              {ui(" استمارة جديدة")}
+            </Button>
           </DialogTrigger>
-          <DialogContent dir={direction()} className="max-w-xl max-h-[90dvh] overflow-y-auto">
+          <DialogContent dir={direction()} className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl">
             <DialogHeader>
-              <DialogTitle>{ui("استمارة إلكترونية جديدة")}</DialogTitle>
+              <DialogTitle className="flex items-center gap-2">
+                <FileSignature className="text-primary" />
+                {ui("استمارة إلكترونية جديدة")}
+              </DialogTitle>
             </DialogHeader>
             <form
-              className="grid grid-cols-2 gap-3"
+              className="grid grid-cols-2 gap-4 [&_label]:mb-2 [&>div]:min-w-0 [&_input]:bg-background [&_textarea]:bg-background"
               onSubmit={(e) => {
                 e.preventDefault();
                 const f = new FormData(e.currentTarget);
@@ -249,7 +258,7 @@ function FormsPage() {
                   return;
                 }
                 create.mutate({
-                  print_layout:layout,
+                  print_layout: layout,
                   employee_id: employeeId,
                   target_department_id: (f.get("target_department_id") as string) || null,
                   work_date: f.get("work_date") as string,
@@ -264,21 +273,34 @@ function FormsPage() {
               }}
             >
               <div className="col-span-2">
+                <div className="mb-3 flex items-center gap-2 text-sm font-bold text-primary">
+                  <span className="rounded-lg bg-primary/10 px-2 py-1">01</span>
+                  {ui("بيانات الموظف")}
+                </div>
                 <Label>{ui("بحث الموظف (رقم أو اسم)")}</Label>
-                <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={ui("ابحث بحرفين أو رقمين على الأقل...")} />
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={ui("ابحث بحرفين أو رقمين على الأقل...")}
+                />
               </div>
               <div className="col-span-2">
                 <Label>{ui("الموظف")}</Label>
                 {employeeSearchFailed && <p role="alert">{ui("تعذر البحث عن الموظفين.")}</p>}
-                <Select value={employeeId} onValueChange={(id) => {
-                  const employee = employees.find((item) => item.id === id);
-                  if (employee) {
-                    setEmployeeId(id);
-                    setEmployeeLabel(`${employee.employee_no} — ${employee.full_name}`);
-                  }
-                }}>
+                <Select
+                  value={employeeId}
+                  onValueChange={(id) => {
+                    const employee = employees.find((item) => item.id === id);
+                    if (employee) {
+                      setEmployeeId(id);
+                      setEmployeeLabel(`${employee.employee_no} — ${employee.full_name}`);
+                    }
+                  }}
+                >
                   <SelectTrigger>
-                    <SelectValue placeholder={ui("اختر الموظف من قاعدة البيانات")}>{employeeLabel || undefined}</SelectValue>
+                    <SelectValue placeholder={ui("اختر الموظف من قاعدة البيانات")}>
+                      {employeeLabel || undefined}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {employees.map((e) => (
@@ -288,6 +310,10 @@ function FormsPage() {
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
+              <div className="col-span-2 flex items-center gap-2 border-t pt-3 text-sm font-bold text-primary">
+                <span className="rounded-lg bg-primary/10 px-2 py-1">02</span>
+                {ui("تفاصيل الطلب")}
               </div>
               <div>
                 <Label>{ui("نوع الاستمارة")}</Label>
@@ -311,7 +337,9 @@ function FormsPage() {
                 <div className="col-span-2">
                   <Label>{ui("نوع الإجازة")}</Label>
                   <Select value={leaveTypeId || leaveTypes[0]?.id || ""} onValueChange={setLeaveTypeId}>
-                    <SelectTrigger><SelectValue placeholder={ui("اختر نوع الإجازة")} /></SelectTrigger>
+                    <SelectTrigger>
+                      <SelectValue placeholder={ui("اختر نوع الإجازة")} />
+                    </SelectTrigger>
                     <SelectContent>
                       {leaveTypes.map((type) => (
                         <SelectItem key={type.id} value={type.id}>
@@ -361,140 +389,292 @@ function FormsPage() {
               )}
               <div className="col-span-2">
                 <Label>{ui("السبب")}</Label>
-                <Textarea name="reason" required minLength={3} maxLength={1000} rows={3} placeholder={ui("مثال: تعذر تسجيل بصمة الخروج بسبب عمل ميداني")} />
+                <Textarea
+                  name="reason"
+                  required
+                  minLength={3}
+                  maxLength={1000}
+                  rows={3}
+                  placeholder={ui("مثال: تعذر تسجيل بصمة الخروج بسبب عمل ميداني")}
+                />
               </div>
-              <LayoutPicker value={layout} change={setLayout}/>
+              <LayoutPicker value={layout} change={setLayout} />
               <Button type="submit" className="col-span-2" disabled={create.isPending}>
                 {create.isPending ? ui("جارٍ الإرسال...") : ui("إرسال الاستمارة")}
               </Button>
             </form>
           </DialogContent>
         </Dialog>
-      </div>
+      </header>
 
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-        <StatCard title={ui("إجمالي الاستمارات")} value={statistics.total} icon={ListChecks} tone="bg-primary" />
-        <StatCard title={ui("معلّقة")} value={statistics.pending} icon={Clock3} tone="bg-warning" />
-        <StatCard title={ui("منفذة")} value={statistics.executed} icon={Check} tone="bg-success" />
-        <StatCard title={ui("مرفوضة")} value={statistics.rejected} icon={X} tone="bg-destructive" />
-        <StatCard title={ui("ساعات إضافية")} value={statistics.overtime.toLocaleString(displayLocale())} icon={FileSignature} tone="bg-accent-foreground" />
-      </div>
-
-      <div className="flex gap-2 flex-wrap">
-        {["all", "pending_manager", "pending_ceo", "pending_execution", "executed", "rejected"].map((s) => (
-          <Button key={s} size="sm" variant={filter === s ? "default" : "outline"} onClick={() => setFilter(s)}>
-            {s === "all" ? ui("الكل") : ui(STATUS_LABEL[s])}
-            {s !== "all" && counts[s] ? ` (${counts[s]})` : ""}
-          </Button>
-        ))}
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{ui("الاستمارات (")}{forms.length})</CardTitle>
+      {statsError ? (
+        <p role="alert">{ui("تعذر تحميل الإحصاءات")}</p>
+      ) : (
+        <>
+          <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+            <MetricCard
+              title={ui("الاستمارات")}
+              value={statistics.total}
+              icon={ListChecks}
+              loading={statsLoading}
+            />
+            <MetricCard
+              title={ui("معلّقة")}
+              value={statistics.pending}
+              icon={Clock3}
+              tone="warning"
+              loading={statsLoading}
+            />
+            <MetricCard
+              title={ui("منفذة")}
+              value={statistics.executed}
+              icon={Check}
+              tone="success"
+              loading={statsLoading}
+            />
+            <MetricCard
+              title={ui("مرفوضة")}
+              value={statistics.rejected}
+              icon={X}
+              tone="destructive"
+              loading={statsLoading}
+            />
+            <MetricCard
+              title={ui("ساعات إضافية")}
+              value={statistics.overtime.toLocaleString(displayLocale())}
+              icon={FileSignature}
+              tone="info"
+              loading={statsLoading}
+              className="col-span-2 md:col-span-1"
+            />
+          </section>
+          {statsRows.length === 1000 && (
+            <p className="text-xs text-muted-foreground">{ui("الإحصاءات لأحدث 1000 استمارة متاحة فقط")}</p>
+          )}
+        </>
+      )}
+      <Card className="min-w-0 overflow-hidden">
+        <CardHeader className="gap-4 border-b bg-muted/15 p-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <CardTitle className="me-auto flex items-center gap-2 text-lg">
+              <ListChecks className="size-5 text-primary" />
+              {ui("سجل الاستمارات")}
+            </CardTitle>
+            <Input
+              className="w-full sm:w-44"
+              aria-label={ui("رقم الاستمارة")}
+              placeholder={ui("رقم الاستمارة")}
+              inputMode="numeric"
+              value={number}
+              onChange={(e) => {
+                const v = e.target.value.replace(/[٠-٩۰-۹]/g, (d) => String(d.charCodeAt(0) % 16));
+                if (/^\d{0,15}$/.test(v)) {
+                  setNumber(v);
+                  setPage(0);
+                }
+              }}
+            />
+            <select
+              aria-label={ui("نوع الاستمارة")}
+              className="h-10 w-full rounded-xl border bg-background px-3 text-sm sm:w-auto"
+              value={category}
+              onChange={(e) => {
+                setCategory(e.target.value);
+                setPage(0);
+              }}
+            >
+              <option value="all">{ui("كل الأنواع")}</option>
+              {Object.entries(KIND_LABEL).map(([k, label]) => (
+                <option key={k} value={k}>
+                  {ui(label)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={ui("حالة الاستمارة")}>
+            {["all", ...Object.keys(STATUS_LABEL)].map((k) => (
+              <Button
+                key={k}
+                size="sm"
+                aria-pressed={filter === k}
+                variant={filter === k ? "default" : "outline"}
+                onClick={() => {
+                  setPage(0);
+                  setFilter(k);
+                }}
+              >
+                {k === "all" ? ui("الكل") : ui(STATUS_LABEL[k])}
+                {k !== "all" && !statsLoading && !statsError && statsRows.length < 1000 && (
+                  <span className="rounded-md bg-foreground/10 px-1.5 tabular-nums">
+                    {statsRows.filter((r) => r.status === k).length}
+                  </span>
+                )}
+              </Button>
+            ))}
+          </div>
         </CardHeader>
-        <CardContent className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>#</TableHead>
-                <TableHead>{ui("الموظف")}</TableHead>
-                <TableHead>{ui("القسم")}</TableHead>
-                <TableHead>{ui("مرسلة إلى")}</TableHead>
-                <TableHead>{ui("التاريخ")}</TableHead>
-                <TableHead>{ui("النوع")}</TableHead>
-                <TableHead>{ui("التفاصيل")}</TableHead>
-                <TableHead>{ui("السبب")}</TableHead>
-                <TableHead>{ui("الحالة")}</TableHead>
-                <TableHead>{ui("الإجراء")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
+        <CardContent className="p-0">
+          {list.isLoading ? (
+            <p role="status" className="p-8 text-center">
+              {ui("جارٍ تحميل الاستمارات…")}
+            </p>
+          ) : list.isError ? (
+            <div className="p-6 text-center" role="alert">
+              {ui("تعذر تحميل الاستمارات")}{" "}
+              <Button variant="outline" onClick={() => void list.refetch()}>
+                {ui("إعادة المحاولة")}
+              </Button>
+            </div>
+          ) : (
+            <div className="divide-y">
+              <div className="hidden grid-cols-[1.3fr_1fr_1fr_1.15fr_auto] gap-4 bg-muted/50 px-5 py-3 text-xs font-bold text-muted-foreground xl:grid">
+                <span>{ui("الاستمارة والموظف")}</span>
+                <span>{ui("القسم والوجهة")}</span>
+                <span>{ui("تاريخ الاستحقاق")}</span>
+                <span>{ui("حالة المستند")}</span>
+                <span className="w-44">{ui("الإجراءات")}</span>
+              </div>
               {forms.map((row) => (
-                <TableRow key={row.id}>
-                  <TableCell className="font-mono">{row.form_no}</TableCell>
-                  <TableCell className="font-medium whitespace-nowrap">
-                    {row.employees?.employee_no} — {row.employees?.full_name}
-                  </TableCell>
-                  <TableCell>{row.department?.name ?? "-"}</TableCell>
-                  <TableCell>{row.target?.name ?? "-"}</TableCell>
-                  <TableCell className="font-mono">{row.work_date}</TableCell>
-                  <TableCell>{KIND_LABEL[row.kind]}</TableCell>
-                  <TableCell className="text-xs whitespace-nowrap">
-                    {row.kind === "overtime"
-                      ? ((row.overtime_hours) + ui(" ساعة"))
-                      : row.kind === "early_exit"
-                        ? (ui("خروج مطلوب ") + (row.check_out ?? "—"))
-                        : `${row.check_in ?? "—"} → ${row.check_out ?? "—"}`}
-                  </TableCell>
-                  <TableCell className="max-w-56 truncate text-xs" title={row.reason}>
-                    {row.reason}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={STATUS_VARIANT[row.status]}>{ui(STATUS_LABEL[row.status])}</Badge>
+                <article
+                  key={row.id}
+                  className="grid min-w-0 gap-3 p-4 transition-colors hover:bg-muted/25 sm:grid-cols-2 xl:grid-cols-[1.3fr_1fr_1fr_1.15fr_auto] xl:items-center xl:gap-4 xl:px-5 [&>div]:min-w-0 [overflow-wrap:anywhere]"
+                >
+                  <div>
+                    <button
+                      className="mb-1 flex items-center gap-2 rounded-md text-sm font-semibold text-primary hover:underline focus-visible:ring-2"
+                      onClick={() => setSelectedForm(row)}
+                    >
+                      <bdi dir="ltr">#{row.form_no}</bdi> · {ui(KIND_LABEL[row.kind])}
+                    </button>
+                    <p className="font-bold">{row.employees?.full_name ?? "—"}</p>
+                    <bdi className="text-xs text-muted-foreground">{row.employees?.employee_no}</bdi>
+                  </div>
+                  <div className="text-sm">
+                    <p>{row.department?.name ?? "—"}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {ui("مرسلة إلى")} · {row.target?.name ?? "—"}
+                    </p>
+                  </div>
+                  <div className="text-sm tabular-nums">
+                    <bdi>{row.work_date}</bdi>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {row.kind === "overtime" ? (
+                        row.overtime_hours + ui(" ساعة")
+                      ) : row.kind === "early_exit" ? (
+                        ui("خروج مطلوب ") + (row.check_out ?? "—")
+                      ) : row.kind === "leave" ? (
+                        ui("لغاية ") + (row.leave_end_date ?? row.work_date)
+                      ) : (
+                        <bdi dir="ltr">
+                          {row.check_in ?? "—"} → {row.check_out ?? "—"}
+                        </bdi>
+                      )}
+                    </p>
+                    <p className="mt-1 line-clamp-2 text-xs" title={row.reason}>
+                      {row.reason}
+                    </p>
+                  </div>
+                  <div className="space-y-1.5">
+                    <FormState state={row.status} label={STATUS_LABEL[row.status]} />
                     {row.rejection_reason && (
-                      <div className="text-[10px] text-destructive mt-1">{row.rejection_reason}</div>
+                      <p className="text-xs text-destructive dark:text-red-300">{row.rejection_reason}</p>
                     )}
-                  </TableCell>
-                  <TableCell>
+                  </div>
+                  <div className="sm:col-span-2 xl:col-span-1 xl:w-44">
                     <div className="flex gap-1">
-                      <Button size="icon" variant="ghost" title={ui("استعراض الاستمارة وتعديلها")} onClick={() => setSelectedForm(row)}>
+                      <Button
+                        size="icon"
+                        variant="outline"
+                        title={ui("استعراض الاستمارة وتعديلها")}
+                        onClick={() => setSelectedForm(row)}
+                      >
                         <Eye className="w-4 h-4" />
                       </Button>
-                      <Button size="icon" variant="ghost" title={ui("طباعة / تصدير PDF")} onClick={() => printAttendance(row,KIND_LABEL[row.kind],STATUS_LABEL[row.status])}>
+                      <Button
+                        size="icon"
+                        variant="outline"
+                        title={ui("طباعة / تصدير PDF")}
+                        onClick={() => printAttendance(row, KIND_LABEL[row.kind], STATUS_LABEL[row.status])}
+                      >
                         <Printer className="w-4 h-4" />
                       </Button>
                       {canAct(row) ? (
                         <>
                           <Button
-                          size="icon"
-                          variant="ghost"
-                          title={row.status === "pending_execution" ? ui("تنفيذ") : ui("موافقة")}
-                          onClick={() =>
-                            act.mutate({
-                              form_id: row.id,
-                              action: row.status === "pending_execution" ? "execute" : "approve",
-                            })
-                          }
-                        >
-                          {row.status === "pending_execution" ? (
-                            <Play className="w-4 h-4 text-primary" />
-                          ) : (
-                            <Check className="w-4 h-4 text-primary" />
-                          )}
+                            size="icon"
+                            disabled={act.isPending}
+                            variant="outline"
+                            title={row.status === "pending_execution" ? ui("تنفيذ") : ui("موافقة")}
+                            onClick={() =>
+                              act.mutate({
+                                form_id: row.id,
+                                action: row.status === "pending_execution" ? "execute" : "approve",
+                              })
+                            }
+                          >
+                            {row.status === "pending_execution" ? (
+                              <Play className="w-4 h-4 text-primary" />
+                            ) : (
+                              <Check className="w-4 h-4 text-primary" />
+                            )}
                           </Button>
                           <Button
-                          size="icon"
-                          variant="ghost"
-                          title={ui("رفض")}
-                          onClick={() => {
-                            const note = prompt(ui("سبب الرفض؟")) ?? "";
-                            act.mutate({ form_id: row.id, action: "reject", note });
-                          }}
-                        >
-                          <X className="w-4 h-4 text-destructive" />
+                            size="icon"
+                            disabled={act.isPending}
+                            variant="outline"
+                            title={ui("رفض")}
+                            onClick={() => {
+                              const note = prompt(ui("سبب الرفض؟")) ?? "";
+                              act.mutate({ form_id: row.id, action: "reject", note });
+                            }}
+                          >
+                            <X className="w-4 h-4 text-destructive" />
                           </Button>
                         </>
                       ) : null}
                     </div>
-                  </TableCell>
-                </TableRow>
+                  </div>
+                </article>
               ))}
               {!forms.length && (
-                <TableRow>
-                  <TableCell colSpan={10} className="text-center text-muted-foreground py-8">{ui("لا توجد استمارات")}</TableCell>
-                </TableRow>
+                <p className="p-8 text-center text-sm text-muted-foreground">
+                  {ui("لا توجد استمارات مطابقة")}
+                </p>
               )}
-            </TableBody>
-          </Table>
+            </div>
+          )}
+          {(page > 0 || (list.data?.length ?? 0) > 25) && (
+            <div className="flex items-center justify-between border-t p-3 text-sm">
+              <Button variant="outline" disabled={!page || list.isFetching} onClick={() => setPage(page - 1)}>
+                {ui("السابق")}
+              </Button>
+              {page + 1}
+              <Button
+                variant="outline"
+                disabled={(list.data?.length ?? 0) <= 25 || list.isFetching}
+                onClick={() => setPage(page + 1)}
+              >
+                {ui("التالي")}
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
 
       <Dialog open={!!selectedForm} onOpenChange={(value) => !value && setSelectedForm(null)}>
-        <DialogContent dir={direction()} className="max-w-2xl max-h-[90dvh] overflow-y-auto">
-          <DialogHeader><DialogTitle>{ui("استعراض الاستمارة الإلكترونية")}</DialogTitle></DialogHeader>
-          {selectedForm && <AttendanceReview row={selectedForm} kind={KIND_LABEL[selectedForm.kind]}
-            status={STATUS_LABEL[selectedForm.status]} close={()=>setSelectedForm(null)}/>}
+        <DialogContent dir={direction()} className="max-h-[92dvh] overflow-y-auto sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>{ui("استعراض الاستمارة الإلكترونية")}</DialogTitle>
+          </DialogHeader>
+          {selectedForm && <FormTrail row={selectedForm} label={STATUS_LABEL[selectedForm.status]} />}
+          {selectedForm && (
+            <AttendanceReview
+              row={selectedForm}
+              kind={KIND_LABEL[selectedForm.kind]}
+              status={STATUS_LABEL[selectedForm.status]}
+              close={() => setSelectedForm(null)}
+            />
+          )}
         </DialogContent>
       </Dialog>
 
