@@ -4,7 +4,7 @@
 Minimize unnecessary context, token usage, repeated work, and unrelated changes while maintaining correctness and security.
 
 ## Before Every Task
-- Read this file first.
+- Read this file first, then follow [ERP_WORKFLOW.md](ERP_WORKFLOW.md) for every update and confirm its use in the completion report.
 - Read `PROJECT_MEMORY.md` before starting work. Record completed changes and verification results in `PROGRESS.md` before committing.
 - Treat `PROGRESS.md` as append-only. Add new entries at the end and preserve all existing entries. Record corrections in new entries.
 - Inspect only files directly relevant to the requested task; use targeted searches and focused excerpts.
@@ -51,6 +51,3 @@ Report what changed, files changed, tests executed with actual results, and unre
 Do not implement additional features beyond the requested scope.
 
 - Uploaded device punches are ingested through the authenticated SQL chunk function into attendance_logs and device_sync_records atomically; retain duplicate and unmatched movements for audit without counting them as attendance.
-
-## Approved UI Design Standard
-- Do not use the erp-focused-changes skill or .cursor/rules/erp-ui-design.mdc. Follow the user's chosen references for each task and exercise independent design judgment.
