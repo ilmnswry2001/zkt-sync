@@ -1,3 +1,4 @@
+import { PlanImport } from "./PlanImport";
 import { direction, displayLocale, ui } from "@/lib/ui-language";
 import { formatErrorMessage } from "@/lib/error-message";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -1122,6 +1123,27 @@ export default function PlanningPage({ userId }: { userId: string }) {
           )}
           {activeWorkPlanTab === "request" && isEngineer && (
             <div className="space-y-5 pb-28 md:pb-4">
+              <PlanImport
+                sites={sites}
+                options={specialtyOptions}
+                existing={workPlans.map(plan => plan.request_notes)}
+                apply={(site, plan, quantities) => {
+                  if (createWorkPlanRequest.isPending) return;
+                  if ((selectedSpecialties.length || requestNotes.trim() || ctrOverrunReason.trim()) &&
+                      !window.confirm("استبدال بيانات الطلب غير المرسل ببيانات الخطة المختارة؟")) return;
+                  setSubmissionKey(crypto.randomUUID());
+                  setRequestSiteSearch("");
+                  setRequestSiteId(site);
+                  setRequestDate(plan.date);
+                  setRequestNotes(plan.notes);
+                  setCtrOverrunReason("");
+                  setSpecialtySearch("");
+                  setDraftSpecialties(specialtyOptions.map((specialty, index) => ({
+                    ...newPlanSpecialty(index), specialty, quantity: quantities.get(specialty) ?? 0,
+                  })));
+                  toast.info(ui("تمت تعبئة الطلب. راجع البيانات قبل الإرسال."));
+                }}
+              />
               <div className="grid grid-cols-1 gap-3 rounded-xl border bg-card p-3 sm:grid-cols-2 lg:grid-cols-[1.2fr_0.8fr_1.5fr]">
                 <div className="space-y-2">
                   <Label>{ui("موقع العمل")}</Label>
