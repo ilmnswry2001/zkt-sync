@@ -38,8 +38,14 @@ export function parsePlans(headers: Row[], details: Row[]) {
 export async function readPlans(file: File) {
   if (!/\.xlsx$/i.test(file.name) || file.size > 5*1024*1024) throw Error("اختر ملف xlsx بحجم لا يتجاوز 5 ميغابايت");
   const { Workbook } = await import("exceljs");
+  const bytes = await file.arrayBuffer();
   const book = new Workbook();
-  await book.xlsx.load(await file.arrayBuffer());
+  try {
+    await book.xlsx.load(bytes);
+    if (!book.worksheets.length) return readAlternate(bytes);
+  } catch {
+    return readAlternate(bytes);
+  }
   function rows(name:string) {
     const sheet = book.getWorksheet(name);
     if (!sheet || sheet.rowCount > 10001 || sheet.columnCount > 100) throw Error("راجع اسم الورقة وحجمها: " + name);
@@ -55,4 +61,36 @@ export async function readPlans(file: File) {
     return data;
   }
   return parsePlans(rows("خطط الأعمال"),rows("تفاصيل البنود"));
+}
+
+// ExcelJS can miss workbook metadata when SpreadsheetML elements use a namespace prefix.
+async function readAlternate(bytes: ArrayBuffer) {
+  const { read, utils } = await import("xlsx");
+  const book = (() => {
+    try {
+      return read(bytes, { type: "array", cellDates: true, cellFormula: true,
+        cellHTML: false, sheetRows: 10002, sheets: ["خطط الأعمال", "تفاصيل البنود"] });
+    } catch {
+      throw Error("تعذر قراءة الملف. احفظه بصيغة Excel (.xlsx) وأعد المحاولة.");
+    }
+  })();
+  function rows(name: string) {
+    const sheet = book.Sheets?.[name];
+    if (!sheet?.["!ref"]) throw Error("تحقق من وجود ورقة غير فارغة باسم " + name);
+    const range = utils.decode_range(sheet["!ref"]);
+    if (range.e.r >= 10001 || range.e.c >= 100) throw Error("راجع حجم الورقة: " + name);
+    const data: Row[] = [];
+    for (let r = range.s.r; r <= range.e.r; r++) {
+      const row: Row = [];
+      for (let c = range.s.c; c <= range.e.c; c++) {
+        const cell = sheet[utils.encode_cell({ r, c })];
+        if (!cell) continue;
+        if (cell.f != null || cell.F != null || cell.t === "e") throw Error("استخدم قيماً ثابتة في " + name);
+        row[c] = cell.v;
+      }
+      if (row.length) data.push(row);
+    }
+    return data;
+  }
+  return parsePlans(rows("خطط الأعمال"), rows("تفاصيل البنود"));
 }
