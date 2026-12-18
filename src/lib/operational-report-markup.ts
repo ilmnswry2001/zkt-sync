@@ -1,13 +1,30 @@
 import { direction, ui } from "./ui-language";
 import { escapeHtml } from "./report-print";
+import { resolvePlanPresentation } from "./plan-presentation";
 import { normalizePersonName, normalizeStaffAssignments } from "./planning-staff";
 
-type ReportSpecialty = { specialty: string; quantity: number; notes?: string; heavy_equipment?: boolean; equipment_name?: string; equipment_quantity?: number };
+type ReportSpecialty = {
+  specialty: string;
+  quantity: number;
+  notes?: string;
+  heavy_equipment?: boolean;
+  equipment_name?: string;
+  equipment_quantity?: number;
+};
 type ReportPlan = {
-  id: string; site_name: string; request_date: string; requested_by_name: string; applicant_name: string;
-  status: string; specialties: ReportSpecialty[]; assigned_staff: unknown;
+  id: string;
+  site_name: string;
+  request_date: string;
+  requested_by_name: string;
+  applicant_name: string;
+  status: string;
+  specialties: ReportSpecialty[];
+  assigned_staff: unknown;
   final_plan: { title?: string; notes?: string; specialties?: ReportSpecialty[] } | null;
-  request_notes?: string | null; engineer_notes?: string | null; management_notes?: string | null; planning_notes?: string | null;
+  request_notes?: string | null;
+  engineer_notes?: string | null;
+  management_notes?: string | null;
+  planning_notes?: string | null;
 };
 
 function metric(label: string, value: unknown) {
@@ -21,118 +38,166 @@ function signatures(labels: string[]) {
 const planPrintText = (label: string) => escapeHtml(ui(label));
 const bidi = (value: unknown) => `<bdi>${escapeHtml(value)}</bdi>`;
 
-function planQuantity(value: unknown): number | null {
-  if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) return null;
-  const quantity = Number(value);
-  return Number.isSafeInteger(quantity) && quantity >= 0 ? quantity : null;
-}
+export function finalPlanReportMarkup(
+  plan: ReportPlan,
+  site?: { ctr_code?: string | null; location?: string | null },
+) {
+  const { meta, cleanRequestNotes, cleanFinalNotes, issued, jobRows, vehicleRows, equipmentRows } =
+    resolvePlanPresentation(plan);
 
-export function finalPlanReportMarkup(plan: ReportPlan, site?: { ctr_code?: string | null; location?: string | null }) {
-  const issued = plan.status === "finalized";
-  const original = new Map((plan.specialties ?? []).map(item => [normalizePersonName(item.specialty), item]));
-  const approved = new Map((issued ? plan.final_plan?.specialties ?? [] : []).map(item => [normalizePersonName(item.specialty), item]));
-  const assigned = new Map(normalizeStaffAssignments(plan.assigned_staff).map(group => [group.specialty, group]));
-  const specialties = [...new Set([...original.keys(), ...approved.keys(), ...assigned.keys()])].filter(Boolean);
-  const rows = specialties.map(specialty => {
-    const group = assigned.get(specialty);
-    const employees = group?.employees.filter(employee => Boolean(employee.full_name)) ?? [];
-    const employeeNames = new Set(employees.map(employee => employee.full_name.toLocaleLowerCase("ar")));
-    const legacyNames = group?.names.filter(name => !employeeNames.has(name.toLocaleLowerCase("ar"))) ?? [];
-    const people = [...employees.map(employee => ({ name: employee.full_name, number: employee.employee_no })),
-      ...legacyNames.map(name => ({ name, number: "" }))]
-      .sort((a, b) => a.name.localeCompare(b.name, "ar") || a.number.localeCompare(b.number));
-    return {
-      specialty, people,
-      original: planQuantity(original.get(specialty)?.quantity),
-      approved: planQuantity(approved.get(specialty)?.quantity),
-    };
-  });
-  const showBoth = issued && rows.some(row => row.original !== row.approved);
-  const quantity = (value: number | null) => value === null ? planPrintText("غير مدخل") : bidi(value);
-  const coverageRows = rows.map(row => {
-    const target = issued ? row.approved : row.original;
-    const count = row.people.length;
-    const remaining = target === null ? null : Math.max(0, target - count);
-    const label = target === null ? (issued ? "العدد المعتمد غير مدخل" : "لم يُطلب هذا التخصص")
-      : target === 0 && count === 0 ? "غير مطلوب"
-      : count === 0 ? "لم يُوزّع بعد"
-      : count < target ? "توزيع ناقص"
-      : count > target ? "أكثر من المطلوب" : "مكتمل";
-    const tone = target === null || (target === 0 && count === 0) ? "neutral"
-      : count < target ? "warning" : count > target ? "over" : "complete";
-    return { ...row, target, count, remaining, label, tone };
-  });
-  const definedCoverage = coverageRows.filter(row => row.target !== null);
-  const partial = definedCoverage.length !== coverageRows.length;
-  const targetTotal = definedCoverage.length ? definedCoverage.reduce((sum, row) => sum + (row.target ?? 0), 0) : null;
-  const remainingTotal = definedCoverage.length ? definedCoverage.reduce((sum, row) => sum + (row.remaining ?? 0), 0) : null;
-  const assignedTotal = coverageRows.reduce((sum, row) => sum + row.count, 0);
-  const coverage = coverageRows.map(row => {
-    return `<tr><th scope="row">${bidi(row.specialty)}</th>
-      ${showBoth ? `<td>${quantity(row.original)}</td>` : ""}
-      <td>${quantity(row.target)}</td><td>${bidi(row.count)}</td><td>${row.remaining === null ? "—" : bidi(row.remaining)}</td>
-      <td><span class="ops-plan-badge ops-plan-badge-${row.tone}">${planPrintText(row.label)}</span></td></tr>`;
-  }).join("");
-  const roster = rows.flatMap(row => row.people.map((person, index) =>
-    `<tr${index === 0 ? ' class="ops-plan-group-start"' : ""}><td>${bidi(row.specialty)}</td><th scope="row">${bidi(person.name)}</th><td>${person.number ? bidi(person.number) : "—"}</td></tr>`,
-  )).join("");
-  const labels = ["التخصص", ...(showBoth ? ["الطلب الأصلي"] : []), issued ? "المعتمد" : "المطلوب", "المكلّف", "المتبقي", "الحالة"];
-  const scope = issued ? approved : original;
-  const equipmentUsesOriginal = issued && !Array.isArray(plan.final_plan?.specialties);
-  const equipment = [...(equipmentUsesOriginal ? original : scope).values()].filter(item => item.heavy_equipment);
-  const notes = [
-    ["ملاحظات الطلب", plan.request_notes], ["ملاحظات التخطيط", plan.planning_notes],
-    ["ملاحظات التوزيع", plan.management_notes], ["ملاحظات المهندس", plan.engineer_notes],
-    ["ملاحظات الإصدار", plan.final_plan?.notes],
-    ...[...scope.values()].map(item => [item.specialty, item.notes]),
-  ].filter(([, note], index, entries) => note?.trim() && note.trim() !== "-" &&
-    entries.findIndex(([, earlier]) => earlier?.trim() === note.trim()) === index);
-  const status = issued ? "خطة صادرة"
-    : plan.status === "requested" ? "لم تصدر · بانتظار موافقة التخطيط"
-    : plan.status === "planning_approved" ? "لم تصدر · قيد توزيع الكوادر"
-    : plan.status === "management_review" ? "لم تصدر · بانتظار الإصدار" : "الخطة لم تصدر";
-  const detail = (label: string, value: string) => `<div><dt>${planPrintText(label)}</dt><dd>${value}</dd></div>`;
-  const title = plan.final_plan?.title?.trim();
-  const summary = (style: string, label: string, value: number | null) =>
-    `<div class="ops-plan-metric ops-plan-metric-${style}"><dt>${planPrintText(label)}</dt><dd>${value === null ? "—" : bidi(value)}</dd></div>`;
-  return `<section class="ops-report ops-sheet ops-plan" dir="${direction()}">
-    <header class="ops-plan-header">
-      <div><p class="ops-plan-brand"><bdi dir="ltr">EMAD_tc</bdi> · ${planPrintText("إدارة المشاريع")}</p>
-      <h2>${planPrintText("خطة عمل الموقع")}</h2>
-      <p class="ops-plan-project">${bidi(title || plan.site_name)}</p>
-      ${title && title !== plan.site_name ? `<p>${bidi(plan.site_name)}</p>` : ""}
-      ${site?.location ? `<p>${bidi(site.location)}</p>` : ""}</div>
-      <aside class="ops-plan-context">
-        <strong class="ops-plan-status">${planPrintText(status)}</strong>
-        <dl class="ops-plan-details">
-          ${detail("كود الموقع / CTR", site?.ctr_code ? bidi(site.ctr_code) : planPrintText("غير مدخل"))}
-          ${detail("تاريخ التشغيل", `<time dir="ltr" datetime="${escapeHtml(plan.request_date)}">${escapeHtml(plan.request_date)}</time>`)}
-          ${detail("طالب الخطة", bidi(plan.applicant_name || plan.requested_by_name || "—"))}
-        </dl>
-      </aside>
+  const title = meta?.projectDescription || plan.final_plan?.title?.trim() || plan.site_name;
+  const siteBadge = site?.ctr_code || plan.site_name;
+  const status = issued
+    ? "خطة صادرة"
+    : plan.status === "requested"
+      ? "بانتظار موافقة التخطيط"
+      : plan.status === "planning_approved"
+        ? "قيد توزيع الكوادر"
+        : plan.status === "management_review"
+          ? "بانتظار الإصدار النهائي"
+          : "الخطة لم تصدر";
+
+  const requiredTotal = jobRows.reduce((sum, r) => sum + r.required, 0);
+  const assignedTotal = jobRows.reduce((sum, r) => sum + r.assignedCount, 0);
+  const activitiesText = meta?.activities || "—";
+  const dailyNotesText =
+    meta?.dailyNotes || plan.engineer_notes?.trim() || cleanFinalNotes || cleanRequestNotes || "—";
+
+  const stepIndex =
+    plan.status === "finalized"
+      ? 3
+      : plan.status === "management_review"
+        ? 2
+        : plan.status === "planning_approved"
+          ? 1
+          : 0;
+
+  const stepsMarkup = [
+    ["1", "إرسال الخطة", meta?.creatorName || plan.applicant_name || plan.requested_by_name || "—", "step-blue"],
+    ["2", "موافقة التخطيط", "قسم التخطيط", "step-green"],
+    ["3", "توزيع الكوادر", "الأقسام الساندة", "step-teal"],
+    ["4", "الإصدار النهائي", issued ? "معتمدة" : "قيد المتابعة", "step-amber"],
+  ]
+    .map(([num, label, actor, cls], idx) => {
+      const active = idx <= stepIndex;
+      return `<div class="exec-step ${active ? cls : "step-muted"}">
+        <div class="exec-step-head"><span>${num}</span><strong>${planPrintText(label)}</strong></div>
+        <small>${bidi(actor)}</small>
+      </div>`;
+    })
+    .join("");
+
+  const jobsMarkup = jobRows
+    .map((row) => {
+      const chips = row.displayChips.length
+        ? row.displayChips.map((c) => `<span class="exec-chip">${bidi(c)}</span>`).join("")
+        : "—";
+      const badgeCls = row.isApproved ? "exec-badge-ok" : "exec-badge-wait";
+      return `<tr>
+        <td><span class="exec-pill exec-pill-job">${bidi(row.specialty)}</span>${row.ctrLabel ? `<div class="exec-ctr">${bidi(row.ctrLabel)}</div>` : ""}</td>
+        <td class="exec-num">${bidi(row.required)}</td>
+        <td>${row.engineerNotes ? bidi(row.engineerNotes) : "—"}</td>
+        <td class="exec-center"><span class="exec-badge ${badgeCls}">${planPrintText(row.supportStatus)}</span>${row.department ? `<div class="exec-dept">${bidi(row.department)}</div>` : ""}</td>
+        <td>${chips}</td>
+      </tr>`;
+    })
+    .join("");
+
+  const vehiclesMarkup = vehicleRows
+    .map((item) => {
+      const badgeCls = item.supportStatus === "معتمد" ? "exec-badge-ok" : "exec-badge-wait";
+      return `<tr>
+        <td><span class="exec-pill exec-pill-vehicle">${bidi(item.name)}</span>${item.ctrLabel ? `<div class="exec-ctr">${bidi(item.ctrLabel)}</div>` : ""}</td>
+        <td class="exec-num">${bidi(item.quantity)}</td>
+        <td>${item.engineerNotes ? bidi(item.engineerNotes) : "—"}</td>
+        <td class="exec-center"><span class="exec-badge ${badgeCls}">${planPrintText(item.supportStatus)}</span>${item.department ? `<div class="exec-dept">${bidi(item.department)}</div>` : ""}</td>
+        <td>${item.supportNotes ? bidi(item.supportNotes) : "—"}</td>
+      </tr>`;
+    })
+    .join("");
+
+  const equipmentMarkup = equipmentRows
+    .map((item) => {
+      const badgeCls = item.supportStatus === "معتمد" ? "exec-badge-ok" : "exec-badge-wait";
+      return `<tr>
+        <td><span class="exec-cat">${bidi(item.category)}</span> <span class="exec-pill exec-pill-equip">${bidi(item.name)}</span>${item.ctrLabel ? `<div class="exec-ctr">${bidi(item.ctrLabel)}</div>` : ""}</td>
+        <td class="exec-num">${bidi(item.quantity)}</td>
+        <td>${item.engineerNotes ? bidi(item.engineerNotes) : "—"}</td>
+        <td class="exec-center"><span class="exec-badge ${badgeCls}">${planPrintText(item.supportStatus)}</span>${item.department ? `<div class="exec-dept">${bidi(item.department)}</div>` : ""}</td>
+        <td>${item.supportNotes ? bidi(item.supportNotes) : "—"}</td>
+      </tr>`;
+    })
+    .join("");
+
+  return `<section class="ops-report ops-sheet exec-plan" dir="${direction()}">
+    <header class="exec-plan-header">
+      <div class="exec-site-pill">${bidi(siteBadge)}</div>
+      <h2>${bidi(title)}</h2>
+      <p class="exec-sub">${bidi(plan.site_name)}${meta?.planNo ? ` · ${bidi(meta.planNo)}` : ""}${site?.location ? ` · ${bidi(site.location)}` : ""}</p>
     </header>
-    <dl class="ops-plan-summary">
-      ${summary("target", issued ? (partial ? "المعتمد المسجّل" : "إجمالي المعتمد") : (partial ? "المطلوب المسجّل" : "إجمالي المطلوب"), targetTotal)}
-      ${summary("assigned", "المكلّفون", assignedTotal)}
-      ${summary("remaining", partial ? "المتبقي للتخصصات ذات العدد المدخل" : "المتبقي", remainingTotal)}
-    </dl>
-    <h3>${planPrintText("الكوادر المطلوبة")}</h3>
-    <table class="ops-plan-table ops-plan-coverage">
-      <colgroup><col class="ops-plan-trade">${labels.slice(1, -1).map(() => "<col>").join("")}<col class="ops-plan-state"></colgroup>
-      <thead><tr>${labels.map(label => `<th scope="col">${planPrintText(label)}</th>`).join("")}</tr></thead>
-      <tbody>${coverage || `<tr><td colspan="${labels.length}">${planPrintText("لا توجد تخصصات مطلوبة في هذه الخطة.")}</td></tr>`}</tbody>
+
+    <div class="exec-steps">${stepsMarkup}</div>
+
+    <table class="exec-meta-table">
+      <tbody>
+        <tr>
+          <th>${planPrintText("نوع الخطة")}</th>
+          <td class="tint-sky">${bidi(meta?.planType || ui("خطة أساسية"))}${meta?.planNo ? ` · ${bidi(meta.planNo)}` : ""}</td>
+          <th>${planPrintText("الوصف")}</th>
+          <td>${bidi(title)}</td>
+        </tr>
+        <tr>
+          <th>${planPrintText("الموقع")}</th>
+          <td class="tint-amber">${bidi(plan.site_name)}${site?.ctr_code ? ` (${bidi(site.ctr_code)})` : ""}</td>
+          <th>${planPrintText("المهندس")}</th>
+          <td>${bidi(meta?.engineerName || plan.applicant_name || "—")}</td>
+        </tr>
+        <tr>
+          <th>${planPrintText("حالة التقدم")}</th>
+          <td>${bidi(meta?.progressStatus || `${assignedTotal} / ${requiredTotal}`)}</td>
+          <th>${planPrintText("منشئ الخطة")}</th>
+          <td>${bidi(meta?.creatorName || plan.requested_by_name || "—")}</td>
+        </tr>
+        <tr>
+          <th>${planPrintText("تاريخ الخطة")}</th>
+          <td><time dir="ltr">${escapeHtml(plan.request_date)}</time></td>
+          <th>${planPrintText("حالة الخطة")}</th>
+          <td class="${issued ? "tint-green" : "tint-amber"}"><strong>${planPrintText(status)}</strong></td>
+        </tr>
+      </tbody>
     </table>
-    <h3 class="ops-plan-roster-heading">${planPrintText("من المكلّف؟")}</h3>
-    ${!issued && roster ? `<p class="ops-plan-hint">${planPrintText("هذه الأسماء محفوظة في توزيع الخطة الحالية، والخطة لم تصدر بعد.")}</p>` : ""}
-    ${roster ? `<table class="ops-plan-table ops-plan-people">
-      <colgroup><col class="ops-plan-person-trade"><col><col class="ops-plan-person-number"></colgroup>
-      <thead><tr><th scope="col">${planPrintText("التخصص")}</th><th scope="col">${planPrintText("اسم المكلّف")}</th><th scope="col">${planPrintText("الرقم الوظيفي")}</th></tr></thead>
-      <tbody>${roster}</tbody>
-    </table>` : `<p class="ops-plan-empty">${planPrintText("لم يُكلّف أي شخص في هذه الخطة بعد.")}</p>`}
-    ${equipment.length ? `<h3>${planPrintText(equipmentUsesOriginal ? "الآليات المطلوبة أصلاً" : "الآليات")}</h3><table class="ops-plan-table"><thead><tr>
-      <th scope="col">${planPrintText("التخصص")}</th><th scope="col">${planPrintText("الآلية")}</th><th scope="col">${planPrintText("العدد")}</th>
-      </tr></thead><tbody>${equipment.map(item => `<tr><th scope="row">${bidi(item.specialty)}</th><td>${bidi(item.equipment_name || ui("غير محددة"))}</td><td>${quantity(planQuantity(item.equipment_quantity))}</td></tr>`).join("")}</tbody></table>` : ""}
-    ${notes.length ? `<h3>${planPrintText("الملاحظات")}</h3>${notes.map(([label, note]) => `<div class="ops-plan-note"><strong>${bidi(label)}</strong><p dir="auto">${escapeHtml(note)}</p></div>`).join("")}` : ""}
+
+    <div class="exec-notes-grid">
+      <div class="exec-note-box exec-note-activities">
+        <h4>${planPrintText("فعاليات اليوم")}</h4>
+        <p>${escapeHtml(activitiesText)}</p>
+      </div>
+      <div class="exec-note-box">
+        <h4>${planPrintText("ملاحظات هذا اليوم")}</h4>
+        <p>${escapeHtml(dailyNotesText)}</p>
+      </div>
+    </div>
+
+    <div class="exec-section-title exec-title-jobs"><span></span><h3>${planPrintText("الوظائف")} (${bidi(jobRows.length)})</h3></div>
+    <table class="exec-table exec-table-jobs">
+      <thead><tr><th>${planPrintText("العنصر")}</th><th>${planPrintText("الكمية")}</th><th>${planPrintText("ملاحظات المهندس")}</th><th>${planPrintText("حالة الدعم")}</th><th>${planPrintText("ملاحظات الدعم / الكادر المكلّف")}</th></tr></thead>
+      <tbody>${jobsMarkup || `<tr><td colspan="5">${planPrintText("لا توجد وظائف مسجلة.")}</td></tr>`}</tbody>
+    </table>
+
+    ${vehicleRows.length ? `
+    <div class="exec-section-title exec-title-vehicles"><span></span><h3>${planPrintText("المركبات")} (${bidi(vehicleRows.length)})</h3></div>
+    <table class="exec-table exec-table-vehicles">
+      <thead><tr><th>${planPrintText("المركبة")}</th><th>${planPrintText("الكمية")}</th><th>${planPrintText("ملاحظات المهندس")}</th><th>${planPrintText("حالة الدعم")}</th><th>${planPrintText("تفاصيل المركبة / السائق")}</th></tr></thead>
+      <tbody>${vehiclesMarkup}</tbody>
+    </table>` : ""}
+
+    ${equipmentRows.length ? `
+    <div class="exec-section-title exec-title-equip"><span></span><h3>${planPrintText("المعدات والمواد")} (${bidi(equipmentRows.length)})</h3></div>
+    <table class="exec-table exec-table-equip">
+      <thead><tr><th>${planPrintText("العنصر")}</th><th>${planPrintText("الكمية")}</th><th>${planPrintText("ملاحظات المهندس")}</th><th>${planPrintText("حالة الدعم")}</th><th>${planPrintText("ملاحظات الدعم")}</th></tr></thead>
+      <tbody>${equipmentMarkup}</tbody>
+    </table>` : ""}
+
     ${issued ? signatures(["طالب الخطة", "قسم التخطيط", "مسؤول توزيع الكوادر"].map(label => String(ui(label)))) : ""}
   </section>`;
 }
