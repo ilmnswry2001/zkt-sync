@@ -72,6 +72,7 @@ type LeaveType = {
 type LeaveRow = {
   id: string;
   form_no: number;
+  updated_at: string;
   employee_id: string;
   created_by: string;
   department_id: string | null;
@@ -317,7 +318,7 @@ function LeavesPage() {
         let query = (supabase as any)
           .from("forms")
           .select(
-            "id, form_no, employee_id, created_by, department_id, work_date, leave_end_date, leave_days, reason, status, rejection_reason, created_at, manager_approved_at, ceo_approved_at, executed_at, rejected_at, employees(employee_no, full_name, department_id), leave_types(id, code, name, is_paid, annual_allowance_days, carryover_cap_days, count_non_working_days, is_active, sort_order), department:departments!forms_department_id_fkey(name)",
+            "id, form_no, updated_at, employee_id, created_by, department_id, work_date, leave_end_date, leave_days, reason, status, rejection_reason, created_at, manager_approved_at, ceo_approved_at, executed_at, rejected_at, employees(employee_no, full_name, department_id), leave_types(id, code, name, is_paid, annual_allowance_days, carryover_cap_days, count_non_working_days, is_active, sort_order), department:departments!forms_department_id_fkey(name)",
           )
           .eq("kind", "leave")
           .order("created_at", { ascending: false })
@@ -523,11 +524,14 @@ function LeavesPage() {
   const actionMutation = useMutation({
     mutationFn: (payload: {
       form_id: string;
+      expected_status: string;
+      expected_updated: string;
       action: "approve" | "reject" | "execute" | "withdraw";
       note?: string | null;
     }) => actFn({ data: payload }),
     onSuccess: async (_, payload) => {
       await qc.invalidateQueries({ queryKey: ["leaves"] });
+      qc.invalidateQueries({ queryKey: ["forms"] });
       setRejectingForm(null);
       setRejectionReason("");
       if (payload.action === "withdraw") {
@@ -613,12 +617,14 @@ function LeavesPage() {
     toast.success(ui("سُجل تعديل الرصيد في دفتر الحركات"));
   };
 
+  const decision = (row: LeaveRow) => ({ form_id: row.id, expected_status: row.status, expected_updated: row.updated_at });
   const getAction = (row: LeaveRow) => {
+    if (powers?.employeeId === row.employee_id) return null;
     if (
       row.status === "pending_manager" &&
       (canManage ||
         powers?.globalManager ||
-        powers?.managerDepartmentIds?.includes(row.department_id ?? ""))
+        (powers?.manager && powers.managerDepartmentIds.includes(row.department_id ?? "")))
     )
       return "approve" as const;
     if (row.status === "pending_ceo" && (isAdmin || isCompanyManager || powers?.ceo))
@@ -631,7 +637,7 @@ function LeavesPage() {
     (row.status === "pending_manager" &&
       (canManage ||
         powers?.globalManager ||
-        powers?.managerDepartmentIds?.includes(row.department_id ?? ""))) ||
+        (powers?.manager && powers.managerDepartmentIds.includes(row.department_id ?? "")))) ||
     (row.status === "pending_ceo" && (isAdmin || isCompanyManager || powers?.ceo)) ||
     (row.status === "pending_execution" && (canManage || powers?.executor));
   const canWithdraw = (row: LeaveRow) =>
@@ -891,7 +897,7 @@ function LeavesPage() {
                         <Button
                           size="sm"
                           onClick={() =>
-                            actionMutation.mutate({ form_id: row.id, action: "approve" })
+                            actionMutation.mutate({ ...decision(row), action: "approve" })
                           }
                           disabled={actionMutation.isPending}
                         >{ui("اعتماد")}</Button>
@@ -900,7 +906,7 @@ function LeavesPage() {
                         <Button
                           size="sm"
                           onClick={() =>
-                            actionMutation.mutate({ form_id: row.id, action: "execute" })
+                            actionMutation.mutate({ ...decision(row), action: "execute" })
                           }
                           disabled={actionMutation.isPending}
                         >{ui("تنفيذ")}</Button>
@@ -1092,7 +1098,7 @@ function LeavesPage() {
                               <Button
                                 size="sm"
                                 onClick={() =>
-                                  actionMutation.mutate({ form_id: row.id, action: "approve" })
+                                  actionMutation.mutate({ ...decision(row), action: "approve" })
                                 }
                                 disabled={actionMutation.isPending}
                               >
@@ -1102,7 +1108,7 @@ function LeavesPage() {
                               <Button
                                 size="sm"
                                 onClick={() =>
-                                  actionMutation.mutate({ form_id: row.id, action: "execute" })
+                                  actionMutation.mutate({ ...decision(row), action: "execute" })
                                 }
                                 disabled={actionMutation.isPending}
                               >{ui("تنفيذ")}</Button>
@@ -1496,7 +1502,7 @@ function LeavesPage() {
                 {getAction(selectedForm) === "approve" && (
                   <Button
                     onClick={() =>
-                      actionMutation.mutate({ form_id: selectedForm.id, action: "approve" })
+                      actionMutation.mutate({ ...decision(selectedForm), action: "approve" })
                     }
                     disabled={actionMutation.isPending}
                   >
@@ -1505,7 +1511,7 @@ function LeavesPage() {
                 {getAction(selectedForm) === "execute" && (
                   <Button
                     onClick={() =>
-                      actionMutation.mutate({ form_id: selectedForm.id, action: "execute" })
+                      actionMutation.mutate({ ...decision(selectedForm), action: "execute" })
                     }
                     disabled={actionMutation.isPending}
                   >{ui("تنفيذ وربط بالحضور")}</Button>
@@ -1548,7 +1554,7 @@ function LeavesPage() {
               disabled={actionMutation.isPending}
               onClick={() =>
                 withdrawingForm &&
-                actionMutation.mutate({ form_id: withdrawingForm.id, action: "withdraw" })
+                actionMutation.mutate({ ...decision(withdrawingForm), action: "withdraw" })
               }
             >{ui("تأكيد السحب")}</Button>
           </DialogFooter>
@@ -1583,7 +1589,7 @@ function LeavesPage() {
               onClick={() =>
                 rejectingForm &&
                 actionMutation.mutate({
-                  form_id: rejectingForm.id,
+                  ...decision(rejectingForm),
                   action: "reject",
                   note: rejectionReason.trim(),
                 })

@@ -108,7 +108,7 @@ function milestones(row: DocumentRow) {
   return (
     [
       ["تقديم الطلب", row.created_at],
-      ["موافقة مدير القسم", row.manager_approved_at],
+      ["موافقة رئيس القسم", row.manager_approved_at],
       ["موافقة مدير الشركة", row.ceo_approved_at],
       ["التنفيذ", row.executed_at],
       ["الرفض", row.rejected_at],
@@ -124,6 +124,25 @@ export function FormTrail({ row, label }: { row: DocumentRow; label: string }) {
         </h3>
         <FormState state={row.status} label={label} />
       </div>
+      {row.status.startsWith("pending_") && (
+        <ol aria-label="مراحل المعالجة" className="grid grid-cols-3 gap-1 text-center text-xs">
+          {([
+            ["pending_manager", "رئيس القسم", row.manager_approved_at],
+            ["pending_ceo", "مدير الشركة", row.ceo_approved_at],
+            ["pending_execution", "إدخال البيانات", row.executed_at],
+          ] as const).map(([stage, name, done], index) => {
+            const current = stage === row.status;
+            const blocked = current && index > 0 && (!row.manager_approved_at || (index === 2 && !row.ceo_approved_at));
+            return (
+              <li key={stage} aria-current={current ? "step" : undefined}
+                className={"rounded-lg border px-1 py-2 " + (blocked ? "border-destructive text-destructive" : current ? "border-primary/50 bg-primary/10 text-primary" : done ? "border-emerald-600/30 bg-emerald-600/10 text-emerald-700 dark:text-emerald-300" : "text-muted-foreground")}>
+                <strong className="mb-1 block">{ui(name)}</strong>
+                {ui(blocked ? "موافقة ناقصة" : done ? "تمت" : current ? "الدور الآن" : "بانتظار الدور")}
+              </li>
+            );
+          })}
+        </ol>
+      )}
       <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {milestones(row).map((m) => (
           <li key={m.label} className="rounded-xl border bg-card p-2.5 text-xs">
@@ -163,23 +182,14 @@ const styles = `
 .form-paper .events bdi{display:block;color:#475569;font-variant-numeric:tabular-nums}
 .form-paper footer{display:flex;justify-content:space-around;gap:1em;margin-top:3em;font-size:.9em}
 .form-paper footer span{border-top:1px solid #8395a1;flex:1;text-align:center;padding-top:.5em}
-.form-paper.ledger{--accent:#2563a8;--tint:#eff6ff}
-.form-paper.ledger dl,.form-paper.letter dl{display:block}
-.form-paper.ledger dl div{display:grid;grid-template-columns:32% 1fr;padding:0;border-radius:0}
-.form-paper.ledger dt{background:var(--tint)}.form-paper.ledger dt,.form-paper.ledger dd{padding:.45em .8em}
-.form-paper.letter{--accent:#b45309;--tint:#fffbeb}
-.form-paper.letter dl div{border:none;border-radius:0;border-bottom:1px dashed #cbd5e1;padding:.45em}
-.form-paper.letter dt,.form-paper.letter dd{display:inline;margin-left:1em}
 @media screen and (max-width:520px){.form-paper dl{display:block}.form-paper section,.form-paper header{padding:.85em}.form-paper dl div{margin-bottom:.4em}}
 @media print{.form-paper{font-size:11pt}.form-paper header,.form-paper footer,.form-paper .events,.form-paper dl div{break-inside:avoid}.form-paper h3{break-after:avoid}}`;
 function Paper({
   row,
-  layout,
   kind,
   status,
 }: {
   row: DocumentRow;
-  layout: Layout;
   kind: string;
   status: string;
 }) {
@@ -201,13 +211,13 @@ function Paper({
     ],
   ];
   return (
-    <article className={"form-paper " + layout}>
+    <article className="form-paper classic">
       <style>{styles}</style>
       <header>
         <div>
-          <small>الموارد البشرية · {layouts[layout]}</small>
+          <small>الموارد البشرية · اعتماد رسمي</small>
           <h2>
-            {layout === "letter" ? "مذكرة بشأن " : "استمارة "}
+            استمارة{" "}
             {kind}
           </h2>
         </div>
@@ -222,13 +232,6 @@ function Paper({
         </span>
       </div>
       <section>
-        {layout === "letter" && (
-          <p>
-            إلى {row.target?.name ?? "الجهة المختصة"}
-            <br />
-            {row.reason}
-          </p>
-        )}
         <dl>
           {items.map(([key, value]) => (
             <div key={key}>
@@ -239,13 +242,11 @@ function Paper({
             </div>
           ))}
         </dl>
-        {layout !== "letter" && (
           <p>
             <strong>السبب والتفاصيل</strong>
             <br />
             {row.reason}
           </p>
-        )}
         {row.rejection_reason && <p className="declined">سبب الرفض · {row.rejection_reason}</p>}
         <h3>سجل الإجراءات</h3>
         <div className="events">
@@ -273,7 +274,7 @@ export async function printAttendance(row: DocumentRow, kind: string, status: st
     win.document.write(
       '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>@page{size:A4 portrait;margin:12mm}body{margin:0}</style></head><body>' +
         renderToStaticMarkup(
-          <Paper row={row} layout={row.print_layout ?? "classic"} kind={kind} status={status} />,
+          <Paper row={row} kind={kind} status={status} />,
         ) +
         "</body></html>",
     );
@@ -285,63 +286,6 @@ export async function printAttendance(row: DocumentRow, kind: string, status: st
     toast.error("تعذر تجهيز الطباعة");
   }
 }
-export function LayoutPicker({ value, change }: { value: Layout; change: (v: Layout) => void }) {
-  const [preview, setPreview] = useState(value);
-  return (
-    <fieldset className="col-span-full grid min-w-0 gap-3 rounded-xl border bg-muted/20 p-3">
-      <legend className="font-semibold">معاينة القالب واختياره</legend>
-      <div className="grid grid-cols-3 gap-2">
-        {(Object.keys(layouts) as Layout[]).map((l) => (
-          <button
-            key={l}
-            type="button"
-            aria-pressed={preview === l}
-            className={
-              "rounded-lg border p-2 text-sm " + (preview === l ? "border-primary bg-primary/10" : "")
-            }
-            onClick={() => setPreview(l)}
-          >
-            <span
-              aria-hidden
-              className={
-                "mb-2 block bg-white p-2 shadow-sm " + (l === "letter" ? "border-r-4 border-amber-700" : "")
-              }
-            >
-              <span
-                className={
-                  "block h-4 rounded-t bg-slate-900 border-b-2 " +
-                  (l === "letter"
-                    ? "border-amber-600"
-                    : l === "ledger"
-                      ? "border-blue-500"
-                      : "border-teal-600")
-                }
-              />
-              <span className="my-1 block h-1 bg-slate-100" />
-              <span className={l === "classic" ? "grid grid-cols-2 gap-1" : "grid gap-1"}>
-                {Array.from({ length: 6 }, (_, i) => (
-                  <span
-                    key={i}
-                    className={
-                      l === "letter" ? "h-1 bg-stone-200 " + (i % 2 ? "w-2/3" : "") : "h-2 bg-slate-200"
-                    }
-                  />
-                ))}
-              </span>
-            </span>
-            {layouts[l]}
-            {l === value ? " ✓" : ""}
-          </button>
-        ))}
-      </div>
-      <Button type="button" variant="outline" disabled={preview === value} onClick={() => change(preview)}>
-        {preview === value ? "القالب المختار · " : "استخدام قالب "}
-        {layouts[preview]}
-      </Button>
-    </fieldset>
-  );
-}
-
 export function AttendanceReview({
   row,
   kind,
@@ -356,7 +300,6 @@ export function AttendanceReview({
   const { user, isHR } = useAuth();
   const cache = useQueryClient();
   const [editing, setEditing] = useState(false);
-  const [layout, setLayout] = useState(row.print_layout ?? "classic");
   const [page, setPage] = useState(0);
   const editable =
     (isHR || row.created_by === user?.id) &&
@@ -385,7 +328,6 @@ export function AttendanceReview({
         p_updated: row.updated_at,
         p_changes: {
           ...changes,
-          print_layout: layout,
           check_in: form.has("check_in") ? changes.check_in || null : row.check_in,
           check_out: form.has("check_out") ? changes.check_out || null : row.check_out,
         },
@@ -402,7 +344,7 @@ export function AttendanceReview({
   });
   return (
     <div className="min-w-0 space-y-4">
-      <Paper row={row} layout={layout} kind={kind} status={status} />
+      <Paper row={row} kind={kind} status={status} />
       {editing && editable ? (
         <form
           className="grid gap-3"
@@ -411,8 +353,7 @@ export function AttendanceReview({
             save.mutate(new FormData(e.currentTarget));
           }}
         >
-          <LayoutPicker value={layout} change={setLayout} />
-          {row.status === "pending_execution" && ["attendance", "overtime"].includes(row.kind) && (
+          {["attendance", "overtime"].includes(row.kind) && (
             <label>
               التاريخ
               <Input name="work_date" type="date" required defaultValue={row.work_date} />
@@ -430,7 +371,7 @@ export function AttendanceReview({
               </label>
             </div>
           )}
-          {row.kind === "overtime" && row.status === "pending_execution" && (
+          {row.kind === "overtime" && (
             <label>
               ساعات الإضافي
               <Input

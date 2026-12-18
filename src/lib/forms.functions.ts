@@ -5,7 +5,6 @@ import { z } from "zod";
 const dayStatus = z.enum(["present", "absent", "leave", "holiday", "rest"]);
 
 const createSchema = z.object({
-  print_layout: z.enum(["classic","ledger","letter"]).optional(),
   employee_id: z.string().uuid(),
   target_department_id: z.string().uuid().nullable().optional(),
   work_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -25,7 +24,9 @@ const createSchema = z.object({
 
 const actSchema = z.object({
   form_id: z.string().uuid(),
-  action: z.enum(["approve", "reject", "execute", "withdraw"]),
+  expected_status: z.string().min(1),
+  expected_updated: z.string().datetime({ offset: true }),
+  action: z.enum(["approve", "reject", "execute", "withdraw", "return"]),
   note: z.string().trim().max(500).nullable().optional(),
 });
 
@@ -52,16 +53,16 @@ async function actorPowers(
   const admin = a.includes("admin");
   const hr = admin || a.includes("hr");
   const dataEntry = a.includes("data_entry");
-  const globalManager = admin || hr || f.includes("dept_manager");
+  const globalManager = hr;
   const managerDepartmentIds = (managedDepartments ?? []).map((row: { department_id: string }) => row.department_id);
   return {
     admin,
     hr,
     dataEntry,
-    manager: globalManager || (a.includes("department_manager") && managerDepartmentIds.length > 0),
+    manager: globalManager || ((a.includes("department_manager") || f.includes("dept_manager")) && managerDepartmentIds.length > 0),
     globalManager,
     managerDepartmentIds,
-    ceo: admin || f.includes("ceo"),
+    ceo: hr || f.includes("ceo"),
     executor: admin || hr || a.includes("data_entry") || f.includes("executor"),
   };
 }
@@ -211,18 +212,15 @@ export const createForm = createServerFn({ method: "POST" })
         check_out: data.kind === "early_exit"
           ? `${part("hour")}:${part("minute")}`
           : data.check_out || null,
-        ...(data.print_layout ? {print_layout:data.print_layout} : {}),
+        print_layout: "classic",
         reason: data.reason,
-        status: data.kind === "leave" || data.kind === "early_exit" || isOwnRequest ? "pending_manager" : "pending_execution",
+        status: "pending_manager",
         created_by: userId,
       })
       .select("id, form_no")
       .single();
     if (error) throw new Error(error.message);
 
-    await supabase
-      .from("form_events")
-      .insert({ form_id: form.id, action: "created", note: data.reason, actor: userId });
     return form;
   });
 
@@ -230,171 +228,25 @@ export const actOnForm = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => actSchema.parse(d))
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
-    const { data: form, error } = await supabase
-      .from("forms")
-      .select("*")
-      .eq("id", data.form_id)
-      .maybeSingle();
+    const { data: status, error } = await (context.supabase as any).rpc("decide_employee_form", {
+      p_id: data.form_id,
+      p_updated: data.expected_updated,
+      p_stage: data.expected_status,
+      p_action: data.action,
+      p_note: data.note ?? null,
+    });
     if (error) throw new Error(error.message);
-    if (!form) throw new Error("الاستمارة غير موجودة");
-
-    if (data.action === "approve" || data.action === "execute") {
-      const { data: callerEmployeeId, error: identityError } = await supabase.rpc("current_employee_id");
-      if (identityError) throw new Error(identityError.message);
-      if (form.kind !== "leave" && form.employee_id === callerEmployeeId) {
-        throw new Response("يتطلب اعتماد الاستمارة مسؤولاً مستقلاً", { status: 403 });
-      }
-    }
-    const powers = await actorPowers(supabase, userId);
-    const canManageDepartment =
-      powers.admin || powers.hr || powers.globalManager ||
-      (powers.managerDepartmentIds.includes(form.department_id ?? "") && powers.manager);
-    const now = new Date().toISOString();
-    const patch: Record<string, unknown> = {};
-
-    if (data.action === "withdraw") {
-      const pendingLeave =
-        form.kind === "leave" &&
-        ["pending_manager", "pending_ceo", "pending_execution"].includes(form.status);
-      const { data: callerEmployeeId, error: identityError } = await supabase.rpc("current_employee_id");
-      if (identityError) throw new Error(identityError.message);
-      if (
-        !pendingLeave ||
-        form.created_by !== userId ||
-        callerEmployeeId !== form.employee_id
-      ) {
-        throw new Error("لا يمكنك سحب هذا الطلب بعد انتقاله إلى مرحلة غير قابلة للسحب");
-      }
-      Object.assign(patch, {
-        status: "rejected",
-        rejected_by: userId,
-        rejected_at: now,
-        rejection_reason: "تم سحب الطلب من مقدم الطلب",
-      });
-    } else if (data.action === "reject") {
-      if (form.status === "executed") throw new Error("لا يمكن رفض استمارة منفذة");
-      if (form.kind === "leave" && (data.note ?? "").trim().length < 3)
-        throw new Error("اكتب سبب الرفض حتى يظهر في سجل طلب الإجازة");
-      const allowed =
-        (form.status === "pending_manager" && canManageDepartment) ||
-        (form.status === "pending_ceo" && powers.ceo) ||
-        (form.status === "pending_execution" && powers.executor) ||
-        powers.admin;
-      if (!allowed) throw new Error("لا تملك صلاحية رفض هذه الاستمارة");
-      Object.assign(patch, {
-        status: "rejected",
-        rejected_by: userId,
-        rejected_at: now,
-        rejection_reason: data.note ?? null,
-      });
-    } else if (data.action === "approve") {
-      if (form.status === "pending_manager") {
-        if (!canManageDepartment) throw new Error("الموافقة الأولى من صلاحية مدير القسم");
-        Object.assign(patch, {
-          status: "pending_ceo",
-          manager_approved_by: userId,
-          manager_approved_at: now,
-        });
-      } else if (form.status === "pending_ceo") {
-        if (!powers.ceo) throw new Error("هذه الموافقة من صلاحية مدير الشركة");
-        if ((form.kind as string) === "early_exit") {
-          const { error: approvalError } = await (supabase as any).rpc("approve_self_attendance_early_exit", {
-            p_form_id: form.id,
-          });
-          if (approvalError) throw new Error(approvalError.message);
-          return { status: "executed" };
-        }
-        Object.assign(patch, {
-          status: "pending_execution",
-          ceo_approved_by: userId,
-          ceo_approved_at: now,
-        });
-      } else {
-        throw new Error("الاستمارة ليست في مرحلة موافقة");
-      }
-    } else {
-      if (form.status !== "pending_execution") throw new Error("الاستمارة ليست جاهزة للتنفيذ");
-      if (!powers.executor) throw new Error("التنفيذ من صلاحية قسم تنفيذ الاستمارات");
-
-      const { data: existing } = await supabase
-        .from("attendance_day_status")
-        .select("status, overtime_hours")
-        .eq("employee_id", form.employee_id)
-        .eq("work_date", form.work_date)
-        .maybeSingle();
-
-      const status =
-        form.kind === "overtime"
-          ? (form.day_status ?? existing?.status ?? "present")
-          : (form.day_status ?? (form.kind === "leave" ? "leave" : "present"));
-      let dates = [form.work_date];
-      let isPaidLeave = true;
-      if (form.kind === "leave") {
-        const { data: leaveType, error: leaveTypeError } = await (supabase as any)
-          .from("leave_types")
-          .select("is_paid, count_non_working_days")
-          .eq("id", form.leave_type_id)
-          .maybeSingle();
-        if (leaveTypeError) throw new Error(leaveTypeError.message);
-        isPaidLeave = leaveType?.is_paid ?? true;
-        const { data: workDates, error: datesError } = await (supabase as any).rpc("leave_work_dates", {
-          _employee_id: form.employee_id,
-          _start_date: form.work_date,
-          _end_date: form.leave_end_date ?? form.work_date,
-          _count_non_working_days: leaveType?.count_non_working_days ?? true,
-        });
-        if (datesError) throw new Error(datesError.message);
-        dates = (workDates ?? []).map((row: { work_date: string }) => row.work_date);
-        if (!dates.length) throw new Error("لا توجد أيام دوام لتطبيق هذا الطلب");
-        const { data: currentDays, error: currentDaysError } = await supabase
-          .from("attendance_day_status")
-          .select("work_date, status")
-          .eq("employee_id", form.employee_id)
-          .in("work_date", dates);
-        if (currentDaysError) throw new Error(currentDaysError.message);
-        if ((currentDays ?? []).some((day) => ["present", "holiday", "rest"].includes(day.status))) {
-          throw new Error("يوجد حضور أو عطلة أو راحة معتمدة في فترة الإجازة؛ راجع الحالة قبل التنفيذ");
-        }
-      }
-      const overtime =
-        form.kind === "leave"
-          ? 0
-          : form.kind === "overtime"
-            ? Number(form.overtime_hours ?? 0)
-            : Number(existing?.overtime_hours ?? 0);
-      const { error: upsertError } = await supabase.from("attendance_day_status").upsert(
-        dates.map((work_date) => ({
-          employee_id: form.employee_id,
-          work_date,
-          status,
-          overtime_hours: overtime,
-          notes: `${form.kind === "leave" && !isPaidLeave ? "إجازة بدون راتب — " : ""}استمارة #${form.form_no}: ${form.reason}`.slice(0, 300),
-          updated_by: userId,
-        })),
-        { onConflict: "employee_id,work_date" },
-      );
-      if (upsertError) throw new Error(upsertError.message);
-      Object.assign(patch, { status: "executed", executed_by: userId, executed_at: now });
-    }
-
-    const { error: updateError } = await supabase
-      .from("forms")
-      .update(patch as never)
-      .eq("id", form.id).eq("updated_at",form.updated_at).eq("status",form.status).select("id").single();
-    if (updateError) throw new Error(updateError.message);
-    await supabase
-      .from("form_events")
-      .insert({
-        form_id: form.id,
-        action: data.action === "withdraw" ? "withdrawn" : data.action,
-        note: data.action === "withdraw" ? "سحب مقدم الطلب الإجازة قبل التنفيذ" : (data.note ?? null),
-        actor: userId,
-      });
-    return { status: patch["status"] as string };
+    return { status: status as string };
   });
 
 export const getMyFormPowers = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => actorPowers(context.supabase, context.userId));
+  .handler(async ({ context }) => {
+    const [powers, identity] = await Promise.all([
+      actorPowers(context.supabase, context.userId),
+      context.supabase.rpc("current_employee_id"),
+    ]);
+    if (identity.error) throw new Error(identity.error.message);
+    return { ...powers, employeeId: identity.data };
+  });
 

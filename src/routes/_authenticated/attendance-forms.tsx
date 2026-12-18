@@ -1,5 +1,4 @@
 import {
-  LayoutPicker,
   AttendanceReview,
   printAttendance,
   type RevisionFields,
@@ -50,6 +49,9 @@ export const Route = createFileRoute("/_authenticated/attendance-forms")({
 type FormRow = RevisionFields & {
   id: string;
   form_no: number;
+  department_id: string | null;
+  manager_approved_by: string | null;
+  ceo_approved_by: string | null;
   work_date: string;
   kind: "attendance" | "overtime" | "leave" | "early_exit";
   day_status: string | null;
@@ -73,9 +75,9 @@ const KIND_LABEL: Record<string, string> = {
   early_exit: "خروج مبكر",
 };
 const STATUS_LABEL: Record<string, string> = {
-  pending_manager: "بانتظار مدير القسم",
+  pending_manager: "بانتظار رئيس القسم",
   pending_ceo: "بانتظار مدير الشركة",
-  pending_execution: "بانتظار التنفيذ",
+  pending_execution: "بانتظار إدخال البيانات",
   executed: "منفذة",
   rejected: "مرفوضة",
 };
@@ -91,7 +93,6 @@ function FormsPage() {
   const [employeeId, setEmployeeId] = useState("");
   const [employeeLabel, setEmployeeLabel] = useState("");
   const [search, setSearch] = useState("");
-  const [layout, setLayout] = useState<RevisionFields["print_layout"]>("classic");
   const [selectedForm, setSelectedForm] = useState<FormRow | null>(null);
 
   const powersFn = useServerFn(getMyFormPowers);
@@ -146,7 +147,7 @@ function FormsPage() {
       let q = supabase
         .from("forms")
         .select(
-          "id, form_no, print_layout, created_by, employee_id, updated_at, manager_approved_at, ceo_approved_at, executed_at, leave_end_date, work_date, kind, day_status, overtime_hours, check_in, check_out, reason, status, rejection_reason, rejected_at, created_at, employees(employee_no, full_name), department:departments!forms_department_id_fkey(name), target:departments!forms_target_department_id_fkey(name)",
+          "id, form_no, department_id, manager_approved_by, ceo_approved_by, print_layout, created_by, employee_id, updated_at, manager_approved_at, ceo_approved_at, executed_at, leave_end_date, work_date, kind, day_status, overtime_hours, check_in, check_out, reason, status, rejection_reason, rejected_at, created_at, employees(employee_no, full_name), department:departments!forms_department_id_fkey(name), target:departments!forms_target_department_id_fkey(name)",
         )
         .order("created_at", { ascending: false })
         .order("id")
@@ -199,7 +200,7 @@ function FormsPage() {
       setOpen(false);
       setEmployeeId("");
       setEmployeeLabel("");
-      toast.success(ui("تم إرسال الاستمارة إلى مسار الموافقة"));
+      toast.success(ui("أُرسلت الاستمارة إلى رئيس القسم"));
     },
     onError: (e: any) => toast.error(ui(formatErrorMessage(e)) ?? ui("فشل إرسال الاستمارة")),
   });
@@ -207,18 +208,24 @@ function FormsPage() {
   const act = useMutation({
     mutationFn: (payload: {
       form_id: string;
-      action: "approve" | "reject" | "execute";
+      expected_status: string;
+      expected_updated: string;
+      action: "approve" | "reject" | "execute" | "return";
       note?: string | null;
     }) => actFn({ data: payload }),
-    onSuccess: () => {
+    onSuccess: ({ status }) => {
       qc.invalidateQueries({ queryKey: ["forms"] });
-      toast.success(ui("تم تحديث الاستمارة"));
+      qc.invalidateQueries({ queryKey: ["leaves"] });
+      toast.success(ui(STATUS_LABEL[status as FormRow["status"]]));
     },
     onError: (e: any) => toast.error(ui(formatErrorMessage(e)) ?? ui("تعذر تنفيذ الإجراء")),
   });
 
+  const decision = (row: FormRow) => ({ form_id: row.id, expected_status: row.status, expected_updated: row.updated_at });
+  const missingApproval = (row: FormRow) => row.status === "pending_execution" &&
+    !(row.manager_approved_at && row.manager_approved_by && row.ceo_approved_at && row.ceo_approved_by);
   const canAct = (row: FormRow) =>
-    (row.status === "pending_manager" && powers?.manager) ||
+    (row.status === "pending_manager" && powers?.manager && (powers.globalManager || powers.managerDepartmentIds.includes(row.department_id ?? ""))) ||
     (row.status === "pending_ceo" && powers?.ceo) ||
     (row.status === "pending_execution" && powers?.executor);
 
@@ -231,7 +238,7 @@ function FormsPage() {
             {ui("الاستمارات الإلكترونية")}
           </h1>
           <p className="operations-date mt-2 text-sm text-slate-300">
-            {ui("الحضور والإجازات والوقت الإضافي والخروج المبكر")}
+            {ui("رئيس القسم ← مدير الشركة ← موظف إدخال البيانات · للموارد البشرية صلاحية كل مرحلة")}
           </p>
         </div>
         <Dialog open={open} onOpenChange={setOpen}>
@@ -258,7 +265,6 @@ function FormsPage() {
                   return;
                 }
                 create.mutate({
-                  print_layout: layout,
                   employee_id: employeeId,
                   target_department_id: (f.get("target_department_id") as string) || null,
                   work_date: f.get("work_date") as string,
@@ -398,7 +404,6 @@ function FormsPage() {
                   placeholder={ui("مثال: تعذر تسجيل بصمة الخروج بسبب عمل ميداني")}
                 />
               </div>
-              <LayoutPicker value={layout} change={setLayout} />
               <Button type="submit" className="col-span-2" disabled={create.isPending}>
                 {create.isPending ? ui("جارٍ الإرسال...") : ui("إرسال الاستمارة")}
               </Button>
@@ -576,12 +581,13 @@ function FormsPage() {
                   </div>
                   <div className="space-y-1.5">
                     <FormState state={row.status} label={STATUS_LABEL[row.status]} />
+                    {missingApproval(row) && <p className="text-xs text-destructive">الموافقات غير مكتملة · راجع الموارد البشرية</p>}
                     {row.rejection_reason && (
                       <p className="text-xs text-destructive dark:text-red-300">{row.rejection_reason}</p>
                     )}
                   </div>
                   <div className="sm:col-span-2 xl:col-span-1 xl:w-44">
-                    <div className="flex gap-1">
+                    <div className="flex flex-wrap gap-1">
                       <Button
                         size="icon"
                         variant="outline"
@@ -598,16 +604,19 @@ function FormsPage() {
                       >
                         <Printer className="w-4 h-4" />
                       </Button>
-                      {canAct(row) ? (
+                      {missingApproval(row) && powers?.hr && !row.manager_approved_at && !row.ceo_approved_at && !row.manager_approved_by && !row.ceo_approved_by && (
+                        <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate({ ...decision(row), action: "return" })}>إعادة للرئيس</Button>
+                      )}
+                      {canAct(row) && !missingApproval(row) ? (
                         <>
                           <Button
                             size="icon"
-                            disabled={act.isPending}
+                            disabled={act.isPending || powers?.employeeId === row.employee_id}
                             variant="outline"
-                            title={row.status === "pending_execution" ? ui("تنفيذ") : ui("موافقة")}
+                            title={powers?.employeeId === row.employee_id ? ui("يتطلب مسؤولاً مستقلاً") : row.status === "pending_execution" ? ui("تنفيذ") : ui("موافقة")}
                             onClick={() =>
                               act.mutate({
-                                form_id: row.id,
+                                ...decision(row),
                                 action: row.status === "pending_execution" ? "execute" : "approve",
                               })
                             }
@@ -624,8 +633,10 @@ function FormsPage() {
                             variant="outline"
                             title={ui("رفض")}
                             onClick={() => {
-                              const note = prompt(ui("سبب الرفض؟")) ?? "";
-                              act.mutate({ form_id: row.id, action: "reject", note });
+                              const note = prompt(ui("سبب الرفض؟"))?.trim();
+                              if (note == null) return;
+                              if (note.length < 3) return toast.error(ui("اكتب سبب الرفض"));
+                              act.mutate({ ...decision(row), action: "reject", note });
                             }}
                           >
                             <X className="w-4 h-4 text-destructive" />
@@ -716,6 +727,7 @@ function FormRolesCard() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["form-roles"] });
+      qc.invalidateQueries({ queryKey: ["form-powers"] });
       toast.success(ui("تم تحديث الصلاحيات"));
     },
     onError: (e: any) => toast.error(ui(formatErrorMessage(e))),
@@ -731,6 +743,7 @@ function FormRolesCard() {
     <Card>
       <CardHeader>
         <CardTitle>{ui("صلاحيات دورة الاستمارات")}</CardTitle>
+        <p className="text-xs text-muted-foreground">يحتاج رئيس القسم إلى ربط حسابه بالقسم الذي يديره. تتولى الموارد البشرية أي مرحلة عند الحاجة.</p>
       </CardHeader>
       <CardContent>
         <Table>
