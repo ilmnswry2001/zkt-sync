@@ -314,3 +314,5 @@
 
 ## 2026-12-18
 Electronic forms register, filters, status timeline and three print layouts inspired by IDs and security clearances. TypeScript and unminified build passed. ESLint had one Fast Refresh warning. Local Edge with synthetic responses at 390/1480px passed number search, status filter, open/create preview and three one-page A4 prints. No live writes or authorization tests. Existing stats limited to latest 1000 with notice.
+
+- 2026-12-18 — ربط ERP_WORKFLOW.md بتعليمات المشروع واختصار الذاكرة وأرشفة المرجع الفني. تحقق من الروابط ومن إضافات آخر عشرة تغييرات على main لسجل التقدم. توثيق فقط.
