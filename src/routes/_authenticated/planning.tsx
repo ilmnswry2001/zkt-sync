@@ -32,6 +32,9 @@ import {
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { StaffNameChips } from "@/components/StaffNameChips";
+import { ExecutivePlanSheet } from "@/components/ExecutivePlanSheet";
+import { PlanImport } from "@/components/PlanImport";
+import { MetricCard } from "@/components/MetricCard";
 import { PlanEmployeePicker } from "@/components/PlanEmployeePicker";
 import { PlanBiometricMatch } from "@/components/PlanBiometricMatch";
 import { finalPlanReportMarkup } from "@/lib/operational-report-markup";
@@ -963,6 +966,54 @@ function PlanningPage() {
       ),
   });
 
+  const batchImportPlans = useMutation({
+    mutationFn: async (
+      items: {
+        siteId: string;
+        siteName: string;
+        plan: import("@/lib/plan-import").ParsedImportedPlan;
+        quantities: Map<string, number>;
+      }[],
+    ) => {
+      const { data: userData } = await supabase.auth.getUser();
+      const currentUser = userData.user;
+      if (!currentUser) throw new Error("يجب تسجيل الدخول أولاً");
+
+      let saved = 0;
+      for (const entry of items) {
+        const plan = entry.plan;
+        const hash = new Uint8Array(await crypto.subtle.digest("SHA-256",
+          new TextEncoder().encode(JSON.stringify(["excel",currentUser.id,plan.id,plan.date]))));
+        const token = Array.from(hash.slice(0,16), b=>b.toString(16).padStart(2,"0")).join("");
+        const submission = [token.slice(0,8),token.slice(8,12),"5"+token.slice(13,16),"a"+token.slice(17,20),token.slice(20)].join("-");
+        const { error } = await supabase.rpc("submit_site_work_plan" as never, {
+          p_submission: submission, p_site: entry.siteId, p_date: plan.date,
+          p_applicant: plan.engineerName || plan.creatorName || "مستورد من Excel",
+          p_notes: plan.notes, p_ctr_overrun_reason: null,
+          p_specialties: Array.from(entry.quantities, ([specialty, quantity], i)=>({
+            specialty, quantity, heavy_equipment:false, equipment_name:"", equipment_quantity:0,
+            notes:plan.jobItems.find(j=>j.name===specialty)?.engineerNotes ?? "",
+            color:WORK_PLAN_COLORS[i % WORK_PLAN_COLORS.length],
+          })),
+        } as never);
+        if (error) throw new Error(`تم حفظ ${saved} · توقفت الدفعة عند ${plan.id} · ${error.message}`);
+        saved++;
+      }
+      return saved;
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["site-work-plans"] });
+      void qc.invalidateQueries({ queryKey: ["planning-project-plans"] });
+    },
+    onSuccess: (count) => {
+      void qc.invalidateQueries({ queryKey: ["project-execution"] });
+      void qc.invalidateQueries({ queryKey: ["projects-dashboard"] });
+      setActiveWorkPlanTab("requested");
+      toast.success(`${ui("تم استيراد")} ${count} ${ui("خطة بنجاح")}`);
+    },
+    onError: (error: any) => toast.error(ui(formatErrorMessage(error, "تعذر استيراد الخطط"))),
+  });
+
   const updatePlanStatus = useMutation({
     mutationFn: async ({
       id,
@@ -1441,9 +1492,27 @@ function PlanningPage() {
             <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{ui("الخطط")}</h1>
             <p className="mt-2 text-sm leading-7 text-muted-foreground sm:text-base">{ui("راجع احتياج المشروع واعتمد الكميات، ثم وزّع الكوادر على الخطة التنفيذية.")}</p>
           </div>
-          <Button asChild className="min-h-11 shrink-0">
-            <Link to="/project-plans"><Plus className="size-4" />{ui("طلب خطة")}</Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <PlanImport
+              sites={sites}
+              options={specialtyOptions}
+              existing={workPlans.map((plan) => plan.request_notes)}
+              triggerLabel="استيراد الخطط"
+              triggerVariant="outline"
+              onBatchImport={async (items) => {
+                await batchImportPlans.mutateAsync(items);
+              }}
+              apply={(siteId, plan, quantities) => {
+                const siteObj = sites.find((s) => s.id === siteId);
+                batchImportPlans.mutate([
+                  { siteId, siteName: siteObj?.name ?? plan.location, plan, quantities },
+                ]);
+              }}
+            />
+            <Button asChild className="min-h-11 shrink-0 rounded-xl">
+              <Link to="/project-plans"><Plus className="size-4" />{ui("طلب خطة")}</Link>
+            </Button>
+          </div>
         </div>
         <div className="mt-6 grid grid-cols-2 gap-2 border-t border-border pt-4 sm:grid-cols-4">
           {[
@@ -2213,7 +2282,7 @@ function PlanningPage() {
                     <p className="text-xs text-muted-foreground">{ui("راجع الكشف ثم ثبّت العنوان والملاحظات قبل الإصدار النهائي.")}</p>
                   </div>
                   {visibleManagementReviewPlans.map((plan) => (
-                    <FinalPlanDocument
+                    <ExecutivePlanSheet
                       key={plan.id}
                       plan={plan}
                       site={sites.find((site) => site.id === plan.site_id)}
@@ -2267,7 +2336,7 @@ function PlanningPage() {
                           />}
                         </div>
                       </div>
-                    </FinalPlanDocument>
+                    </ExecutivePlanSheet>
                   ))}
                 </div>
               )}
@@ -2280,7 +2349,7 @@ function PlanningPage() {
                   </div>
                   {visibleFinalPlans.map((plan) => (
                     <div key={plan.id} className="space-y-3">
-                      <FinalPlanDocument
+                      <ExecutivePlanSheet
                         plan={plan}
                         site={sites.find((site) => site.id === plan.site_id)}
                         staffSearch={finalStaffSearch}
