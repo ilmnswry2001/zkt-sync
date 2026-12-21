@@ -71,6 +71,7 @@ export const Route = createFileRoute("/_authenticated/wages")({
 });
 
 type Rate = {
+  updated_at: string;
   id: string;
   title: string;
   daily_rate: number;
@@ -88,13 +89,7 @@ type Addition = {
   description: string | null;
   employees?: AdditionEmployee | null;
 };
-type DefaultWage = {
-  title: string;
-  daily_rate: number;
-  monthly_rate: number;
-  overtime_hour_rate: number;
-};
-type RatePayload = Omit<Rate, "id">;
+type RatePayload = Omit<Rate, "id" | "updated_at">;
 type AdditionPayload = {
   employee_id: string;
   month: string;
@@ -103,39 +98,7 @@ type AdditionPayload = {
   amount: number;
 };
 
-const DEFAULT_SPECIALTY_WAGES: DefaultWage[] = [
-  { title: "إدارة وإشراف", daily_rate: 75000, monthly_rate: 1950000, overtime_hour_rate: 10000 },
-  { title: "مهندس موقع", daily_rate: 100000, monthly_rate: 2600000, overtime_hour_rate: 15000 },
-  { title: "مهندس ميكانيك", daily_rate: 80000, monthly_rate: 2100000, overtime_hour_rate: 12000 },
-  { title: "مهندس كهرباء", daily_rate: 80000, monthly_rate: 2100000, overtime_hour_rate: 12000 },
-  { title: "مهندس مدني", daily_rate: 80000, monthly_rate: 2100000, overtime_hour_rate: 12000 },
-  {
-    title: "جيولوجي / فني مختبر",
-    daily_rate: 70000,
-    monthly_rate: 1850000,
-    overtime_hour_rate: 10000,
-  },
-  { title: "فني أجهزة وتحكم", daily_rate: 65000, monthly_rate: 1700000, overtime_hour_rate: 9000 },
-  { title: "فني صيانة", daily_rate: 55000, monthly_rate: 1450000, overtime_hour_rate: 7500 },
-  { title: "لحام وفابريكيشن", daily_rate: 45000, monthly_rate: 1200000, overtime_hour_rate: 6500 },
-  { title: "سائق", daily_rate: 35000, monthly_rate: 950000, overtime_hour_rate: 5000 },
-  { title: "مشغل آلية", daily_rate: 45000, monthly_rate: 1200000, overtime_hour_rate: 6500 },
-  { title: "عامل حفر", daily_rate: 40000, monthly_rate: 1050000, overtime_hour_rate: 5500 },
-  {
-    title: "عامل خدمات / نظافة",
-    daily_rate: 28000,
-    monthly_rate: 750000,
-    overtime_hour_rate: 4000,
-  },
-  { title: "حراسة وأمن", daily_rate: 30000, monthly_rate: 800000, overtime_hour_rate: 4000 },
-  { title: "إسعاف وسلامة HSE", daily_rate: 65000, monthly_rate: 1700000, overtime_hour_rate: 9000 },
-];
-const genericWage = (title: string): DefaultWage => ({
-  title,
-  daily_rate: 30000,
-  monthly_rate: 800000,
-  overtime_hour_rate: 4000,
-});
+import { todayInBaghdad } from "@/lib/date-time";
 
 function WagesPage() {
   const qc = useQueryClient();
@@ -204,13 +167,10 @@ function WagesPage() {
 
   const saveRate = useMutation({
     mutationFn: async (d: RatePayload) => {
-      if (editing) {
-        const { error } = await supabase.from("wage_rates").update(d).eq("id", editing.id);
-        if (error) throw error;
-      } else {
-        const { error } = await supabase.from("wage_rates").insert(d);
-        if (error) throw error;
-      }
+      const { error } = await (supabase as any).rpc("approve_wage_rate", {
+        p_id: editing?.id ?? null, p_version: editing?.updated_at ?? null, p_day: todayInBaghdad(), p_values: d,
+      });
+      if (error) throw error;
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["wage-rates"] });
@@ -255,34 +215,9 @@ function WagesPage() {
     onError: (e: unknown) => toast.error(ui(formatErrorMessage(e))),
   });
 
-  const specialtyNames = Array.from(
-    new Set([...DEFAULT_SPECIALTY_WAGES.map((wage) => wage.title), ...catalog]),
-  );
+  const specialtyNames = Array.from(new Set(catalog));
   const ratesByTitle = new Map(rates.map((rate) => [rate.title.trim(), rate]));
   const missingSpecialties = specialtyNames.filter((name) => !ratesByTitle.has(name));
-  const seedDefaultRates = useMutation({
-    mutationFn: async () => {
-      const rows = missingSpecialties.map((title) => {
-        const baseline =
-          DEFAULT_SPECIALTY_WAGES.find((wage) => wage.title === title) ?? genericWage(title);
-        return {
-          ...baseline,
-          currency: "IQD",
-          notes: "أجر افتراضي ابتدائي قابل للتعديل حسب سياسة الشركة",
-        };
-      });
-      if (!rows.length) return 0;
-      const { error } = await supabase.from("wage_rates").insert(rows);
-      if (error) throw error;
-      return rows.length;
-    },
-    onSuccess: (count) => {
-      void qc.invalidateQueries({ queryKey: ["wage-rates"] });
-      toast.success((ui("تمت تهيئة أجور ") + (count) + ui(" تخصص")));
-    },
-    onError: (error: Error) => toast.error(ui(formatErrorMessage(error))),
-  });
-
   const KINDS: Record<string, string> = {
     bonus: "مكافأة",
     extra_task: "مهمة إضافية",
@@ -310,18 +245,6 @@ function WagesPage() {
             <p className="mt-1 text-sm text-muted-foreground">{ui("الأجور الافتراضية أدناه قيم ابتدائية قابلة للتعديل وفق سياسة الشركة والعقد.")}</p>
           </div>
           <div className="flex items-center gap-2">
-            {missingSpecialties.length > 0 && (
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => seedDefaultRates.mutate()}
-                disabled={seedDefaultRates.isPending}
-              >
-                {seedDefaultRates.isPending
-                  ? ui("جارٍ التهيئة...")
-                  : (ui("تهيئة ") + (missingSpecialties.length) + ui(" أجر افتراضي"))}
-              </Button>
-            )}
             <Dialog
               open={open}
               onOpenChange={(o) => {
@@ -399,7 +322,11 @@ function WagesPage() {
                     <Label>{ui("ملاحظات")}</Label>
                     <Input name="notes" defaultValue={editing?.notes ?? ""} />
                   </div>
-                  <Button type="submit" className="col-span-2">{ui("حفظ")}</Button>
+                  <label className="col-span-2 flex items-center gap-2">
+                    <input type="checkbox" required />
+                    {ui("أعتمد القيم المدخلة من تاريخ اليوم")} <bdi>{todayInBaghdad()}</bdi>
+                  </label>
+                  <Button type="submit" disabled={saveRate.isPending} className="col-span-2">{ui("اعتماد الأجر")}</Button>
                 </form>
               </DialogContent>
             </Dialog>
@@ -409,7 +336,7 @@ function WagesPage() {
           <CardContent className="border-t bg-amber-50/50 pt-4 text-sm dark:bg-amber-950/20">
             <p className="font-semibold text-amber-900 dark:text-amber-200">{ui("تخصصات بلا أجر مسجل: ")}{missingSpecialties.map(value => ui(value)).join(ui("، "))}
             </p>
-            <p className="mt-1 text-muted-foreground">{ui("اضغط زر التهيئة لإضافة أجر يومي وشهري وأجر ساعة إضافية لكل تخصص، ويمكن تعديل القيم بعد ذلك.")}</p>
+            <p className="mt-1 text-muted-foreground">{ui("راجع مقترحات جودة البيانات واعتمد الأجر بعد التحقق. إضافة التخصص لا تعتمد أجراً.")}</p>
           </CardContent>
         )}
         <CardContent>

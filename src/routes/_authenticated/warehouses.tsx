@@ -109,6 +109,12 @@ const OUT_TYPES = ["issue", "transfer_out", "tool_out", "adjust_minus"];
 
 const sel = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm";
 
+function warehouseBalance(values: unknown, id: string) {
+  if (!values || typeof values !== "object" || Array.isArray(values)) return "—";
+  const value = (values as Record<string, unknown>)[id];
+  return typeof value === "number" || typeof value === "string" ? value : 0;
+}
+
 function WarehousesPage() {
   const { user, roles, isAdmin, isHR, isCompanyManager } = useAuth();
   const canEdit =
@@ -468,7 +474,7 @@ function WarehousesPage() {
       الصنف: i.name,
       الكود: i.code ?? "",
       النوع: kindLabel(i.kind),
-      ...Object.fromEntries(shownWh.map((w) => [w.name, i.by_warehouse[w.id] ?? 0])),
+      ...Object.fromEntries(shownWh.map((w) => [w.name, warehouseBalance(i.by_warehouse, w.id)])),
       الرصيد: i.qty,
       الوحدة: i.unit,
       "سعر الوحدة": i.unit_cost,
@@ -491,7 +497,7 @@ function WarehousesPage() {
           i.name,
           i.code,
           kindLabel(i.kind),
-          ...shownWh.map((w) => i.by_warehouse[w.id] ?? 0),
+          ...shownWh.map((w) => warehouseBalance(i.by_warehouse, w.id)),
           i.qty,
           i.unit,
           money(i.unit_cost),
@@ -664,7 +670,7 @@ function WarehousesPage() {
                                   <Badge variant="outline">{kindLabel(i.kind)}</Badge>
                                 </TableCell>
                                 {shownWh.map((w) => (
-                                  <TableCell key={w.id}>{i.by_warehouse[w.id] ?? 0}</TableCell>
+                                  <TableCell key={w.id}>{warehouseBalance(i.by_warehouse, w.id)}</TableCell>
                                 ))}
                                 <TableCell
                                   className={low ? "font-bold text-destructive" : "font-bold"}

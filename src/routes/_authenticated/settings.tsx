@@ -32,7 +32,6 @@ import {
   type CatalogItem,
   type CatalogKind,
 } from "@/lib/report-catalog";
-import { getDefaultWage } from "@/lib/wage-defaults";
 import { EmployeeInactivitySettings } from "@/components/EmployeeInactivitySettings";
 
 export const Route = createFileRoute("/_authenticated/settings")({
@@ -152,14 +151,6 @@ function SettingsPage() {
         .from("report_catalog_items")
         .insert({ kind, name, sort_order: maxOrder + 10 });
       if (error) return toast.error(ui(formatErrorMessage(error)));
-      if (kind === "worker_specialty") {
-        const wage = getDefaultWage(name);
-        const { error: wageError } = await supabase.from("wage_rates").upsert(
-          { title: name, ...wage },
-          { onConflict: "title", ignoreDuplicates: true },
-        );
-        if (wageError) return toast.error((ui("تمت إضافة التخصص لكن تعذر إنشاء أجره الافتراضي: ") + (formatErrorMessage(wageError))));
-      }
     }
     setNewNames((current) => ({ ...current, [kind]: "" }));
     await refresh();

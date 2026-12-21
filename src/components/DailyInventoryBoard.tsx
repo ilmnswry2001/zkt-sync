@@ -123,15 +123,16 @@ type BoardProps = {
   date?: string;
   onDate?: (date: string) => void;
   onMatch?: (site: string) => void;
+  initialState?: Filter;
 };
-export function DailyInventoryBoard({ cost = false, date, onDate, onMatch }: BoardProps) {
+export function DailyInventoryBoard({ cost = false, date, onDate, onMatch, initialState }: BoardProps) {
   const { user } = useAuth();
   const [localDay, setLocalDay] = useState(todayInBaghdad);
   const day = date ?? localDay;
   const [project, setProject] = useState("");
   const [location, setLocation] = useState("");
   const [filters, setFilters] = useState({ project: "", location: "" });
-  const [state, setState] = useState<Filter>("all");
+  const [state, setState] = useState<Filter>(initialState ?? "all");
   const [page, setPage] = useState(0);
   const [filterOpen, setFilterOpen] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
@@ -495,6 +496,12 @@ function ReviewDetail({
     refetchOnWindowFocus: false,
   });
   const [showStock, setShowStock] = useState(false);
+  const context = useQuery({
+    queryKey: ["daily-inventory", "forecast", userId, site, day],
+    enabled: cost && detail.isSuccess,
+    retry: false,
+    queryFn: () => inventoryRpc("inventory_cost_context", { p_day: day, p_site: site }),
+  });
   const stock = useQuery({
     queryKey: ["daily-inventory", "materials", userId, site, day],
     enabled: cost && showStock,
@@ -528,7 +535,7 @@ function ReviewDetail({
       {cost && (
         <>
           <div className="grid gap-2 max-sm:[&_.erp-metric-content]:flex-row max-sm:[&_.erp-metric-content]:items-center max-sm:[&_.erp-metric-content]:justify-between max-sm:[&_.erp-metric-content]:p-3 max-sm:[&_.erp-metric-value]:m-0 max-sm:[&_.erp-metric-value]:text-base max-sm:[&_.erp-metric-content]:gap-1 max-sm:[&_.erp-metric-rule]:hidden sm:grid-cols-3">
-            <MetricCard title={ui("كلفة جرد الأفراد")} value={money(data.amount)} tone="primary" />
+            <MetricCard title={ui("حساب الجرد الحالي قبل التثبيت")} value={money(data.amount)} tone="primary" />
             <MetricCard
               title={ui("كلفة كميات CTR بنفس الأجر")}
               value={money(data.reference_amount)}
@@ -599,6 +606,21 @@ function ReviewDetail({
           </p>
         </>
       )}
+      {cost && <section className="space-y-2 rounded-xl border p-3">
+        <h4 className="font-semibold">{ui("كلفة الأفراد · دينار عراقي")}</h4>
+        {context.error ? <StateNotice error={context.error} retry={() => void context.refetch()} /> :
+          !context.data ? <p role="status">{ui("جارٍ تحميل التوقع…")}</p> : <>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <MetricCard title={ui("آخر مبلغ مُعتمد لهذا اليوم")} value={context.data.approved == null ? ui("لا اعتماد") : money(context.data.approved)} />
+              <MetricCard title={ui("توقع كميات CTR المتبقية")} value={context.data.remaining == null ? ui("غير مكتمل") : money(context.data.remaining)} />
+            </div>
+            {data.state !== "approved" && context.data.approved != null && <p className="text-destructive">{ui("المبلغ السابق يخص نسخة أقدم. الجرد الحالي غير معتمد.")}</p>}
+            <p className="text-sm text-muted-foreground">{ui("التوقع يشمل كميات CTR المسجلة بأجور يومية موثقة فقط، ولا يدخل في المبلغ المعتمد.")}</p>
+            {context.data.finish == null ? ui("تاريخ نهاية المشروع غير محدد") :
+              context.data.start > context.data.finish ? ui("لا أيام مستقبلية متبقية") :
+              <p className="text-sm"><bdi>{context.data.start} – {context.data.finish}</bdi> · {ui("أيام بلا CTR")} {context.data.missing_days} · {ui("بنود يومية بلا تسعير موثّق")} {context.data.missing_prices}</p>}
+          </>}
+      </section>}
       <WorkforceTable items={data.items} cost={cost} state={data.state} />
       {cost && data.items.length > 0 && (
         <p className="text-xs leading-5 text-muted-foreground">

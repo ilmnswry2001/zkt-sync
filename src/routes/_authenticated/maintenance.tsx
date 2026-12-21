@@ -99,6 +99,8 @@ type FormPart = {
 };
 
 type FormState = {
+  writeId: string;
+  version: string | null;
   id: string | null;
   recordNo: string;
   entityId: string;
@@ -313,6 +315,8 @@ function MaintenancePage() {
   );
 
   const emptyForm = (recordNo: string, date: string): FormState => ({
+    writeId: crypto.randomUUID(),
+    version: null,
     id: null,
     recordNo,
     entityId: "",
@@ -350,6 +354,8 @@ function MaintenancePage() {
     }));
     setForm({
       id: record.id,
+      writeId: record.id,
+      version: record.updated_at,
       recordNo: record.record_no,
       entityId: record.machinery_id ?? record.vehicle_id ?? record.equipment_id ?? "",
       typeId: record.maintenance_type_id ?? "",
@@ -396,6 +402,8 @@ function MaintenancePage() {
   );
   const formTotal = (Number(form.labor) || 0) + partsTotal;
 
+  const [uploads] = useState(() => new WeakMap<File, Awaited<ReturnType<typeof uploadMaintenanceAttachment>>>());
+  const [uploadState, setUploadState] = useState("");
   const saveRecord = useMutation({
     mutationFn: async () => {
       if (!form.entityId) throw new Error("اختر الجهة التي تمت لها الصيانة");
@@ -421,22 +429,6 @@ function MaintenancePage() {
         next_maintenance_date: form.nextDate || null,
         notes: form.notes.trim() || null,
       };
-      let recordId = form.id;
-      if (recordId) {
-        const { error } = await (supabase as any)
-          .from("maintenance_records")
-          .update(base)
-          .eq("id", recordId);
-        if (error) throw error;
-      } else {
-        const { data, error } = await (supabase as any)
-          .from("maintenance_records")
-          .insert({ ...base, record_no: form.recordNo, created_by: user?.id ?? null })
-          .select("id")
-          .single();
-        if (error) throw error;
-        recordId = data.id;
-      }
       const parts = form.parts
         .filter((part) => part.part_name.trim())
         .map((part) => ({
@@ -446,25 +438,21 @@ function MaintenancePage() {
           unit_cost: Number(part.unit_cost) || 0,
           line_total: (Number(part.quantity) || 0) * (Number(part.unit_cost) || 0),
         }));
-      const { error: partsError } = await (supabase as any).rpc(
-        "replace_maintenance_record_parts",
-        {
-        _record_id: recordId,
-        _parts: parts,
-        },
-      );
-      if (partsError) throw partsError;
+      const files = [];
       for (const file of form.newFiles) {
-        const uploaded = await uploadMaintenanceAttachment(file, form.recordNo);
-        const { error } = await (supabase as any).from("maintenance_record_attachments").insert({
-          record_id: recordId,
-          file_url: uploaded.url,
-          file_path: uploaded.path,
-          file_type: file.type,
-        });
-        if (error) throw error;
+        setUploadState(ui("رفع المرفقات") + " " + (files.length + 1) + "/" + form.newFiles.length);
+        const uploaded = uploads.get(file) ?? await uploadMaintenanceAttachment(file, form.recordNo);
+        uploads.set(file, uploaded);
+        files.push({ ...uploaded, mime: file.type });
       }
+      setUploadState(ui("حفظ الأمر والقطع"));
+      const { error } = await (supabase as any).rpc("save_maintenance_bundle", {
+        p_id: form.writeId, p_version: form.version, p_header: { ...base, record_no: form.recordNo },
+        p_parts: parts, p_files: files,
+      });
+      if (error) throw error;
     },
+    onSettled: () => setUploadState(""),
     onSuccess: async () => {
       toast.success(ui("تم حفظ سجل الصيانة"));
       setFormOpen(false);
@@ -1125,7 +1113,7 @@ function MaintenancePage() {
           <div className="mt-4 flex justify-end gap-2 border-t pt-4">
             <Button variant="outline" onClick={() => setFormOpen(false)}>{ui("إلغاء")}</Button>
             <Button onClick={() => saveRecord.mutate()} disabled={saveRecord.isPending}>
-              <Save className="ml-2 h-4 w-4" /> {saveRecord.isPending ? ui("جارٍ الحفظ…") : ui("حفظ السجل")}
+              <Save className="ml-2 h-4 w-4" /> {saveRecord.isPending ? uploadState || ui("جارٍ الحفظ…") : saveRecord.isError ? ui("إعادة محاولة الحفظ") : ui("حفظ السجل")}
             </Button>
           </div>
         </DialogContent>

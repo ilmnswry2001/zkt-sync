@@ -69,6 +69,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { getDefaultWage } from "@/lib/wage-defaults";
+import { PlanCourseRules } from "@/components/PlanCourseRules";
 import {
   appendStaffEmployee,
   normalizeStaffAssignments,
@@ -707,10 +708,13 @@ function PlanningPage() {
     staleTime: 0,
     refetchOnMount: "always",
     queryFn: async () => {
+      const { data: catalog, error: catalogError } = await supabase.from("report_catalog_items")
+        .select("name").eq("kind", "worker_specialty").eq("is_archived", false);
+      if (catalogError) throw catalogError;
       const { data, error } = await supabase.from("wage_rates").select("title").order("title");
       if (error) throw error;
       return Array.from(
-        new Set((data ?? []).map((item: any) => String(item.title ?? "").trim()).filter(Boolean)),
+        new Set([...(data ?? []).map(item => item.title.trim()), ...(catalog ?? []).map(item => item.name.trim())].filter(Boolean)),
       );
     },
   });
@@ -1626,6 +1630,7 @@ function PlanningPage() {
               {(workPlansQuery.error as any).message ?? ui("تحقق من الاتصال بقاعدة البيانات")}
             </div>
           )}
+          {user && workflowPermissions.data?.planning_member && workflowPermissions.data.can_approve && <PlanCourseRules userId={user.id} />}
           {workflowPermissions.isError && (
             <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/40 p-3 text-sm">
               <span>{ui("تعذر تحميل صلاحيات إجراءات الخطة.")}</span>

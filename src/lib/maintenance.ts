@@ -67,6 +67,7 @@ export type MaintenanceAttachment = {
 };
 
 export type MaintenanceRecord = {
+  updated_at: string;
   id: string;
   record_no: string;
   record_type: RecordType;
