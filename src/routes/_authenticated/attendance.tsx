@@ -55,7 +55,8 @@ import { getDefaultWage } from "@/lib/wage-defaults";
 import { PlanBiometricMatch, type BiometricMatchResults } from "@/components/PlanBiometricMatch";
 
 export const Route = createFileRoute("/_authenticated/attendance")({
-  validateSearch: (search: Record<string,unknown>): {workshop?:string;site?:string;date?:string;publish?:boolean} => ({
+  validateSearch: (search: Record<string,unknown>): {workshop?:string;site?:string;date?:string;publish?:boolean;exception?:"returned"|"missing"|"incomplete"} => ({
+    exception: search.exception === "returned" || search.exception === "missing" || search.exception === "incomplete" ? search.exception : undefined,
     workshop: typeof search.workshop==="string" ? search.workshop : undefined,
     site: typeof search.site==="string" ? search.site : undefined,
     date: typeof search.date === "string" && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(search.date) ? search.date : undefined,
@@ -913,7 +914,7 @@ function AttendancePage() {
       {activeTab === "inventory" ? (
         <DailyWorkshopInventory initialWorkshopId={search.workshop} />
       ) : activeTab === "publish" && !publishSite ? (
-        <DailyInventoryBoard date={date} onDate={setPublishDate} onMatch={setPublishSite} />
+        <DailyInventoryBoard initialState={search.exception} date={date} onDate={setPublishDate} onMatch={setPublishSite} />
       ) : activeTab === "publish" ? (
         <Card className="border-primary/20">
           <CardHeader>

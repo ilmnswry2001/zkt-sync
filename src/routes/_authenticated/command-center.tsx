@@ -1,5 +1,6 @@
 import { direction, displayLocale, ui } from "@/lib/ui-language";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, redirect, Link } from "@tanstack/react-router";
+import { inventoryRpc } from "@/lib/daily-inventory";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -83,7 +84,7 @@ export const Route = createFileRoute("/_authenticated/command-center")({
 });
 
 function CommandCenter() {
-  const { isAdmin, isHR, isCompanyManager, roles, user, permissionsLoading } = useAuth();
+  const { isAdmin, isHR, isCompanyManager, roles, user, permissionsLoading, canAccessSection } = useAuth();
   const queryClient = useQueryClient();
   const canView =
     isAdmin ||
@@ -136,6 +137,16 @@ function CommandCenter() {
     return () => document.removeEventListener("fullscreenchange", syncFullscreen);
   }, []);
 
+  const showInbox = canView && canAccessSection("/attendance") && !!user && !permissionsLoading && !kiosk;
+  const inbox = useQuery({
+    queryKey: ["daily-inventory", "exceptions", user?.id, today],
+    enabled: showInbox,
+    retry: false,
+    refetchInterval: autoRefresh ? 60_000 : false,
+    queryFn: () => inventoryRpc("daily_inventory_board", {
+      p_day: today, p_cost: false, p_project: "", p_location: "", p_state: "all", p_page: 0,
+    }),
+  });
   const boardQuery = useQuery({
     queryKey: ["command-center", today],
     enabled: canView,
@@ -472,6 +483,25 @@ function CommandCenter() {
         </div>
       </header>
 
+      {showInbox && <section className="rounded-2xl border border-slate-700 bg-slate-900 p-4">
+        <h2 className="font-bold">{ui("وارد استثناءات تقارير المواقع")} · <bdi>{today}</bdi></h2>
+        {inbox.isError ? <Button variant="outline" onClick={() => void inbox.refetch()}>{ui("تعذّر تحميل الوارد · إعادة المحاولة")}</Button>
+          : !inbox.data ? <p role="status">{ui("جارٍ التحميل…")}</p>
+          : <div className="mt-3 grid gap-2 sm:grid-cols-3">
+            {(["returned","incomplete","missing"] as const).map(state => {
+              const count = inbox.data.counts[state];
+              if (!count) return null;
+              return <Link key={state} to="/attendance" search={{date: today, publish:true, exception:state}}
+                className="rounded-xl border border-amber-300/30 bg-amber-300/5 p-3 hover:bg-amber-300/10 focus-visible:ring-2">
+                <strong className="text-amber-200">{ui(state==="returned" ? "مُعاد للتصحيح" : state==="missing" ? "لم يُرفع" : "بيانات ناقصة")} · {count}</strong>
+                <p className="my-1 text-sm">{ui(state==="incomplete" ? "إداري الموقع والتخطيط" : "إداري الموقع")}</p>
+                <span className="text-sm text-cyan-200">{ui(state==="returned" ? "مراجعة سبب الإرجاع" : "فتح التقارير المعنية")}</span>
+              </Link>;
+            })}
+            {!inbox.data.counts.all ? ui("لا توجد مواقع ضمن نطاقك") :
+              !inbox.data.counts.returned && !inbox.data.counts.incomplete && !inbox.data.counts.missing && ui("لا تقارير ناقصة أو معادة")}
+          </div>}
+      </section>}
       {boardQuery.error && (
         <div
           role="alert"

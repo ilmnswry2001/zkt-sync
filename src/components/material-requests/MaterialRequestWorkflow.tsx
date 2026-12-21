@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, FileDown, Plus, Search, Send, SlidersHorizontal, X } from "lucide-react";
 import * as XLSX from "xlsx";
 import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -66,8 +67,8 @@ const STATUS_LABELS: Record<string, string> = {
   pending_procurement: "بانتظار المشتريات",
   purchasing: "قيد الشراء",
   pending_receipt: "بانتظار الاستلام",
-  partially_received: "مستلم جزئياً",
-  received: "مكتمل الاستلام",
+  partially_received: "توريد جزئي",
+  received: "اكتمل التوريد",
   closed: "مغلق",
   cancelled: "ملغى",
 };
@@ -636,8 +637,10 @@ function RequestList({ stage, requests, workById, options, actor, canCreate, can
             <div className="grid gap-2 sm:grid-cols-3">
               <MiniStat label={ui("مطلوب أصلاً")} values={quantitiesByUnit(request.items, "original_qty")} />
               <MiniStat label={ui("مصروف من المخزن")} values={quantitiesByUnit(request.items, "issue_qty")} />
-              <MiniStat label={ui("مستلم فعلياً")} values={quantitiesByUnit(request.items, "received_qty")} />
+              <MiniStat label={ui("وارد للمخزن")} values={quantitiesByUnit(request.items, "received_qty")} />
             </div>
+            {request.items.some(item => Number(item.issue_qty) > 0 || Number(item.received_qty) > 0) &&
+              <DeliveryPanel id={request.id} actor={actor?.user_id} />}
             <div className="space-y-2">
               {request.items.map((item) => (
                 <RequestLine key={item.id} request={request} item={item} receipts={request.receipts as RequestReceipt[]} />
@@ -690,6 +693,73 @@ function QuantityBreakdown({ values }: { values: UnitTotals }) {
 function MiniStat({ label, values }: { label: string; values: UnitTotals }) {
   return <div className="flex flex-wrap justify-between gap-x-2 gap-y-1 border-b py-1.5 text-xs">
     <span className="text-muted-foreground">{ui(label)}</span><QuantityBreakdown values={values} />
+  </div>;
+}
+
+type DeliveryLot = {
+  source_id: string; label: string; unit: string; central: number; transit: number;
+  delivered: number; can_send: boolean; can_confirm: boolean;
+};
+
+function DeliveryPanel({ id, actor }: { id: string; actor?: string | null }) {
+  const [open, setOpen] = useState(false);
+  const lots = useQuery({
+    queryKey: ["material-delivery", actor, id], enabled: open,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).rpc("material_delivery_lines", { p_request: id });
+      if (error) throw error;
+      return data as DeliveryLot[];
+    },
+  });
+  return <details onToggle={e => setOpen(e.currentTarget.open)} className="rounded-lg border p-3">
+    <summary className="cursor-pointer font-semibold">{ui("التسليم للموقع أو الورشة")}</summary>
+    {open && (lots.isError ? <Button variant="outline" onClick={() => void lots.refetch()}>{ui("تعذّر التحميل · إعادة المحاولة")}</Button>
+      : !lots.data ? ui("جارٍ التحميل…") : !lots.data.length ? ui("لا يوجد سجل تتبع للتسليم لهذه الدفعات")
+      : lots.data.map((lot, index) => <div className="mt-3 space-y-2 border-t pt-2" key={lot.source_id}>
+        <strong>{lot.label} · {ui("دفعة")} {index + 1} · {lot.unit}</strong>
+        <div className="flex flex-wrap gap-2">
+          <Badge variant="outline">{ui("بالمخزن")} {lot.central}</Badge>
+          <Badge variant="secondary">{ui("قيد النقل")} {lot.transit}</Badge>
+          <Badge variant="outline" className="border-primary/30 bg-primary/5 text-primary">{ui("وصل بتأكيد مقدم الطلب")} {lot.delivered}</Badge>
+        </div>
+        {[true,false].map(send => {
+          const available = send ? lot.central : lot.transit;
+          return available > 0 && (send ? lot.can_send : lot.can_confirm) &&
+            <DeliveryAction key={String(send)+":"+available} id={id} lot={lot} send={send}
+              available={available} refresh={lots.refetch} />;
+        })}
+      </div>))}
+  </details>;
+}
+
+function DeliveryAction({ id, lot, send, available, refresh }: {
+  id: string; lot: DeliveryLot; send: boolean; available: number; refresh: () => Promise<unknown>;
+}) {
+  const [amount,setAmount] = useState("");
+  const [busy,setBusy] = useState(false);
+  const token = useRef("");
+  const label = send ? ui("إرسال من المخزن") : ui("تأكيد وصول الكمية");
+  const submit = async () => {
+    if (busy) return;
+    setBusy(true);
+    token.current ||= crypto.randomUUID();
+    try {
+      const { error } = await (supabase as any).rpc("record_material_delivery", {
+        p_request: id, p_source: lot.source_id, p_send: send, p_qty: Number(amount),
+        p_expected: available, p_token: token.current,
+      });
+      if (error) throw error;
+      toast.success(ui("تم تسجيل الحركة"));
+      await refresh();
+    } catch (error) { toast.error(formatErrorMessage(error)); }
+    finally { setBusy(false); }
+  };
+  return <div className="flex flex-wrap gap-2">
+    <Input className="w-28" type="number" step="0.001" min="0.001" max={available}
+      aria-label={label+" · "+lot.label} disabled={busy} value={amount}
+      onChange={e => { token.current=""; setAmount(e.target.value); }} />
+    <Button type="button" disabled={busy || !(Number(amount)>0 && Number(amount)<=available)}
+      onClick={() => void submit()}>{label}</Button>
   </div>;
 }
 

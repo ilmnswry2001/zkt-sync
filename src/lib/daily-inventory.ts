@@ -65,6 +65,10 @@ export interface InventoryDetail {
   }[];
 }
 type Results = {
+  inventory_cost_context: {
+    start: string; finish: string | null; remaining: number | null; approved: number | null;
+    missing_days: number; missing_prices: number;
+  };
   daily_inventory_board: { counts: Record<Filter, number>; total: number; rows: InventoryRow[] };
   daily_inventory_detail: InventoryDetail;
   decide_daily_inventory: number;

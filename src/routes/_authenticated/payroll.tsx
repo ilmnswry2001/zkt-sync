@@ -466,7 +466,7 @@ function PayrollPage() {
     );
   });
   const total = rows.reduce((sum, row) => sum + row.total, 0);
-  const payrollRun = query.data?.payrollRun as { id: string; status: string; approved_by: string | null; payment_method: string | null; payment_reference: string | null } | null | undefined;
+  const payrollRun = query.data?.payrollRun as { id: string; updated_at: string; status: string; approved_by: string | null; payment_method: string | null; payment_reference: string | null } | null | undefined;
   const actorQuery = useQuery({
     queryKey: ["payroll-actor"],
     queryFn: async () => {
@@ -588,14 +588,6 @@ function PayrollPage() {
     mutationFn: async (action: "draft" | "review" | "approve" | "pay") => {
       const { data: auth } = await supabase.auth.getUser();
       if (!auth.user) throw new Error("انتهت جلسة الدخول");
-      const runPayload: Record<string, unknown> = {};
-      if (action === "draft" || action === "review") {
-        runPayload.month = `${month}-01`;
-        runPayload.total_amount = total;
-      }
-      if (!payrollRun && (action === "draft" || action === "review")) runPayload.created_by = auth.user.id;
-      if (action === "review") runPayload.reviewed_by = auth.user.id;
-      if (action === "approve") { runPayload.status = "approved"; runPayload.approved_by = auth.user.id; }
       if (action === "pay") {
         const reference=window.prompt(ui("رقم مرجع التحويل أو سند الصرف (اختياري)"));
         if(reference===null) return;
@@ -603,36 +595,26 @@ function PayrollPage() {
         if(error) throw error;
         return;
       }
-      let runId = payrollRun?.id;
-      if (runId) {
-        const { error } = await (supabase as any).from("payroll_runs").update(runPayload).eq("id", runId);
+      if (action === "approve") {
+        const { error } = await (supabase as any).from("payroll_runs")
+          .update({ status: "approved", approved_by: auth.user.id }).eq("id", payrollRun!.id)
+          .eq("status", "review").eq("updated_at", payrollRun!.updated_at).select("id").single();
         if (error) throw error;
-      } else {
-        const { data, error } = await (supabase as any).from("payroll_runs").insert({ ...runPayload, status: "draft" }).select("id").single();
-        if (error) throw error;
-        runId = data.id;
+        return;
       }
-      if (action === "draft" || action === "review") {
-        const { error: deleteError } = await (supabase as any).from("payroll_run_lines").delete().eq("payroll_run_id", runId);
-        if (deleteError) throw deleteError;
-        if (rows.length) {
           const lines = rows.map((row) => ({
-            payroll_run_id: runId, employee_id: row.employee.id,
+            employee_id: row.employee.id,
             base_amount: row.payroll.basePay, overtime_hours: row.payroll.overtimeHours,
             overtime_amount: row.payroll.overtimePay, additions_amount: row.additions,
             deductions_amount: row.deductions, advance_deduction: row.advanceDeduction,
             net_amount: row.total,
             calculation_snapshot: { summary: row.summary, payType: row.payType, penaltyIds: row.penalties.map((item) => item.id), wage:row.wage, advanceAllocations:row.advanceAllocations },
           }));
-          const { error } = await (supabase as any).from("payroll_run_lines").insert(lines);
-          if (error) throw error;
-        }
-      }
-      if (action === "review") {
-        const { error } = await (supabase as any).from("payroll_runs").update({ status: "review" }).eq("id", runId);
-        if (error) throw error;
-      }
-
+      const { error } = await (supabase as any).rpc("save_payroll_draft", {
+        p_month: month + "-01", p_run: payrollRun?.id ?? null,
+        p_version: payrollRun?.updated_at ?? null, p_review: action === "review", p_lines: lines,
+      });
+      if (error) throw error;
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["payroll", month] });

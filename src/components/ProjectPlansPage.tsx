@@ -312,10 +312,13 @@ export default function PlanningPage({ userId }: { userId: string }) {
     staleTime: 0,
     refetchOnMount: "always",
     queryFn: async () => {
+      const { data: catalog, error: catalogError } = await supabase.from("report_catalog_items")
+        .select("name").eq("kind", "worker_specialty").eq("is_archived", false);
+      if (catalogError) throw catalogError;
       const { data, error } = await supabase.from("wage_rates").select("title").order("title");
       if (error) throw error;
       return Array.from(
-        new Set((data ?? []).map((item: any) => String(item.title ?? "").trim()).filter(Boolean)),
+        new Set([...(data ?? []).map(item => item.title.trim()), ...(catalog ?? []).map(item => item.name.trim())].filter(Boolean)),
       );
     },
   });
