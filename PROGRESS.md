@@ -344,3 +344,7 @@ Electronic forms register, filters, status timeline and three print layouts insp
 
 ## SQL-Comprehensive-Employees
 - Followed ERP_WORKFLOW.md. Packaged personnel register verification and installation SQL with Arabic instructions. Both file hashes match their sources. Reviewed diff and whitespace. No database execution or deployment.
+
+## إدارة الوقود — تدقيق الوصولات ومعاينة الطباعة
+- اتبعت ERP_WORKFLOW.md. أضفت فلترة النواقص والتحديد ومعاينة A4 الفردية والجماعية بتأييدات ورقية فقط. لا تغيير لقاعدة البيانات أو صلاحيات الاعتماد.
+- اختبرت واجهة FuelPage بمصدر وهمي لوصلين، صفر مقابل قراءة مفقودة، وتغيّر الإجمالي من 24 إلى 12 لتراً والتحديد وفصل الصفحات وRTL على عرض 390 وسطح المكتب. لم أختبر طابعة فعلية أو قاعدة حية. نجح tsc مع مسارات معزولة لإصداري exceljs وpdfjs-dist المطابقين بعد فقدهما في التثبيت المحلي.
