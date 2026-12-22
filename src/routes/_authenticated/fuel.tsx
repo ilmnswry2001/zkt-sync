@@ -5,7 +5,7 @@ import { formatErrorMessage } from "@/lib/error-message";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import type { CSSProperties } from "react";
+import { DocumentPrintPreview } from "@/components/DocumentPrintPreview";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
@@ -140,13 +140,6 @@ async function uploadFuelReceipt(file: File, voucherNo: string) {
   return `storage://fuel-receipts/${path}`;
 }
 
-const printCell: CSSProperties = {
-  padding: "8px 10px",
-  border: "1px solid #cbd5e1",
-  textAlign: "right",
-  verticalAlign: "top",
-};
-
 function FuelPage() {
   const client = useQueryClient();
   const { user } = useAuth();
@@ -226,17 +219,29 @@ function FuelPage() {
     });
   }, [vouchersQuery.data, fuelTypeFilter, vehicleFilter, stationFilter, search, vehicleById, driverById]);
 
+  const [previewRows, setPreviewRows] = useState<Voucher[]>([]);
+  const [selection, setSelection] = useState<string[]>([]);
+  const [missing, setMissing] = useState("all");
+  const visible = useMemo(() => filteredVouchers.filter(v =>
+    missing === "meter" ? v.odometer_reading == null :
+    missing === "receipt" ? !v.receipt_image_url : true
+  ), [filteredVouchers, missing]);
+  const selected = visible.filter(v => selection.includes(v.id));
+  useEffect(() => {
+    setSelection([]);
+  }, [month, fuelTypeFilter, vehicleFilter, stationFilter, search, missing]);
+
   const stats = useMemo(() => {
-    const totalLiters = filteredVouchers.reduce((sum, row) => sum + Number(row.liters || 0), 0);
-    const dieselLiters = filteredVouchers
+    const totalLiters = visible.reduce((sum, row) => sum + Number(row.liters || 0), 0);
+    const dieselLiters = visible
       .filter((row) => row.fuel_type === "diesel")
       .reduce((sum, row) => sum + Number(row.liters || 0), 0);
-    const gasolineLiters = filteredVouchers
+    const gasolineLiters = visible
       .filter((row) => row.fuel_type === "gasoline")
       .reduce((sum, row) => sum + Number(row.liters || 0), 0);
-    const totalCost = filteredVouchers.reduce((sum, row) => sum + Number(row.total_cost || 0), 0);
-    return { totalLiters, dieselLiters, gasolineLiters, totalCost, count: filteredVouchers.length };
-  }, [filteredVouchers]);
+    const totalCost = visible.reduce((sum, row) => sum + Number(row.total_cost || 0), 0);
+    return { totalLiters, dieselLiters, gasolineLiters, totalCost, count: visible.length };
+  }, [visible]);
 
   const [open, setOpen] = useState(false);
   const [voucherNo, setVoucherNo] = useState("");
@@ -251,7 +256,7 @@ function FuelPage() {
   const [notes, setNotes] = useState("");
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
-  const [printVoucher, setPrintVoucher] = useState<Voucher | null>(null);
+
 
   const total = useMemo(() => {
     const litersNumber = Number(liters);
@@ -351,11 +356,6 @@ function FuelPage() {
     onError: (error: Error) => toast.error((ui("تعذر حذف الوصل: ") + (formatErrorMessage(error)))),
   });
 
-  const handlePrint = (voucher: Voucher) => {
-    setPrintVoucher(voucher);
-    window.setTimeout(() => window.print(), 150);
-  };
-
   const workspaceName = readWorkspaceName();
 
   return (
@@ -379,7 +379,7 @@ function FuelPage() {
             onChange={(event) => setMonth(event.target.value)}
             className="w-44"
           />
-          <Badge variant="secondary">{filteredVouchers.length}{ui(" وصل")}</Badge>
+          <Badge variant="secondary">{visible.length}{ui(" وصل")}</Badge>
         </div>
         <Button
           onClick={() => {
@@ -478,7 +478,24 @@ function FuelPage() {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-muted/20 p-3">
+            <span className="text-sm font-semibold">{ui("تدقيق الوصولات")}</span>
+            {[
+              ["all", ui("الكل"), filteredVouchers.length],
+              ["receipt", ui("بلا مرفق"), filteredVouchers.filter(v => !v.receipt_image_url).length],
+              ["meter", ui("بلا قراءة عداد"), filteredVouchers.filter(v => v.odometer_reading == null).length],
+            ].map(([key, label, count]) => (
+              <Button key={key} size="sm" variant={missing === key ? "default" : "outline"}
+                className="rounded-full" aria-pressed={missing === key} onClick={() => setMissing(String(key))}>
+                {label} · {count}
+              </Button>
+            ))}
+            <Button className="ms-auto" disabled={!selected.length || vouchersQuery.isError}
+              onClick={() => setPreviewRows(selected)}>
+              <Printer className="size-4" /> {ui("معاينة المحدد")} ({selected.length})
+            </Button>
+          </div>
+          <div className="max-h-[65vh] overflow-auto">
             {vouchersQuery.isError ? (
               <p className="p-8 text-center text-destructive">{ui("تعذر تحميل وصولات الوقود: ")}{(vouchersQuery.error as Error).message}
               </p>
@@ -486,8 +503,14 @@ function FuelPage() {
               <p className="p-8 text-center text-muted-foreground">{ui("جارٍ تحميل الوصولات…")}</p>
             ) : (
               <table className="w-full min-w-[1050px] text-sm">
-                <thead>
+                <thead className="sticky top-0 z-10 bg-card">
                   <tr className="border-b bg-muted/40 text-right">
+                    <th className="p-3">
+                      <input type="checkbox" aria-label={ui("تحديد الوصولات الظاهرة")} disabled={!visible.length}
+                        checked={visible.length > 0 && selected.length === visible.length}
+                        ref={el => { if (el) el.indeterminate = selected.length > 0 && selected.length < visible.length; }}
+                        onChange={event => setSelection(event.target.checked ? visible.map(v => v.id) : [])} />
+                    </th>
                     <th className="p-3">{ui("رقم الوصل")}</th>
                     <th className="p-3">{ui("التاريخ")}</th>
                     <th className="p-3">{ui("المركبة")}</th>
@@ -502,11 +525,17 @@ function FuelPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredVouchers.map((voucher) => {
+                  {visible.map((voucher) => {
                     const vehicle = vehicleById.get(voucher.vehicle_id);
                     const driverName = driverById.get(voucher.driver_id ?? "")?.full_name;
                     return (
-                      <tr key={voucher.id} className="border-b">
+                      <tr key={voucher.id} className="border-b hover:bg-muted/40 has-[:checked]:bg-primary/10">
+                        <td className="p-3">
+                          <input type="checkbox" aria-label={ui("تحديد وصل ") + voucher.voucher_no}
+                            checked={selection.includes(voucher.id)}
+                            onChange={() => setSelection(ids => ids.includes(voucher.id)
+                              ? ids.filter(id => id !== voucher.id) : [...ids, voucher.id])} />
+                        </td>
                         <td className="p-3 font-mono text-xs">{voucher.voucher_no}</td>
                         <td className="p-3 whitespace-nowrap">{dateLabel(voucher.voucher_date)}</td>
                         <td className="p-3">
@@ -523,7 +552,7 @@ function FuelPage() {
                         <td className="p-3 tabular-nums">{money(voucher.price_per_liter)}{ui(" د.ع")}</td>
                         <td className="p-3 font-semibold tabular-nums">{money(voucher.total_cost)}{ui(" د.ع")}</td>
                         <td className="p-3 tabular-nums">
-                          {voucher.odometer_reading === null ? "—" : ((Number(voucher.odometer_reading).toLocaleString()) + ui(" كم"))}
+                          {voucher.odometer_reading == null ? <Badge variant="outline">{ui("بلا قراءة")}</Badge> : ((Number(voucher.odometer_reading).toLocaleString()) + ui(" كم"))}
                         </td>
                         <td className="p-3">
                           {voucher.receipt_image_url ? (
@@ -535,8 +564,8 @@ function FuelPage() {
                               />
                             </a>}</PrivateStorageMedia>
                           ) : (
-                            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                              <ImageIcon className="h-4 w-4" />{ui(" لا يوجد")}</span>
+                            <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-xs text-amber-800 dark:text-amber-300">
+                              <ImageIcon className="h-4 w-4" />{ui(" بلا مرفق")}</span>
                           )}
                         </td>
                         <td className="p-3">
@@ -544,8 +573,8 @@ function FuelPage() {
                             <Button
                               size="icon"
                               variant="ghost"
-                              aria-label={(ui("طباعة وصل ") + (voucher.voucher_no))}
-                              onClick={() => handlePrint(voucher)}
+                              aria-label={(ui("معاينة وطباعة وصل ") + (voucher.voucher_no))}
+                              onClick={() => setPreviewRows([voucher])}
                             >
                               <Printer className="h-4 w-4" />
                             </Button>
@@ -567,8 +596,8 @@ function FuelPage() {
                 </tbody>
               </table>
             )}
-            {!vouchersQuery.isLoading && filteredVouchers.length === 0 && (
-              <p className="p-8 text-center text-muted-foreground">{ui("لا توجد وصولات وقود لهذا الشهر.")}</p>
+            {!vouchersQuery.isLoading && !vouchersQuery.isError && visible.length === 0 && (
+              <p className="p-8 text-center text-muted-foreground">{ui("لا توجد وصولات مطابقة للفلاتر.")}</p>
             )}
           </div>
         </CardContent>
@@ -714,73 +743,47 @@ function FuelPage() {
         </DialogContent>
       </Dialog>
 
-      {printVoucher && (
-        <div className="fuel-voucher-print" dir={direction()}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "2px solid #0f172a", paddingBottom: 12 }}>
-            <div>
-              <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>{workspaceName}</h1>
-              <p style={{ margin: "4px 0 0", fontSize: 12 }}>{ui("سند صرف وقود")}</p>
-            </div>
-            <div style={{ textAlign: "left", fontSize: 12, lineHeight: 1.7 }}>
-              <p style={{ margin: 0 }}>{ui("رقم الوصل: ")}<b>{printVoucher.voucher_no}</b></p>
-              <p style={{ margin: 0 }}>{ui("التاريخ: ")}<b>{dateLabel(printVoucher.voucher_date)}</b></p>
-            </div>
-          </div>
-          <table style={{ width: "100%", marginTop: 16, borderCollapse: "collapse", fontSize: 13 }}>
-            <tbody>
-              <tr>
-                <td style={printCell}>{ui("المركبة")}</td>
-                <td style={printCell}>
-                  {vehicleById.get(printVoucher.vehicle_id)?.name ?? "—"} ·{" "}
-                  {vehicleById.get(printVoucher.vehicle_id)?.vehicle_no ?? ""}
-                </td>
-              </tr>
-              <tr>
-                <td style={printCell}>{ui("السائق")}</td>
-                <td style={printCell}>{driverById.get(printVoucher.driver_id ?? "")?.full_name ?? "—"}</td>
-              </tr>
-              <tr>
-                <td style={printCell}>{ui("نوع الوقود")}</td>
-                <td style={printCell}>{fuelLabel(printVoucher.fuel_type)}</td>
-              </tr>
-              <tr>
-                <td style={printCell}>{ui("الكمية")}</td>
-                <td style={printCell}>{Number(printVoucher.liters).toLocaleString()}{ui(" لتر")}</td>
-              </tr>
-              <tr>
-                <td style={printCell}>{ui("سعر اللتر")}</td>
-                <td style={printCell}>{money(printVoucher.price_per_liter)}{ui(" د.ع")}</td>
-              </tr>
-              <tr>
-                <td style={printCell}>{ui("الإجمالي")}</td>
-                <td style={printCell}>
-                  <b>{money(printVoucher.total_cost)}{ui(" د.ع")}</b>
-                </td>
-              </tr>
-              <tr>
-                <td style={printCell}>{ui("قراءة العداد")}</td>
-                <td style={printCell}>
-                  {printVoucher.odometer_reading === null ? "—" : ((Number(printVoucher.odometer_reading).toLocaleString()) + ui(" كم"))}
-                </td>
-              </tr>
-              <tr>
-                <td style={printCell}>{ui("محطة التعبئة / المستودع")}</td>
-                <td style={printCell}>{printVoucher.fuel_station || "—"}</td>
-              </tr>
-              <tr>
-                <td style={printCell}>{ui("ملاحظات")}</td>
-                <td style={printCell}>{printVoucher.notes || "—"}</td>
-              </tr>
-            </tbody>
-          </table>
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 24, marginTop: 56 }}>
-            {["توقيع السائق", "توقيع المستلم", "توقيع المخوّل"].map((label) => (
-              <div key={label} style={{ flex: 1, textAlign: "center" }}>
-                <div style={{ borderTop: "1px solid #0f172a", paddingTop: 8, fontSize: 12 }}>{ui(label)}</div>
-              </div>
-            ))}
-          </div>
-        </div>
+      {previewRows.length > 0 && (
+        <DocumentPrintPreview title={ui("معاينة وصولات الوقود")} count={previewRows.length}
+          onClose={() => setPreviewRows([])}>
+          {previewRows.map(v => {
+            const vehicle = vehicleById.get(v.vehicle_id);
+            const driver = v.driver_id ? driverById.get(v.driver_id)?.full_name : null;
+            const rows = [
+              [ui("المركبة"), vehicle?.name, ui("رقم المركبة"), vehicle?.vehicle_no],
+              [ui("السائق"), driver, ui("نوع الوقود"), fuelLabel(v.fuel_type)],
+              [ui("الكمية (لتر)"), v.liters, ui("قراءة العداد (كم)"), v.odometer_reading],
+              [ui("سعر اللتر (د.ع)"), v.price_per_liter == null ? null : money(v.price_per_liter),
+                ui("الإجمالي (د.ع)"), v.total_cost == null ? null : money(v.total_cost)],
+              [ui("محطة التعبئة / المستودع"), v.fuel_station, ui("الوصل الورقي"),
+                v.receipt_image_url ? ui("مرفق") : ui("بلا مرفق")],
+            ];
+            return (
+              <article key={v.id}>
+                <header>
+                  <div><strong>{workspaceName}</strong><h1>{ui("سند صرف وقود")}</h1></div>
+                  <div>{ui("رقم الوصل")} · <bdi>{v.voucher_no}</bdi><br />{dateLabel(v.voucher_date)}</div>
+                </header>
+                <table>
+                  <tbody>
+                    {rows.map(([label, value, other, detail]) => (
+                      <tr key={String(label)}>
+                        <th>{label}</th><td><bdi>{value ?? "—"}</bdi></td>
+                        <th>{other}</th><td><bdi>{detail ?? "—"}</bdi></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div style={{ whiteSpace: "pre-wrap" }}><strong>{ui("ملاحظات")} · </strong>{v.notes || "—"}</div>
+                <footer>
+                  {["تأييد السائق", "مدير الإسناد الهندسي", "مصدر طلب الصرف", "الموارد البشرية", "رقم وصل التجهيز"].map(label =>
+                    <div key={label}><strong>{ui(label)}</strong></div>
+                  )}
+                </footer>
+              </article>
+            );
+          })}
+        </DocumentPrintPreview>
       )}
     </div>
   );
