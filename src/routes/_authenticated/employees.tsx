@@ -493,14 +493,14 @@ function EmployeesPage() {
           </>}
         </DialogContent>
       </Dialog>
-      <Tabs dir={direction()} value={activeTab} onValueChange={setActiveTab} className="space-y-5">
-        <TabsList className="grid h-auto w-full grid-cols-1 gap-2 bg-transparent sm:w-fit sm:grid-cols-3">
+      <Tabs dir={direction()} value={activeTab} onValueChange={setActiveTab} className="w-full min-w-0 space-y-4">
+        <TabsList aria-label={ui("الموظفون")} className="grid h-auto w-full grid-cols-1 gap-2 bg-transparent p-0 sm:grid-cols-3 [&>[data-state=active]]:border-primary [&>[data-state=active]]:bg-primary [&>[data-state=active]]:text-primary-foreground">
           <TabsTrigger value="directory" className="min-h-11 rounded-xl border">{ui("دليل الموظفين")}</TabsTrigger>
           <TabsTrigger value="personal" className="min-h-11 rounded-xl border">{ui("التقرير الشخصي")}</TabsTrigger>
           <TabsTrigger value="documents" className="min-h-11 whitespace-normal rounded-xl border">{ui("المستندات والأوامر الإدارية")}</TabsTrigger>
         </TabsList>
-        <TabsContent value="directory" className="mt-0 space-y-6">
-      <div className="flex flex-col gap-4 rounded-xl border bg-card p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <TabsContent value="directory" className="mt-0 min-w-0 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 xl:px-5">
         <div>
           <h1 className="text-2xl font-bold sm:text-3xl">{ui("الموظفون")}</h1>
           {!directoryError && (!isFetching || directoryQuery.data) && (
@@ -916,14 +916,14 @@ function EmployeesPage() {
         </Card>
       )}
       <Card className="min-w-0">
-        <CardHeader className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <CardHeader className="flex flex-col gap-3 space-y-0 p-3 lg:flex-row lg:items-center sm:p-4">
           <CardTitle>{ui("دليل الموظفين")}</CardTitle>
-          <div className="relative w-full sm:max-w-sm">
+          <div className="relative w-full min-w-0 lg:flex-1">
             <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-3 size-4 text-muted-foreground" />
             <Input type="search" aria-label={ui("بحث في دليل الموظفين")} placeholder={ui("الاسم، الرقم، الهوية، البصمة، الهاتف أو البريد")} className="min-h-10 ps-9" value={filters.search} onChange={e => changeFilter("search", e.target.value)} />
           </div>
         </CardHeader>
-        <CardContent className="space-y-4 p-3 pt-0 sm:p-6 sm:pt-0">
+        <CardContent className="@container space-y-3 p-3 pt-0 sm:p-4 sm:pt-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <details className="min-w-0">
               <summary className="cursor-pointer rounded-md px-2 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-ring">{ui("تخصيص الأعمدة")}</summary>
@@ -936,7 +936,7 @@ function EmployeesPage() {
           </div>
           <details className="rounded-lg border bg-muted/25">
             <summary className="cursor-pointer rounded-lg px-3 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-ring">{ui("فلاتر الموظفين")}</summary>
-            <div className="grid gap-3 border-t p-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-3 border-t p-3 @2xl:grid-cols-2 @5xl:grid-cols-3 @7xl:grid-cols-4">
                 {columnKeys.map(key => {
                   const label = ui(directoryColumns[key]);
                   let control;
@@ -1029,7 +1029,7 @@ function EmployeesPage() {
           <Card className="overflow-hidden border-primary/20 bg-gradient-to-br from-primary/5 via-card to-card">
             <CardContent className="p-5 md:p-6">
               <div className="mb-4"><h2 className="text-2xl font-bold">{ui("التقرير الشخصي")}</h2><p className="mt-1 text-sm text-muted-foreground">{ui("ابحث بالاسم أو الرقم الوظيفي لعرض كل ما يتعلق بالموظف في مكان واحد.")}</p></div>
-              <div className="relative max-w-2xl"><Search className="pointer-events-none absolute right-3 top-3 h-5 w-5 text-muted-foreground" /><Input value={profileSearch} onChange={(event) => { setProfileSearch(event.target.value); setSelectedProfileId(""); }} placeholder={ui("ابحث عن موظف بالاسم أو الرقم الوظيفي...")} className="min-h-12 pr-11 text-base" /></div>
+              <div className="relative w-full"><Search className="pointer-events-none absolute start-3 top-3 h-5 w-5 text-muted-foreground" /><Input aria-label={ui("بحث في التقرير الشخصي")} value={profileSearch} onChange={(event) => { setProfileSearch(event.target.value); setSelectedProfileId(""); }} placeholder={ui("ابحث عن موظف بالاسم أو الرقم الوظيفي...")} className="min-h-12 ps-11 text-base" /></div>
               {profileSearching && <p className="mt-3 text-sm text-muted-foreground">{ui("جاري البحث...")}</p>}
               {profileSearch.trim().length >= 2 && !profileSearching && profileMatches.length > 0 && <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{profileMatches.map((employee) => <button key={employee.id} type="button" onClick={() => setSelectedProfileId(employee.id)} className={`rounded-xl border p-3 text-right transition hover:border-primary hover:bg-primary/5 ${activeProfileId === employee.id ? "border-primary bg-primary/10 ring-2 ring-primary/20" : "bg-background"}`}><div className="font-semibold">{employee.full_name}</div><div className="mt-1 text-xs text-muted-foreground">#{employee.employee_no} · {employee.position || ui("بدون مسمى")}</div><div className="mt-1 text-xs text-muted-foreground">{employee.departments?.name || ui("بدون قسم")}</div></button>)}</div>}
               {profileSearch.trim().length >= 2 && !profileSearching && !profileMatches.length && <p className="mt-4 rounded-lg bg-muted/50 p-3 text-sm text-muted-foreground">{ui("لم يتم العثور على موظف مطابق للبحث.")}</p>}

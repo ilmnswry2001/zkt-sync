@@ -812,7 +812,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           sidebarCollapsed ? "md:ms-[4.5rem]" : "md:ms-72",
         )}
       >
-        <div className="mx-auto max-w-[1520px] p-4 sm:p-6 xl:p-8">
+        <div className={pathname === "/employees" || pathname === "/employees/"
+          ? "w-full min-w-0 p-3 sm:p-4 xl:p-5"
+          : "mx-auto max-w-[1520px] p-4 sm:p-6 xl:p-8"}>
           <header className="mb-6 flex items-center justify-between gap-4 rounded-2xl border border-border/80 bg-card/85 px-4 py-3 shadow-sm backdrop-blur-md">
             <div className="flex min-w-0 items-center gap-3">
               <Button

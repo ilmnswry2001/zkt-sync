@@ -328,3 +328,7 @@ Electronic forms register, filters, status timeline and three print layouts insp
 - نجح فحصا scripts/check-erp-bundles.mjs وscripts/check-erp-planning.mjs بقاعدة PGlite معزولة وجداول جزئية وبدائل للصلاحيات وحركات قطع الصيانة. شملت الحالات التراجع وتعارض الإصدار وإغلاق المسير ودفعة 4+6 وصلاحية مقدم الطلب وCTR وثبات اللقطة وتداخل ورديتين وانتهاء الشهادة. لم يختبر سباق اتصالين أو المتصفح أو سياسات الإنتاج.
 - توقف فحص الأنواع بأخطاء مكاتب Excel وPDF وشكل by_warehouse. عولج شكل الرصيد ولم يعد الفحص بعده. انتهت جلسة الطرفية عند إيقاف تثبيت معزول عالق. لا تكرر التثبيت نفسه. المتابعة من مراجعة الفرق وفحص الأنواع، وتبويب تواصل القسم ما زال في الدراسة. لم يُحسم أثر تصحيح التقرير على اعتماد سابق. لا تعتبر الدفعة جاهزة للنشر.
 - متابعة بطلب الرفع والدمج. أعيد فحص الأنواع عبر TypeScript API دون طرفية، واختفت أخطاء المخازن وبقيت ستة تشخيصات في تصدير المستندات والجزاءات ومالية المشروع بسبب تبعيات PDF وExcel. لم يجر نشر أو تطبيق ترحيل ضمن هذه الخطوة.
+
+## Employees layout — 2026-12-22
+- Use available main width on /employees, responsive filters and searches, distinct active tab. Sidebar unchanged.
+- Reviewed existing desktop page. TypeScript passed. Updated layout not previewed in browser.
