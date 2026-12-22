@@ -341,3 +341,6 @@ Electronic forms register, filters, status timeline and three print layouts insp
 - Followed ERP_WORKFLOW.md. Read-only reference review, Arabic responsive chat, scoped direct/group/page/department rooms, private files, voice, replies, likes, pins, saved items, unread and alerts, task draft handoff and sharing cards. Dedicated SQL-Quick-Chat install and read-only checks.
 - Passed PGlite simulated accounts, permissions, storage policy, duplicate, pins and access revocation checks, 3 page scope tests, targeted ESLint, TypeScript and Vite production build. Mocked local UI tested at 390 and 1280, including reply/send. No production DB changes or Lovable deployment.
 - Live two-device realtime, voice, browser notifications, hosted storage and task save not verified. Browser notifications require the ERP open. Cards open the target section, mentions insert names.
+
+## SQL-Comprehensive-Employees
+- Followed ERP_WORKFLOW.md. Packaged personnel register verification and installation SQL with Arabic instructions. Both file hashes match their sources. Reviewed diff and whitespace. No database execution or deployment.
