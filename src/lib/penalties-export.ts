@@ -9,7 +9,7 @@ type PenaltyExportRow = {
 
 export async function downloadPenaltiesExcel(
   rows: PenaltyExportRow[],
-  filters: { month: string; type: string; search: string },
+  filters: { month: string; type: string; review: string; search: string },
 ) {
   const { default: ExcelJS } = await import("exceljs");
   const workbook = new ExcelJS.Workbook();
@@ -30,7 +30,7 @@ export async function downloadPenaltiesExcel(
   sheet.mergeCells("A2:F2");
   sheet.getCell("A1").value = "تقرير العقوبات والتغييب";
   sheet.getCell("A2").value =
-    `الشهر: ${filters.month}   |   التصنيف: ${filters.type}   |   البحث: ${filters.search || "الكل"}`;
+    `الشهر: ${filters.month}   |   التصنيف: ${filters.type}   |   المتابعة: ${filters.review}   |   البحث: ${filters.search || "الكل"}`;
   sheet.getCell("A1").font = { name: "Arial", size: 18, bold: true, color: { argb: "FFFFFFFF" } };
   sheet.getCell("A1").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF15304B" } };
   sheet.getCell("A1").alignment = { horizontal: "right", vertical: "middle", indent: 1 };

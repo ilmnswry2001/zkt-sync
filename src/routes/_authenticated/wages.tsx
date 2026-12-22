@@ -1,8 +1,11 @@
+import { HrPrint, usePageSelection } from "@/components/HrPrint";
+import { useServerFn } from "@tanstack/react-start";
+import { salaryAdditionsTotal } from "@/lib/salary-additions-total.functions";
 import { direction, ui } from "@/lib/ui-language";
 import { formatErrorMessage } from "@/lib/error-message";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -152,18 +155,33 @@ function WagesPage() {
       );
     },
   });
-  const { data: additions = [] } = useQuery({
-    queryKey: ["salary-additions", month],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("salary_additions")
-        .select("*, employees(employee_no, full_name)")
-        .eq("month", `${month}-01`)
-        .order("created_at", { ascending: false });
+  const [bonusesOnly, setBonusesOnly] = useState(false);
+  const [page, setPage] = useState(0);
+  const readTotal = useServerFn(salaryAdditionsTotal);
+  const total = useQuery({
+    queryKey: ["salary-additions", "total", month, bonusesOnly],
+    queryFn: () => readTotal({ data: { month, bonusesOnly } }),
+  });
+  const ledger = useQuery({
+    queryKey: ["salary-additions", month, bonusesOnly, page, additionRowsLimit],
+    queryFn: async ({ signal }) => {
+      let query = supabase.from("salary_additions")
+        .select("id, amount, kind, description, employees(employee_no, full_name)", { count: "exact" })
+        .eq("month", month + "-01");
+      if (bonusesOnly) query = query.eq("kind", "bonus");
+      const { data, error, count } = await query.order("created_at", { ascending: false }).order("id")
+        .range(page * additionRowsLimit, (page + 1) * additionRowsLimit - 1).abortSignal(signal);
       if (error) throw error;
-      return data as Addition[];
+      return { rows: data as Addition[], count: count ?? 0 };
     },
   });
+  const additions = ledger.data?.rows ?? [];
+  const count = ledger.data?.count ?? 0;
+  useEffect(() => {
+    if (ledger.data && page && page * additionRowsLimit >= count) setPage(page - 1);
+  }, [ledger.data, count, page, additionRowsLimit]);
+  const pick = usePageSelection(additions, JSON.stringify([month, bonusesOnly, page, additionRowsLimit]));
+
 
   const saveRate = useMutation({
     mutationFn: async (d: RatePayload) => {
@@ -225,7 +243,6 @@ function WagesPage() {
     allowance: "بدل",
     deduction: "استقطاع",
   };
-  const totalAdditions = additions.reduce((s, a) => s + Number(a.amount ?? 0), 0);
 
   return (
     <div className="space-y-6">
@@ -409,14 +426,14 @@ function WagesPage() {
       </Card>
 
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between gap-3">
-          <CardTitle>{ui("الإضافات على الراتب — ")}{month}{ui(" (المجموع: ")}{totalAdditions.toLocaleString()})
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+          <CardTitle>{ui(bonusesOnly ? "المكافآت — " : "الإضافات على الراتب — ")}{month}{ui(" (المجموع: ")}{total.isError ? "تعذر التحميل" : total.data == null ? "…" : total.data.toLocaleString() + " د.ع"})
           </CardTitle>
           <div className="flex items-center gap-2">
             <Input
               type="month"
               value={month}
-              onChange={(e) => setMonth(e.target.value)}
+              onChange={(e) => { if (e.target.value) { setMonth(e.target.value); setPage(0); } }}
               className="w-40"
             />
             <Dialog open={addOpen} onOpenChange={setAddOpen}>
@@ -503,9 +520,21 @@ function WagesPage() {
           </div>
         </CardHeader>
         <CardContent>
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <Button variant={bonusesOnly ? "outline" : "default"} aria-pressed={!bonusesOnly}
+              onClick={() => { setBonusesOnly(false); setPage(0); }}>كل الإضافات</Button>
+            <Button variant={bonusesOnly ? "default" : "outline"} aria-pressed={bonusesOnly}
+              onClick={() => { setBonusesOnly(true); setPage(0); }}>المكافآت فقط</Button>
+            <HrPrint records={ledger.isError ? [] : pick.chosen.map(a => ({
+              id: a.id, date: month, employee: [a.employees?.employee_no, a.employees?.full_name].filter(Boolean).join(" — "),
+              kind: KINDS[a.kind] ?? a.kind, amount: a.amount, notes: a.description,
+              state: "مسجلة ضمن الإضافات · لا تثبت الصرف",
+            }))} />
+          </div>
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead>{pick.control}</TableHead>
                 <TableHead>{ui("الموظف")}</TableHead>
                 <TableHead>{ui("النوع")}</TableHead>
                 <TableHead>{ui("الوصف")}</TableHead>
@@ -514,12 +543,14 @@ function WagesPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {additions.slice(0, additionRowsLimit).map((a) => (
+              {additions.map((a) => (
                 <TableRow key={a.id}>
+                  <TableCell><input type="checkbox" aria-label={"تحديد " + (a.employees?.full_name || a.id)}
+                    checked={pick.ids.has(a.id)} onChange={() => pick.toggle(a.id)} /></TableCell>
                   <TableCell>
-                    {a.employees?.employee_no} — {a.employees?.full_name}
+                    {a.employees ? a.employees.employee_no + " — " + a.employees.full_name : "بيانات الموظف غير متاحة"}
                   </TableCell>
-                  <TableCell>{KINDS[a.kind] ?? a.kind}</TableCell>
+                  <TableCell><span className={a.kind === "bonus" ? "rounded-full border border-primary/30 bg-primary/5 px-3 py-1 text-primary" : ""}>{KINDS[a.kind] ?? a.kind}</span></TableCell>
                   <TableCell>{a.description ?? "-"}</TableCell>
                   <TableCell className="font-semibold">
                     {Number(a.amount).toLocaleString()}
@@ -537,24 +568,26 @@ function WagesPage() {
                   </TableCell>
                 </TableRow>
               ))}
-              {!additions.length && (
+              {(ledger.isError || !additions.length) && (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center text-muted-foreground py-8">{ui("لا توجد إضافات لهذا الشهر")}</TableCell>
+                  <TableCell colSpan={6} className="text-center text-muted-foreground py-8">{ledger.isError ? "تعذر تحميل السجل" : ledger.isLoading ? "جارٍ التحميل…" : "لا توجد سجلات مطابقة"}</TableCell>
                 </TableRow>
               )}
             </TableBody>
           </Table>
-          {additions.length > 50 && (
-            <div className="mt-3 flex items-center justify-end gap-2 text-sm">
+          {count > 50 && (
+            <div className="mt-3 flex flex-wrap items-center justify-end gap-2 text-sm">
+              <Button disabled={!page} onClick={() => setPage(page - 1)}>السابق</Button>
+              {page + 1} / {Math.ceil(count / additionRowsLimit)}
+              <Button disabled={(page + 1) * additionRowsLimit >= count} onClick={() => setPage(page + 1)}>التالي</Button>
               <Label htmlFor="salary-additions-row-limit">{ui("عدد الصفوف")}</Label>
               <select
                 id="salary-additions-row-limit"
                 className="h-9 rounded-md border border-input bg-background px-3"
                 value={additionRowsLimit}
-                onChange={(event) => setAdditionRowsLimit(Number(event.target.value))}
+                onChange={(event) => { setAdditionRowsLimit(Number(event.target.value)); setPage(0); }}
               >
                 {[50, 100, 250, 500].map((limit) => <option key={limit} value={limit}>{limit}</option>)}
-                <option value={additions.length}>{ui("الكل (")}{additions.length})</option>
               </select>
             </div>
           )}

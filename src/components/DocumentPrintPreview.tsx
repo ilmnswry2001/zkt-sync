@@ -28,18 +28,26 @@ footer div{padding-bottom:65px}
  footer{grid-template-columns:repeat(2,minmax(0,1fr))}footer div{padding-bottom:24px}
 }
 @media print{body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}article{margin:0;padding:0;max-width:none}}
+.hr th{width:29%}.hr td{white-space:pre-wrap}
+.hr header{border-radius:6px 6px 0 0}
+.hr .sign{display:flex;flex-wrap:wrap;border:1px solid #8195a4;margin-top:22px;break-inside:avoid}
+.hr .sign div{flex:1 1 125px;min-width:0;text-align:center;padding:8px 4px 66px;border:1px solid #cbd5e1}
+.hr small{display:block;color:#466074;margin:10px 0}
+.hr .roster th{width:auto}.roster thead{display:table-header-group}
+@media screen and (max-width:600px){.hr th{width:auto}.roster thead{display:none}.roster tr{display:block;margin-bottom:10px}.roster td{display:block}.roster td:before{content:attr(data-label) " · ";font-weight:bold}}
 </style></head><body></body></html>`;
 
-export function DocumentPrintPreview({ title, count, onClose, children }: {
+export function DocumentPrintPreview({ title, count, onClose, children, options }: {
   title: string;
   count: number;
   onClose: () => void;
   children: ReactNode;
+  options?: ReactNode;
 }) {
   const [body, setBody] = useState<HTMLElement | null>(null);
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-      <DialogContent dir={direction()} className="w-[96vw] max-w-4xl p-3 sm:p-5">
+      <DialogContent dir={direction()} className="w-[96vw] min-w-0 grid-cols-1 max-w-4xl p-3 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 px-8">
           <div>
             <DialogTitle>{title}</DialogTitle>
@@ -49,7 +57,8 @@ export function DocumentPrintPreview({ title, count, onClose, children }: {
             {ui("طباعة / حفظ PDF")}
           </Button>
         </div>
-        <iframe title={title} srcDoc={frame} className="h-[70dvh] w-full rounded-lg border"
+        {options}
+        <iframe title={title} srcDoc={frame} className="h-[65dvh] min-w-0 w-full rounded-lg border"
           onLoad={event => {
             const doc = event.currentTarget.contentDocument;
             if (!doc) return;
