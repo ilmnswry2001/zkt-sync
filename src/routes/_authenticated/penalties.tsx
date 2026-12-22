@@ -1,3 +1,4 @@
+import { HrPrint, usePageSelection } from "@/components/HrPrint";
 import { direction, displayLocale, ui } from "@/lib/ui-language";
 import { useDirectorySearch } from "@/hooks/use-directory-search";
 import { useServerFn } from "@tanstack/react-start";
@@ -121,16 +122,20 @@ function PenaltiesPage() {
     queryKey: ["employee-penalties", "totals", month],
     queryFn: () => readTotals({ data: { month } }),
   });
+  const [review, setReview] = useState("all");
   const filteredQuery = () => {
     let query = supabase.from("employee_penalties")
       .select("id, employee_id, employee_name, penalty_type, penalty_date, deduction_amount, notes, executed_at, executed_by, source_report_line_id", { count: "exact" })
       .gte("penalty_date", monthStart(month)).lte("penalty_date", monthEnd(month));
+    if (review === "pending") query = query.eq("penalty_type", "absence").is("executed_at", null).not("employee_id", "is", null);
+    if (review === "executed") query = query.not("executed_at", "is", null);
+    if (review === "unlinked") query = query.is("employee_id", null);
     if (typeFilter !== "all") query = query.eq("penalty_type", typeFilter);
     if (search.trim()) query = query.ilike("employee_name", `%${search.trim().replace(/[\\%_]/g, "\\$&")}%`);
     return query.order("penalty_date", { ascending: false }).order("created_at", { ascending: false }).order("id");
   };
   const penaltiesQuery = useQuery({
-    queryKey: ["employee-penalties", month, typeFilter, search.trim(), page],
+    queryKey: ["employee-penalties", month, typeFilter, search.trim(), review, page],
     queryFn: async ({ signal }) => {
       const { data, error, count } = await filteredQuery().range(page * pageSize, (page + 1) * pageSize - 1).abortSignal(signal);
       if (error) throw error;
@@ -138,6 +143,7 @@ function PenaltiesPage() {
     },
   });
   const visiblePenalties = penaltiesQuery.data?.records ?? [];
+  const pick = usePageSelection(visiblePenalties, JSON.stringify([month, typeFilter, review, search, page]));
   const count = penaltiesQuery.data?.count ?? 0;
   useEffect(() => {
     if (penaltiesQuery.data && page > 0 && page * pageSize >= count) setPage(Math.max(0, Math.ceil(count / pageSize) - 1));
@@ -161,7 +167,7 @@ function PenaltiesPage() {
           amount: Number(penalty.deduction_amount || 0),
           status: penalty.executed_at
             ? "تم التنفيذ"
-            : penalty.penalty_type === "absence"
+            : !penalty.employee_id ? "بلا ربط بموظف" : penalty.penalty_type === "absence"
               ? "لم يُنفذ"
               : "مسجلة",
           notes: penalty.notes,
@@ -169,6 +175,7 @@ function PenaltiesPage() {
         {
           month,
           type: typeFilter === "all" ? "الكل" : typeLabel[typeFilter as Penalty["penalty_type"]],
+          review: ({ pending: "غياب بانتظار التنفيذ", executed: "تم التنفيذ", unlinked: "بلا ربط بموظف" } as Record<string, string>)[review] ?? "الكل",
           search: search.trim(),
         },
       );
@@ -332,6 +339,15 @@ function PenaltiesPage() {
               </SelectContent>
             </Select>
           </div>
+          <label className="grid gap-1 text-sm">المتابعة
+            <select className="h-10 rounded-md border bg-background px-3" value={review}
+              onChange={e => { setReview(e.target.value); setPage(0); }}>
+              <option value="all">كل السجلات</option>
+              <option value="pending">غياب بانتظار التنفيذ</option>
+              <option value="executed">تم التنفيذ</option>
+              <option value="unlinked">بلا ربط بموظف</option>
+            </select>
+          </label>
           <div className="min-w-60 flex-1">
             <Label>{ui("بحث باسم الموظف")}</Label>
             <div className="relative">
@@ -359,13 +375,24 @@ function PenaltiesPage() {
       </Card>
       <Card>
         <CardHeader>
+          <HrPrint penalty records={penaltiesQuery.isError ? [] : pick.chosen.map(row => ({
+            id: row.id, employee: row.employee_name, date: row.penalty_date, notes: row.notes,
+            kind: typeLabel[row.penalty_type],
+            amount: row.penalty_type === "deduction" ? row.deduction_amount : undefined,
+            state: row.executed_at ? "تم التنفيذ" : !row.employee_id ? "بلا ربط بموظف" :
+              row.penalty_type === "absence" ? "بانتظار التنفيذ" : "مسجلة",
+            english: [{ absence: "Absence", deduction: "Deduction", warning: "Warning" }[row.penalty_type],
+              row.executed_at ? "Executed" : !row.employee_id ? "Unlinked employee" :
+                row.penalty_type === "absence" ? "Pending execution" : "Recorded"],
+          }))} />
           <CardTitle>{ui("تقرير العقوبات والتغييب — ")}{month}</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
+          <div className="max-h-[65vh] overflow-auto">
+            <table className="w-full min-w-[820px] text-sm">
+              <thead className="sticky top-0 z-10 bg-card">
                 <tr className="border-b text-right">
+                  <th className="p-3">{pick.control}</th>
                   <th className="p-3">{ui("الموظف")}</th>
                   <th className="p-3">{ui("نوع العقوبة")}</th>
                   <th className="p-3">{ui("التاريخ")}</th>
@@ -377,7 +404,11 @@ function PenaltiesPage() {
               <tbody>
                 {visiblePenalties.map((penalty) => (
                   <tr key={penalty.id} className="border-b last:border-0 hover:bg-muted/30">
-                    <td className="p-3 font-medium">{penalty.employee_name}</td>
+                    <td className="p-3"><input type="checkbox" aria-label={"تحديد " + penalty.employee_name}
+                      checked={pick.ids.has(penalty.id)} onChange={() => pick.toggle(penalty.id)} /></td>
+                    <td className="p-3 font-medium">{penalty.employee_name}
+                      {!penalty.employee_id && <Badge variant="outline" className="block w-fit border-amber-500/50 text-amber-700 dark:text-amber-300">بلا ربط بموظف</Badge>}
+                    </td>
                     <td className="p-3">
                       <Badge
                         variant={
@@ -393,13 +424,16 @@ function PenaltiesPage() {
                     </td>
                     <td className="p-3">{penalty.penalty_date}</td>
                     <td className="p-3">
-                      {Number(penalty.deduction_amount)
+                      {penalty.penalty_type === "deduction" && penalty.deduction_amount != null
                         ? ((Number(penalty.deduction_amount).toLocaleString()) + ui(" د.ع"))
                         : "—"}
                     </td>
-                    <td className="p-3 max-w-md">{penalty.notes || "—"}</td>
+                    <td className="p-3 min-w-44 max-w-md [overflow-wrap:anywhere]">{penalty.notes || "—"}</td>
                     <td className="p-3 flex items-center gap-2">
                       <div className="flex flex-col gap-2">
+                        {!penalty.executed_at && <Badge variant="outline" className="w-fit whitespace-nowrap">
+                          {penalty.penalty_type === "absence" ? penalty.employee_id ? "بانتظار التنفيذ" : "يتطلب الربط" : "مسجلة"}
+                        </Badge>}
                         {penalty.executed_at && (
                           <Badge className="bg-success text-success-foreground">{ui("نُفذت ")}{new Date(penalty.executed_at).toLocaleDateString(displayLocale())}
                           </Badge>
@@ -443,9 +477,9 @@ function PenaltiesPage() {
                     </td>
                   </tr>
                 ))}
-                {!visiblePenalties.length && (
+                {!penaltiesQuery.isError && !visiblePenalties.length && (
                   <tr>
-                    <td colSpan={6} className="p-10 text-center text-muted-foreground">{ui("لا توجد عقوبات أو تغيبات في الشهر المحدد")}</td>
+                    <td colSpan={7} className="p-10 text-center text-muted-foreground">{penaltiesQuery.isLoading ? "جارٍ تحميل السجلات…" : "لا توجد سجلات مطابقة للفلاتر"}</td>
                   </tr>
                 )}
               </tbody>

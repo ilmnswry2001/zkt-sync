@@ -1,3 +1,5 @@
+import { DocumentPrintPreview } from "@/components/DocumentPrintPreview";
+import { readWorkspaceName } from "@/lib/workspace-name";
 import { useState } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -224,6 +226,21 @@ function Grid({
   );
   const [sort, order] = useState<string>(recent ? "appointment_decision_date" : "created_at"),
     [asc, ascending] = useState(false);
+  const printStaff = useMutation({
+    mutationFn: async () => {
+      const records = new Map<string, Pick<Person, "employee_no" | "full_name" | "department_name" | "position" | "status">>();
+      for (let i = 0; i < selected.length; i += 50) {
+        const ids = selected.slice(i, i + 50).map(row => row.id);
+        const { data, error } = await db.from("personnel_register")
+          .select("id,employee_no,full_name,department_name,position,status").in("id", ids);
+        if (error) throw error;
+        if (data.length !== ids.length) throw new Error("تغيّرت السجلات المتاحة. حدّث القائمة وأعد التحديد.");
+        for (const row of data) records.set(row.id, row);
+      }
+      return selected.map(row => ({ ...records.get(row.id)!, id: row.id }));
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
   const [jump, setJump] = useState(""),
     [group, setGroup] = useState("الكل"),
     [selected, select] = useState<Person[]>([]);
@@ -665,6 +682,37 @@ function Grid({
             {download.isPending ? "جارٍ التصدير" : "تصدير Excel"}
           </Button>
         )}
+        {main && (
+          <Button variant="outline" disabled={!rows.length || query.isError}
+            onClick={() => select([...new Map([...selected, ...rows].map(p => [p.id, p])).values()])}>
+            تحديد الصفحة
+          </Button>
+        )}
+        {(main || recent) && selected.length > 0 && (
+          <>
+            <Button disabled={query.isError || printStaff.isPending} onClick={() => printStaff.mutate()}>
+              {printStaff.isPending ? "جارٍ تجهيز الكشف…" : "معاينة كشف الموظفين"} ({selected.length})
+            </Button>
+            {main && <Button variant="outline" onClick={() => select([])}>إلغاء التحديد</Button>}
+            {printStaff.data && !query.isError && <DocumentPrintPreview title="كشف الموظفين المحددين" count={1}
+              onClose={() => printStaff.reset()}>
+              <article className="hr" dir="rtl">
+                <header><div><strong>{readWorkspaceName()}</strong><h1>كشف الموظفين</h1></div>
+                  <b>عدد الموظفين · {printStaff.data.length}</b></header>
+                <table className="roster">
+                  <thead><tr>{["الرقم الوظيفي", "الاسم", "القسم", "الصفة الوظيفية", "الحالة"].map(label =>
+                    <th scope="col" key={label}>{label}</th>)}</tr></thead>
+                  <tbody>{printStaff.data.map(person => (
+                    <tr key={person.id}>
+                      {(["employee_no", "full_name", "department_name", "position", "status"] as const).map(k =>
+                        <td key={k} data-label={fields[k]}><bdi>{display(k, person[k]) || "—"}</bdi></td>)}
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </article>
+            </DocumentPrintPreview>}
+          </>
+        )}
         {main && selected.length > 0 && (
           <Button disabled={download.isPending} onClick={() => download.mutate(true)}>
             تصدير المحدد ({selected.length})
@@ -786,10 +834,10 @@ function Grid({
                                 : "")
                           }
                         >
-                          {recent && i === 0 && (
+                          {(main || recent) && i === 0 && (
                             <input
                               type="checkbox"
-                              aria-label={p.full_name}
+                              aria-label={"تحديد " + p.full_name}
                               checked={selected.some((s) => s.id === p.id)}
                               onChange={() => toggle(p)}
                             />
