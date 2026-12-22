@@ -332,3 +332,7 @@ Electronic forms register, filters, status timeline and three print layouts insp
 ## Employees layout — 2026-12-22
 - Use available main width on /employees, responsive filters and searches, distinct active tab. Sidebar unchanged.
 - Reviewed existing desktop page. TypeScript passed. Updated layout not previewed in browser.
+## Personnel register under /employees
+- ERP_WORKFLOW.md followed. Reviewed nine source tabs read-only. Added HR register with 78 fields, 58 default, filters, Excel, edit history in session, weekly checks, archive, expiries, training indicators, ERP comparison, hiring reuse and outgoing books. No source records copied.
+- Passed 3 focused tests, isolated PGlite migration and before/after probes with simulated scope, focused ESLint and TypeScript. Standalone component with mock records checked at 1280 and 390, eight tabs. Vite build succeeded with 4096 MB old space after default exited 134. No production SQL or deployment.
+- Limits: existing hiring decision flow, local ERP review/mapping for supported fields only, no shared review queue, partial audit and clipboard features. No live end-to-end login, storage, print, or production RLS check. Apply personnel_register migration with scripts/verify-personnel-register.sql before and after.

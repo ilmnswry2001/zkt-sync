@@ -1,6 +1,7 @@
 import { direction, displayLocale, localizedNumberFormat, ui } from "@/lib/ui-language";
 import { useDebouncedValue } from "@/hooks/use-directory-search";
 import { EmployeeDocumentsTab } from "@/components/EmployeeDocumentsTab";
+import { PersonnelRegister } from "@/components/personnel/PersonnelRegister";
 import { formatErrorMessage } from "@/lib/error-message";
 import { createFileRoute } from "@tanstack/react-router";
 import { keepPreviousData, useInfiniteQuery, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -62,7 +63,8 @@ const emptyFilters = { search: "", employee_no: "", full_name: "", id_no: "", de
 
 function EmployeesPage() {
   const qc = useQueryClient();
-  const { isAdmin } = useAuth();
+  const { isAdmin, isHR, user, canAccessSection } = useAuth();
+  const register = isHR && user && canAccessSection("/employees");
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Emp | null>(null);
   const [createdEmployee, setCreatedEmployee] = useState<{ id: string; employee_no: string } | null>(null);
@@ -494,12 +496,18 @@ function EmployeesPage() {
         </DialogContent>
       </Dialog>
       <Tabs dir={direction()} value={activeTab} onValueChange={setActiveTab} className="w-full min-w-0 space-y-4">
-        <TabsList aria-label={ui("الموظفون")} className="grid h-auto w-full grid-cols-1 gap-2 bg-transparent p-0 sm:grid-cols-3 [&>[data-state=active]]:border-primary [&>[data-state=active]]:bg-primary [&>[data-state=active]]:text-primary-foreground">
+        <TabsList aria-label={ui("الموظفون")} className="grid h-auto w-full grid-cols-1 gap-2 bg-transparent p-0 sm:grid-cols-[repeat(auto-fit,minmax(190px,1fr))] [&>[data-state=active]]:border-primary [&>[data-state=active]]:bg-primary [&>[data-state=active]]:text-primary-foreground">
           <TabsTrigger value="directory" className="min-h-11 rounded-xl border">{ui("دليل الموظفين")}</TabsTrigger>
+          {register && <TabsTrigger value="register" className="min-h-11 whitespace-normal rounded-xl border">قاعدة البيانات الشاملة للموظفين</TabsTrigger>}
           <TabsTrigger value="personal" className="min-h-11 rounded-xl border">{ui("التقرير الشخصي")}</TabsTrigger>
           <TabsTrigger value="documents" className="min-h-11 whitespace-normal rounded-xl border">{ui("المستندات والأوامر الإدارية")}</TabsTrigger>
         </TabsList>
-        <TabsContent value="directory" className="mt-0 min-w-0 space-y-4">
+        {register && <TabsContent value="register" className="min-w-0">
+          <PersonnelRegister key={user.id} userId={user.id} add={() => setOpen(true)}
+            edit={id => editEmployee.mutate(id)} view={openPersonalReport}
+            remove={row => { if (!del.isPending && confirm("حذف ملف " + row.full_name + "؟")) del.mutate(row); }} />
+        </TabsContent>}
+        <TabsContent value="directory" forceMount={activeTab === "register" && open ? true : undefined} className="mt-0 min-w-0 space-y-4 data-[state=inactive]:hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 xl:px-5">
         <div>
           <h1 className="text-2xl font-bold sm:text-3xl">{ui("الموظفون")}</h1>

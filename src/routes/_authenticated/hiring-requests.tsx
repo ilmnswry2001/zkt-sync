@@ -39,7 +39,7 @@ type HiringRequest = { id: string; candidate_name: string; phone: string; job_ti
 type HiringDetails = HiringRequest & { details: string; has_passport: boolean; certificates: string[] };
 type RequestPage = { total: number; rows: HiringRequest[] };
 
-function HiringRequestsPage() {
+export function HiringRequestsPage() {
   const { user, isHR, loading, permissionsLoading, canAccessSection } = useAuth();
   if (loading || permissionsLoading) return <p role="status">{ui("جارٍ التحميل")}</p>;
   if (!user || !isHR || !canAccessSection("/hiring-requests")) {
