@@ -3,6 +3,7 @@ import { eligiblePage, includesPage, matchesPage } from "@/lib/account-pages";
 import { direction, ui } from "@/lib/ui-language";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { GuideNavigation } from "@/lib/guide-navigation";
+import { useChatSignals } from "@/lib/quick-chat";
 import { readWorkspaceName } from "@/lib/workspace-name";
 import { Link, useRouterState, useNavigate } from "@tanstack/react-router";
 import {
@@ -29,6 +30,7 @@ import {
   Menu,
   X,
   ClipboardCheck,
+  MessagesSquare,
   UserCog,
   UserPlus,
   UserCircle2,
@@ -78,6 +80,7 @@ import {
 
 const nav = [
   { to: "/dashboard", label: "لوحة التحكم", icon: LayoutDashboard, access: "executive" },
+  { to: "/quick-chat", label: "Quick Chat · المراسلات", icon: MessagesSquare },
   { to: "/command-center", label: "مركز العمليات", icon: Radar, access: "command" },
   { to: "/attendance", label: "التقارير اليومية", icon: ClockIcon },
   { to: "/staff-dispatch", label: "تنسيق الكوادر", icon: UsersRound },
@@ -131,6 +134,7 @@ const NAV_GROUPS = [
     icon: Radar,
     tos: [
       "/dashboard",
+      "/quick-chat",
       "/command-center",
       "/attendance",
       "/staff-dispatch",
@@ -262,6 +266,10 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   );
   const alertCount = allowedSections ? operationalAlerts.length : operationalAlertsQuery.data?.count ?? 0;
   const firstPage = visibleNav[0]?.to;
+  const chatUnread = useChatSignals(
+    visibleNav.some(item => item.to === "/quick-chat") ? user?.id ?? "" : "",
+    pathname === "/quick-chat",
+  );
   useEffect(() => {
     if (blocked && firstPage) void navigate({ to: firstPage, replace: true });
   }, [blocked, firstPage, navigate, pathname]);
@@ -710,6 +718,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                                     <span className={cn("truncate", sidebarCollapsed && "md:hidden")}>
                                       {ui(item.label)}
                                     </span>
+                                    {item.to === "/quick-chat" && chatUnread > 0 && (
+                                      <span className="rounded-full bg-primary px-2 text-xs text-primary-foreground">{chatUnread}</span>
+                                    )}
                                   </Link>
                                 </TooltipTrigger>
                                 <TooltipContent
@@ -812,7 +823,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           sidebarCollapsed ? "md:ms-[4.5rem]" : "md:ms-72",
         )}
       >
-        <div className={pathname === "/employees" || pathname === "/employees/"
+        <div className={pathname === "/employees" || pathname === "/employees/" || pathname === "/quick-chat"
           ? "w-full min-w-0 p-3 sm:p-4 xl:p-5"
           : "mx-auto max-w-[1520px] p-4 sm:p-6 xl:p-8"}>
           <header className="mb-6 flex items-center justify-between gap-4 rounded-2xl border border-border/80 bg-card/85 px-4 py-3 shadow-sm backdrop-blur-md">

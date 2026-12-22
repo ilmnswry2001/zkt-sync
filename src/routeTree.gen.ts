@@ -39,6 +39,7 @@ import { Route as AuthenticatedProcurementRouteImport } from './routes/_authenti
 import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated/profile'
 import { Route as AuthenticatedProjectPlansRouteImport } from './routes/_authenticated/project-plans'
 import { Route as AuthenticatedProjectsRouteImport } from './routes/_authenticated/projects'
+import { Route as AuthenticatedQuickChatRouteImport } from './routes/_authenticated/quick-chat'
 import { Route as AuthenticatedRequestsRouteImport } from './routes/_authenticated/requests'
 import { Route as AuthenticatedSafetyRouteImport } from './routes/_authenticated/safety'
 import { Route as AuthenticatedSecurityClearancesRouteImport } from './routes/_authenticated/security-clearances'
@@ -226,6 +227,11 @@ const AuthenticatedProjectPlansRoute =
 const AuthenticatedProjectsRoute = AuthenticatedProjectsRouteImport.update({
   id: '/projects',
   path: '/projects',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedQuickChatRoute = AuthenticatedQuickChatRouteImport.update({
+  id: '/quick-chat',
+  path: '/quick-chat',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedRequestsRoute = AuthenticatedRequestsRouteImport.update({
@@ -418,6 +424,7 @@ export interface FileRoutesByFullPath {
   '/profile': typeof AuthenticatedProfileRoute
   '/project-plans': typeof AuthenticatedProjectPlansRoute
   '/projects': typeof AuthenticatedProjectsRoute
+  '/quick-chat': typeof AuthenticatedQuickChatRoute
   '/requests': typeof AuthenticatedRequestsRoute
   '/safety': typeof AuthenticatedSafetyRoute
   '/security-clearances': typeof AuthenticatedSecurityClearancesRoute
@@ -478,6 +485,7 @@ export interface FileRoutesByTo {
   '/profile': typeof AuthenticatedProfileRoute
   '/project-plans': typeof AuthenticatedProjectPlansRoute
   '/projects': typeof AuthenticatedProjectsRoute
+  '/quick-chat': typeof AuthenticatedQuickChatRoute
   '/requests': typeof AuthenticatedRequestsRoute
   '/safety': typeof AuthenticatedSafetyRoute
   '/security-clearances': typeof AuthenticatedSecurityClearancesRoute
@@ -541,6 +549,7 @@ export interface FileRoutesById {
   '/_authenticated/profile': typeof AuthenticatedProfileRoute
   '/_authenticated/project-plans': typeof AuthenticatedProjectPlansRoute
   '/_authenticated/projects': typeof AuthenticatedProjectsRoute
+  '/_authenticated/quick-chat': typeof AuthenticatedQuickChatRoute
   '/_authenticated/requests': typeof AuthenticatedRequestsRoute
   '/_authenticated/safety': typeof AuthenticatedSafetyRoute
   '/_authenticated/security-clearances': typeof AuthenticatedSecurityClearancesRoute
@@ -604,6 +613,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/project-plans'
     | '/projects'
+    | '/quick-chat'
     | '/requests'
     | '/safety'
     | '/security-clearances'
@@ -664,6 +674,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/project-plans'
     | '/projects'
+    | '/quick-chat'
     | '/requests'
     | '/safety'
     | '/security-clearances'
@@ -726,6 +737,7 @@ export interface FileRouteTypes {
     | '/_authenticated/profile'
     | '/_authenticated/project-plans'
     | '/_authenticated/projects'
+    | '/_authenticated/quick-chat'
     | '/_authenticated/requests'
     | '/_authenticated/safety'
     | '/_authenticated/security-clearances'
@@ -982,6 +994,13 @@ declare module '@tanstack/react-router' {
       path: '/projects'
       fullPath: '/projects'
       preLoaderRoute: typeof AuthenticatedProjectsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/quick-chat': {
+      id: '/_authenticated/quick-chat'
+      path: '/quick-chat'
+      fullPath: '/quick-chat'
+      preLoaderRoute: typeof AuthenticatedQuickChatRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/requests': {
@@ -1255,6 +1274,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
   AuthenticatedProjectPlansRoute: typeof AuthenticatedProjectPlansRoute
   AuthenticatedProjectsRoute: typeof AuthenticatedProjectsRoute
+  AuthenticatedQuickChatRoute: typeof AuthenticatedQuickChatRoute
   AuthenticatedRequestsRoute: typeof AuthenticatedRequestsRoute
   AuthenticatedSafetyRoute: typeof AuthenticatedSafetyRoute
   AuthenticatedSecurityClearancesRoute: typeof AuthenticatedSecurityClearancesRoute
@@ -1303,6 +1323,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedProfileRoute: AuthenticatedProfileRoute,
   AuthenticatedProjectPlansRoute: AuthenticatedProjectPlansRoute,
   AuthenticatedProjectsRoute: AuthenticatedProjectsRoute,
+  AuthenticatedQuickChatRoute: AuthenticatedQuickChatRoute,
   AuthenticatedRequestsRoute: AuthenticatedRequestsRoute,
   AuthenticatedSafetyRoute: AuthenticatedSafetyRoute,
   AuthenticatedSecurityClearancesRoute: AuthenticatedSecurityClearancesRoute,

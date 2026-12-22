@@ -128,6 +128,15 @@ function EmployeeTasksPage() {
   const [archiveFrom, setArchiveFrom] = useState("");
   const [archiveTo, setArchiveTo] = useState("");
   const [form, setForm] = useState(emptyForm);
+  useEffect(() => {
+    if (!user || !canCreateTasks || location.hash !== "#quick-chat") return;
+    const key = "quick-chat:task:" + user.id;
+    const text = sessionStorage.getItem(key);
+    if (!text) return;
+    sessionStorage.removeItem(key);
+    setForm({ ...emptyForm, title: text.split("\n")[0].slice(0, 100), description: text, status: "in_progress" });
+    toast.info("راجع مسودة المهمة وأكمل بياناتها قبل الحفظ");
+  }, [user, canCreateTasks]);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [guidanceDepartmentId, setGuidanceDepartmentId] = useState("");
   const [departmentGuidanceContent, setDepartmentGuidanceContent] = useState("");
