@@ -103,6 +103,37 @@ export type Database = {
           },
         ]
       }
+      attendance_log_archives: {
+        Row: {
+          archived_at: string
+          attendance_log_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          archived_at?: string
+          attendance_log_id: string
+        }
+        Update: {
+          archived_at?: string
+          attendance_log_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "attendance_log_archives_attendance_log_id_fkey"
+            columns: ["attendance_log_id"]
+            isOneToOne: true
+            referencedRelation: "attendance_logs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_log_archives_attendance_log_id_fkey"
+            columns: ["attendance_log_id"]
+            isOneToOne: true
+            referencedRelation: "reviewed_punches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       attendance_logs: {
         Row: {
           client_event_id: string | null
@@ -793,6 +824,30 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      device_movement_archives: {
+        Row: {
+          archived_at: string
+          device_sync_record_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          archived_at?: string
+          device_sync_record_id: string
+        }
+        Update: {
+          archived_at?: string
+          device_sync_record_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "device_movement_archives_device_sync_record_id_fkey"
+            columns: ["device_sync_record_id"]
+            isOneToOne: true
+            referencedRelation: "device_sync_records"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       device_sync_commands: {
         Row: {
@@ -4861,6 +4916,34 @@ export type Database = {
           },
         ]
       }
+      movement_archive_settings: {
+        Row: {
+          enabled: boolean
+          id: boolean
+          last_attendance_count: number
+          last_device_count: number
+          last_run_at: string | null
+          retention_days: number
+        }
+        ComputedFields: never
+        Insert: {
+          enabled?: boolean
+          id?: boolean
+          last_attendance_count?: number
+          last_device_count?: number
+          last_run_at?: string | null
+          retention_days?: number
+        }
+        Update: {
+          enabled?: boolean
+          id?: boolean
+          last_attendance_count?: number
+          last_device_count?: number
+          last_run_at?: string | null
+          retention_days?: number
+        }
+        Relationships: []
+      }
       navigation_settings: {
         Row: {
           assignments: NonNullable<Json>
@@ -8122,6 +8205,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      configure_movement_archive: {
+        Args: { _enabled: boolean; _retention_days: number }
+        Returns: undefined
+      }
       create_employee_goal_task: {
         Args: {
           _description?: string
@@ -8553,6 +8640,14 @@ export type Database = {
         Args: { p_employee: string }
         Returns: Json
       }
+      movement_archive_admin_check: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      movement_archive_status: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       my_vehicle_post: { Args: Record<PropertyKey, never>; Returns: string }
       normalize_ar_name: { Args: { _s: string }; Returns: string }
       normalize_payroll_specialty: {
@@ -8694,6 +8789,10 @@ export type Database = {
           last_sign_in_at: string
           starts_at: string
         }[]
+      }
+      process_movement_archive_batch: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
       }
       project_verified_execution: {
         Args: { p_date: string }
@@ -8871,6 +8970,7 @@ export type Database = {
         Args: { p_date?: string }
         Returns: number
       }
+      run_movement_archive: { Args: Record<PropertyKey, never>; Returns: Json }
       run_pre_payroll_audit: { Args: { p_month: string }; Returns: Json }
       save_account_access: {
         Args: {
@@ -9000,6 +9100,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      scheduled_movement_archive: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
       }
       search_inventory_workshops: {
         Args: { p_date: string; p_offset?: number; p_term: string }

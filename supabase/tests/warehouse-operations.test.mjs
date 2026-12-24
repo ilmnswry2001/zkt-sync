@@ -46,7 +46,8 @@ test("keeper can count signed stock, search the full directory, and return only 
       "insert into stock_movements(warehouse_id,item_id,movement_type,qty_delta) select $1,$2,'in',1 from generate_series(1,5001)",
       [dest, item],
     );
-    await db.exec(await sqlFile("../../drizzle/migrations/0014_warehouse_operations.sql"));
+    const preserved = await sqlFile("../../drizzle/migrations/0014_warehouse_operations.sql");
+    await db.exec(preserved.split("\n").slice(1).map((line) => line.startsWith("-- ") ? line.slice(3) : line).join("\n"));
     await db.query("select set_config('test.uid',$1,false)", [keeper]);
     await db.exec("set role authenticated");
     const emp = await scalar("select id from warehouse_employee_search('1115')");
