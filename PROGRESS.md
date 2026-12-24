@@ -360,3 +360,10 @@ Electronic forms register, filters, status timeline and three print layouts insp
 ## 2026-12-24 - Daily workshop print order and current roles
 - Added per-print workshop ordering, current employee positions and active workshop roles on dialog open, compact totals and a handwritten admin notes/signature area. Preserved stored attendance and wage snapshots.
 - TypeScript, scoped ESLint, diff check and isolated print fixture passed (ordering, subset, two memberships, summary, closing blocks and immutable snapshots). No live database or physical print test.
+
+## 2026-12-24 — Movement archiving blocked before application
+- Followed ERP_WORKFLOW.md and PROJECT_MEMORY.md. Verified live attendance/device policies, triggers and foreign keys. Attendance IDs are referenced by device_sync_records and punch_review_logs; moving canonical rows cannot be claimed compatible without redesigning these links. Updating attendance rows also invokes overtime recalculation.
+- Proposed non-destructive age archive membership with admin-only configuration, bounded 5,000-row batches and disabled-by-default monthly scheduling. Asked the owner to choose logical archiving versus physical relocation; neither is reported complete.
+- lov_database migration failed while replaying the earlier pending 0014_warehouse_operations migration (warehouse_stock_balances already exists). Inspection confirms the pending migration partially overlaps existing live objects and warehouse_balance_report() is missing in the inspected signature. No new archive schema, schedule or movement changes applied. Did not disable or modify the unrelated warehouse migration; requested permission to reconcile it.
+- Verification: database read-only inspection and latest platform build OK; no archive runtime or UI tests possible because the schema did not apply. No app source changes, physical partitioning, storage reduction or publication. Open work recorded in roadmap.md.
+- Lesson: validate migration history before promising that a new migration can run; logical archive membership preserves relationships but is not cold storage and cannot promise performance or disk savings.
