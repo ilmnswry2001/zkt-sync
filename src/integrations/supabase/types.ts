@@ -42,6 +42,13 @@ export type Database = {
             referencedRelation: "employees"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "attendance_daily_overtime_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
         ]
       }
       attendance_day_status: {
@@ -85,6 +92,13 @@ export type Database = {
             columns: ["employee_id"]
             isOneToOne: false
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_day_status_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
             referencedColumns: ["id"]
           },
         ]
@@ -188,6 +202,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "attendance_logs_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "attendance_logs_site_id_fkey"
             columns: ["site_id"]
             isOneToOne: false
@@ -234,6 +255,13 @@ export type Database = {
             referencedRelation: "employees"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "attendance_push_reminders_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
         ]
       }
       attendance_push_subscriptions: {
@@ -268,6 +296,13 @@ export type Database = {
             columns: ["employee_id"]
             isOneToOne: false
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_push_subscriptions_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
             referencedColumns: ["id"]
           },
         ]
@@ -313,6 +348,13 @@ export type Database = {
             columns: ["employee_id"]
             isOneToOne: false
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_suspicious_attempts_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
             referencedColumns: ["id"]
           },
         ]
@@ -404,6 +446,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "daily_workshop_members_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "daily_workshop_members_workshop_id_fkey"
             columns: ["workshop_id"]
             isOneToOne: false
@@ -456,6 +505,13 @@ export type Database = {
             columns: ["employee_id"]
             isOneToOne: false
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "daily_workshop_report_lines_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
             referencedColumns: ["id"]
           },
           {
@@ -914,6 +970,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "device_sync_records_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "device_sync_records_sync_batch_id_fkey"
             columns: ["sync_batch_id"]
             isOneToOne: false
@@ -1016,6 +1079,13 @@ export type Database = {
             columns: ["employee_id"]
             isOneToOne: false
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "digital_form_submissions_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
             referencedColumns: ["id"]
           },
           {
@@ -1198,6 +1268,13 @@ export type Database = {
             referencedRelation: "employees"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "employee_advances_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
         ]
       }
       employee_certificate_changes: {
@@ -1294,6 +1371,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "employee_certifications_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "employee_certifications_renewed_from_id_fkey"
             columns: ["renewed_from_id"]
             isOneToOne: false
@@ -1351,6 +1435,13 @@ export type Database = {
             columns: ["employee_id"]
             isOneToOne: false
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_clearances_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
             referencedColumns: ["id"]
           },
         ]
@@ -1420,6 +1511,13 @@ export type Database = {
             columns: ["employee_id"]
             isOneToOne: false
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_documents_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
             referencedColumns: ["id"]
           },
         ]
@@ -1729,6 +1827,13 @@ export type Database = {
             referencedRelation: "employees"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "employee_goals_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
         ]
       }
       employee_guidance_notes: {
@@ -1782,6 +1887,13 @@ export type Database = {
             columns: ["target_employee_id"]
             isOneToOne: false
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_guidance_notes_target_employee_id_fkey"
+            columns: ["target_employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
             referencedColumns: ["id"]
           },
         ]
@@ -1872,6 +1984,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "employee_id_cards_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "employee_id_cards_security_clearance_id_fkey"
             columns: ["security_clearance_id"]
             isOneToOne: false
@@ -1945,6 +2064,13 @@ export type Database = {
             referencedRelation: "employees"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "employee_monthly_evaluations_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
         ]
       }
       employee_penalties: {
@@ -1997,6 +2123,13 @@ export type Database = {
             columns: ["employee_id"]
             isOneToOne: false
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_penalties_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
             referencedColumns: ["id"]
           },
           {
@@ -2076,6 +2209,13 @@ export type Database = {
             referencedRelation: "employees"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "employee_self_attendance_access_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: true
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
         ]
       }
       employee_self_attendance_sites: {
@@ -2098,6 +2238,13 @@ export type Database = {
             columns: ["employee_id"]
             isOneToOne: false
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_self_attendance_sites_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
             referencedColumns: ["id"]
           },
           {
@@ -2277,6 +2424,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "employee_tasks_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "employee_tasks_goal_id_fkey"
             columns: ["goal_id"]
             isOneToOne: false
@@ -2343,6 +2497,13 @@ export type Database = {
             columns: ["employee_id"]
             isOneToOne: false
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_weekly_schedules_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
             referencedColumns: ["id"]
           },
         ]
@@ -3101,6 +3262,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "forms_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "forms_leave_type_id_fkey"
             columns: ["leave_type_id"]
             isOneToOne: false
@@ -3264,6 +3432,13 @@ export type Database = {
             columns: ["employee_id"]
             isOneToOne: true
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "hse_memberships_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: true
+            referencedRelation: "personnel_register"
             referencedColumns: ["id"]
           },
           {
@@ -3480,6 +3655,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "hse_reports_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "hse_reports_site_id_fkey"
             columns: ["site_id"]
             isOneToOne: false
@@ -3529,6 +3711,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "hse_risks_assigned_employee_id_fkey"
+            columns: ["assigned_employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "hse_risks_report_item_id_fkey"
             columns: ["report_item_id"]
             isOneToOne: true
@@ -3574,6 +3763,13 @@ export type Database = {
             referencedRelation: "employees"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "hse_score_events_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
         ]
       }
       leave_balance_transactions: {
@@ -3614,6 +3810,13 @@ export type Database = {
             columns: ["employee_id"]
             isOneToOne: false
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "leave_balance_transactions_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
             referencedColumns: ["id"]
           },
           {
@@ -4096,6 +4299,73 @@ export type Database = {
           phone?: string | null
         }
         Relationships: []
+      }
+      material_delivery_events: {
+        Row: {
+          actor: string
+          dispatched_id: string | null
+          happened_at: string
+          qty: number
+          source_id: string
+          token: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor: string
+          dispatched_id?: string | null
+          happened_at?: string
+          qty: number
+          source_id: string
+          token: string
+        }
+        Update: {
+          actor?: string
+          dispatched_id?: string | null
+          happened_at?: string
+          qty?: number
+          source_id?: string
+          token?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "material_delivery_events_dispatched_id_fkey"
+            columns: ["dispatched_id"]
+            isOneToOne: true
+            referencedRelation: "stock_movements"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "material_delivery_events_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "stock_movements"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      material_delivery_scope: {
+        Row: {
+          request_id: string
+          started_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          request_id: string
+          started_at?: string
+        }
+        Update: {
+          request_id?: string
+          started_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "material_delivery_scope_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: true
+            referencedRelation: "material_requests"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       material_procurement_batch_items: {
         Row: {
@@ -4696,6 +4966,13 @@ export type Database = {
             referencedRelation: "employees"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "payroll_employee_wage_repair_audit_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: true
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
         ]
       }
       payroll_recalculation_audit: {
@@ -4793,6 +5070,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "payroll_run_lines_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "payroll_run_lines_payroll_run_id_fkey"
             columns: ["payroll_run_id"]
             isOneToOne: false
@@ -4875,6 +5159,182 @@ export type Database = {
         }
         Relationships: []
       }
+      personnel_archive: {
+        Row: {
+          category: string | null
+          created_at: string
+          created_by: string
+          employee_id: string | null
+          folder_id: string | null
+          id: string
+          issued: string
+          kind: string
+          notes: string | null
+          number: string | null
+          path: string | null
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          category?: string | null
+          created_at?: string
+          created_by?: string
+          employee_id?: string | null
+          folder_id?: string | null
+          id?: string
+          issued?: string
+          kind: string
+          notes?: string | null
+          number?: string | null
+          path?: string | null
+          title: string
+        }
+        Update: {
+          category?: string | null
+          created_at?: string
+          created_by?: string
+          employee_id?: string | null
+          folder_id?: string | null
+          id?: string
+          issued?: string
+          kind?: string
+          notes?: string | null
+          number?: string | null
+          path?: string | null
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "personnel_archive_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "personnel_archive_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "personnel_archive_folder_id_fkey"
+            columns: ["folder_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_archive"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      personnel_file_events: {
+        Row: {
+          actor: string
+          confirmed: boolean
+          employee_id: string
+          id: number
+          medium: string
+          recorded_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor?: string
+          confirmed: boolean
+          employee_id: string
+          id?: never
+          medium: string
+          recorded_at?: string
+        }
+        Update: {
+          actor?: string
+          confirmed?: boolean
+          employee_id?: string
+          id?: never
+          medium?: string
+          recorded_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "personnel_file_events_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "personnel_file_events_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      plan_required_courses: {
+        Row: {
+          course_type_id: string
+          created_at: string
+          created_by: string
+          specialty_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          course_type_id: string
+          created_at?: string
+          created_by?: string
+          specialty_id: string
+        }
+        Update: {
+          course_type_id?: string
+          created_at?: string
+          created_by?: string
+          specialty_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_required_courses_course_type_id_fkey"
+            columns: ["course_type_id"]
+            isOneToOne: false
+            referencedRelation: "training_course_types"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "plan_required_courses_specialty_id_fkey"
+            columns: ["specialty_id"]
+            isOneToOne: false
+            referencedRelation: "report_catalog_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      plan_staff_changes: {
+        Row: {
+          actor: string
+          changed_at: string
+          id: number
+          next_staff: Json | null
+          plan_id: string
+          previous_staff: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          actor: string
+          changed_at?: string
+          id?: never
+          next_staff?: Json | null
+          plan_id: string
+          previous_staff?: Json | null
+        }
+        Update: {
+          actor?: string
+          changed_at?: string
+          id?: never
+          next_staff?: Json | null
+          plan_id?: string
+          previous_staff?: Json | null
+        }
+        Relationships: []
+      }
       plan_staffing_permissions: {
         Row: {
           can_approve: boolean
@@ -4935,6 +5395,13 @@ export type Database = {
             columns: ["employee_id"]
             isOneToOne: false
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "profiles_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
             referencedColumns: ["id"]
           },
         ]
@@ -5173,6 +5640,30 @@ export type Database = {
         }
         Relationships: []
       }
+      quick_chat_updates: {
+        Row: {
+          account: string
+          changed: string
+        }
+        ComputedFields: never
+        Insert: {
+          account: string
+          changed?: string
+        }
+        Update: {
+          account?: string
+          changed?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quick_chat_updates_account_fkey"
+            columns: ["account"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       report_catalog_items: {
         Row: {
           created_at: string
@@ -5247,6 +5738,13 @@ export type Database = {
             referencedRelation: "employees"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "salary_additions_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
         ]
       }
       security_clearances: {
@@ -5317,6 +5815,13 @@ export type Database = {
             columns: ["employee_id"]
             isOneToOne: false
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "security_clearances_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
             referencedColumns: ["id"]
           },
           {
@@ -5734,6 +6239,13 @@ export type Database = {
             referencedRelation: "employees"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "sites_site_admin_employee_id_fkey"
+            columns: ["site_admin_employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
         ]
       }
       staff_dispatch_lines: {
@@ -5775,6 +6287,13 @@ export type Database = {
             columns: ["employee_id"]
             isOneToOne: false
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "staff_dispatch_lines_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
             referencedColumns: ["id"]
           },
         ]
@@ -5984,6 +6503,13 @@ export type Database = {
             columns: ["employee_id"]
             isOneToOne: false
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_movements_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
             referencedColumns: ["id"]
           },
           {
@@ -6223,6 +6749,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "team_guidance_recipients_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "team_guidance_recipients_guidance_id_fkey"
             columns: ["guidance_id"]
             isOneToOne: false
@@ -6417,10 +6950,24 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "training_requests_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "training_requests_target_approver_id_fkey"
             columns: ["target_approver_id"]
             isOneToOne: false
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "training_requests_target_approver_id_fkey"
+            columns: ["target_approver_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
             referencedColumns: ["id"]
           },
           {
@@ -6615,6 +7162,13 @@ export type Database = {
             columns: ["driver_id"]
             isOneToOne: false
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_fuel_vouchers_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
             referencedColumns: ["id"]
           },
           {
@@ -6819,6 +7373,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "vehicle_passenger_assignments_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "vehicle_passenger_assignments_vehicle_id_fkey"
             columns: ["vehicle_id"]
             isOneToOne: false
@@ -6952,6 +7513,13 @@ export type Database = {
             referencedRelation: "employees"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "vehicles_current_driver_id_fkey"
+            columns: ["current_driver_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
         ]
       }
       violation_reports: {
@@ -6998,6 +7566,37 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      wage_approval_versions: {
+        Row: {
+          actor: string
+          approved_at: string
+          approved_data: NonNullable<Json>
+          effective_date: string
+          id: number
+          previous_data: Json | null
+          rate_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor: string
+          approved_at?: string
+          approved_data: NonNullable<Json>
+          effective_date: string
+          id?: never
+          previous_data?: Json | null
+          rate_id: string
+        }
+        Update: {
+          actor?: string
+          approved_at?: string
+          approved_data?: NonNullable<Json>
+          effective_date?: string
+          id?: never
+          previous_data?: Json | null
+          rate_id?: string
+        }
+        Relationships: []
       }
       wage_rates: {
         Row: {
@@ -7192,6 +7791,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "employee_certifications_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "employee_certifications_renewed_from_id_fkey"
             columns: ["renewed_from_id"]
             isOneToOne: false
@@ -7203,6 +7809,134 @@ export type Database = {
             columns: ["renewed_from_id"]
             isOneToOne: false
             referencedRelation: "employee_certifications"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      personnel_books: {
+        Row: {
+          category: string | null
+          employee_no: string | null
+          full_name: string | null
+          id: string | null
+          issued: string | null
+          notes: string | null
+          number: string | null
+          position: string | null
+          ref: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      personnel_expiries: {
+        Row: {
+          department_name: string | null
+          employee_no: string | null
+          expires: string | null
+          full_name: string | null
+          id: string | null
+          item: string | null
+          remaining: number | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      personnel_register: {
+        Row: {
+          address: string | null
+          appointment_decision: string | null
+          appointment_decision_date: string | null
+          approval: string | null
+          attendance_device_id: string | null
+          basic_safety_course: string | null
+          birth_date: string | null
+          blacklist: string | null
+          blacklist_notes: string | null
+          clearance_date: string | null
+          course_date: string | null
+          course_done: string | null
+          course_nomination_date: string | null
+          course_nomination_form: string | null
+          created_at: string | null
+          ctr_code: string | null
+          cv_copy: string | null
+          data_entry_by: string | null
+          degrees: string | null
+          department_id: string | null
+          department_name: string | null
+          digital: boolean | null
+          division: string | null
+          driving_license: string | null
+          email_submission_date: string | null
+          emailed: string | null
+          employee_contract_nomination: string | null
+          employee_no: string | null
+          employment_form: string | null
+          erp_no: string | null
+          executive_guidance_follow_up: string | null
+          executive_guidance_notes: string | null
+          extra_positions: string | null
+          files: string | null
+          full_name: string | null
+          graduation_certificate: string | null
+          hire_date: string | null
+          id: string | null
+          id_no: string | null
+          identity_or_passport_number: string | null
+          identity_residence_copy: string | null
+          last_check: string | null
+          last_evaluation_date: string | null
+          last_evaluation_score: string | null
+          last_review_date: string | null
+          last_review_notes: string | null
+          last_working_day: string | null
+          marital_status: string | null
+          marriage_docs: string | null
+          nationality: string | null
+          nationality_number: string | null
+          nomination_field: string | null
+          notes: string | null
+          notes_2: string | null
+          paper: boolean | null
+          paper_count: number | null
+          paper_electronic_photos: string | null
+          passport_copy: string | null
+          passport_name: string | null
+          phone1: string | null
+          phone2: string | null
+          policies_undertaking: string | null
+          position: string | null
+          progression: string | null
+          project: string | null
+          request1: string | null
+          request2: string | null
+          request3: string | null
+          response: string | null
+          roo: string | null
+          rumaila_courses: string | null
+          safety_passport_copy: string | null
+          safety_passport_expiry: string | null
+          safety_passport_no: string | null
+          safety_passport_status: string | null
+          salary_structure: string | null
+          salary_type: string | null
+          social_security_addition_nomination: string | null
+          social_security_contract_number: string | null
+          status: string | null
+          supervisor_group: string | null
+          tenure: string | null
+          timesheet: string | null
+          updated_at: string | null
+          upload_notes: string | null
+          visa_copy: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "employees_department_id_fkey"
+            columns: ["department_id"]
+            isOneToOne: false
+            referencedRelation: "departments"
             referencedColumns: ["id"]
           },
         ]
@@ -7237,6 +7971,13 @@ export type Database = {
             referencedRelation: "employees"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "attendance_logs_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
         ]
       }
     }
@@ -7261,6 +8002,10 @@ export type Database = {
       }
       approve_site_report_from_biometrics: {
         Args: { p_plan_id: string; p_report_date: string }
+        Returns: string
+      }
+      approve_wage_rate: {
+        Args: { p_day: string; p_id: string; p_values: Json; p_version: string }
         Returns: string
       }
       archive_device_verification_records: {
@@ -7613,6 +8358,10 @@ export type Database = {
           unmatched_count: number
         }[]
       }
+      inventory_cost_context: {
+        Args: { p_day: string; p_site: string }
+        Returns: Json
+      }
       is_admin: { Args: { _user_id: string }; Returns: boolean }
       is_erp_owner: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_maintenance_staff: { Args: { _user_id: string }; Returns: boolean }
@@ -7692,6 +8441,19 @@ export type Database = {
           p_page?: number
         }
         Returns: Json
+      }
+      material_delivery_lines: {
+        Args: { p_request: string }
+        Returns: {
+          can_confirm: boolean
+          can_send: boolean
+          central: number
+          delivered: number
+          label: string
+          source_id: string
+          transit: number
+          unit: string
+        }[]
       }
       material_request_actor_context: {
         Args: Record<PropertyKey, never>
@@ -7915,6 +8677,11 @@ export type Database = {
         Args: { p_employee: string; p_month: string }
         Returns: Json
       }
+      personnel_register_allowed: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      personnel_week: { Args: { p_begin: string }; Returns: Json }
       post_stock_count: {
         Args: { _lines: Json; _notes: string; _warehouse_id: string }
         Returns: string
@@ -7942,6 +8709,11 @@ export type Database = {
         }[]
       }
       punch_reviewer: { Args: Record<PropertyKey, never>; Returns: boolean }
+      quick_chat_api: { Args: { action: string; args?: Json }; Returns: Json }
+      quick_chat_file: {
+        Args: { object_name: string; writing: boolean }
+        Returns: boolean
+      }
       read_account_access: { Args: { p_user_id: string }; Returns: Json }
       read_account_directory: {
         Args: { p_page?: number; p_role?: string; p_search?: string }
@@ -8015,6 +8787,17 @@ export type Database = {
       record_daily_excess_staff_deductions: {
         Args: { _accountable_employee_id: string; _report_line_ids: string[] }
         Returns: number
+      }
+      record_material_delivery: {
+        Args: {
+          p_expected: number
+          p_qty: number
+          p_request: string
+          p_send: boolean
+          p_source: string
+          p_token: string
+        }
+        Returns: undefined
       }
       record_mobile_self_attendance: {
         Args: {
@@ -8131,6 +8914,26 @@ export type Database = {
           p_job_title: string
           p_name: string
           p_phone: string
+        }
+        Returns: string
+      }
+      save_maintenance_bundle: {
+        Args: {
+          p_files: Json
+          p_header: Json
+          p_id: string
+          p_parts: Json
+          p_version: string
+        }
+        Returns: string
+      }
+      save_payroll_draft: {
+        Args: {
+          p_lines: Json
+          p_month: string
+          p_review: boolean
+          p_run: string
+          p_version: string
         }
         Returns: string
       }
