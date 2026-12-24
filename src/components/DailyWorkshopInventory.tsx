@@ -28,6 +28,9 @@ import {
 } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpToLine,
   Check,
   ChevronsUpDown,
   ClipboardCheck,
@@ -213,6 +216,7 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
   const [printOpen, setPrintOpen] = useState(false);
   const [includePrintSummary, setIncludePrintSummary] = useState(false);
   const [printIds, setPrintIds] = useState<string[]>([]);
+  const [printOrder, setPrintOrder] = useState<string[]>([]);
   const [selectedUnmatchedEmployeeIds, setSelectedUnmatchedEmployeeIds] = useState<string[]>([]);
   const [unassignedPage, setUnassignedPage] = useState(0);
   const [bulkTargetWorkshopId, setBulkTargetWorkshopId] = useState("");
@@ -881,12 +885,52 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
     .map((row) => row.employee)
     .filter((e) => selectedUnmatchedEmployeeIds.includes(e.id));
   const reports = reportQuery.data?.reports ?? [];
+  const reportsById = new Map(reports.map(report => [report.id, report]));
+  const orderedReports = printOrder.flatMap(id => reportsById.get(id) ?? []);
+  const moveReport = (from: number, to: number) => {
+    const ids = orderedReports.map(report => report.id);
+    const [id] = ids.splice(from, 1);
+    ids.splice(to, 0, id);
+    setPrintOrder(ids);
+    requestAnimationFrame(() => document.getElementById(`print-workshop-${id}`)?.scrollIntoView({ block: "nearest" }));
+  };
+  const printRoles = useQuery({
+    queryKey: ["daily-inventory-print-roles", date, reportQuery.dataUpdatedAt],
+    enabled: printOpen && reportQuery.isSuccess,
+    gcTime: 0,
+    queryFn: async ({ signal }) => {
+      const ids = [...new Set(reportQuery.data?.lines.filter(line => line.attended).map(line => line.employee_id))];
+      const roles = new Map<string, { position: string; memberships: Map<string, string> }>();
+      for (let start = 0; start < ids.length; start += 80) {
+        const { data, error } = await supabase.from("employees")
+          .select("id, position, daily_workshop_members(workshop_id, role_label)")
+          .in("id", ids.slice(start, start + 80))
+          .eq("daily_workshop_members.is_active", true)
+          .abortSignal(signal);
+        if (error) throw error;
+        for (const employee of data) {
+          roles.set(employee.id, {
+            position: employee.position?.trim() ?? "",
+            memberships: new Map(employee.daily_workshop_members.map(m => [m.workshop_id, m.role_label?.trim() ?? ""])),
+          });
+        }
+      }
+      return roles;
+    },
+  });
   const printDailyReport = () => {
-    if (detailsLoading || detailsError) return;
-    const savedReports = reports.filter((report) => printIds.includes(report.id));
+    if (detailsLoading || detailsError || !printRoles.isSuccess || printRoles.isFetching) return;
+    const savedReports = orderedReports.filter((report) => printIds.includes(report.id));
     if (!savedReports.length) return toast.error(ui("يرجى اختيار ورشة واحدة على الأقل"));
-    const selectedReportIds = new Set(savedReports.map((report) => report.id));
-    const selectedLines = (reportQuery.data?.lines ?? []).filter((line) => selectedReportIds.has(line.report_id));
+    const selectedReportIds = new Map(savedReports.map(report => [report.id, report.workshop_id]));
+    const selectedLines = (reportQuery.data?.lines ?? []).flatMap(line => {
+      const workshop = selectedReportIds.get(line.report_id);
+      if (!workshop) return [];
+      const current = printRoles.data.get(line.employee_id);
+      const role = current?.memberships.get(workshop);
+      const label = [...new Set([current?.position, role].filter(Boolean))].join(" / ");
+      return [{ ...line, role_label: label || (role === undefined ? line.role_label : null) }];
+    });
     const summary = includePrintSummary ? workshopSummaryMarkup(date, selectedLines) : "";
     const content = savedReports
       .map((report) => {
@@ -1501,6 +1545,7 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
                     variant="outline"
                     onClick={() => {
                       setPrintIds(reports.map((r) => r.id));
+                      setPrintOrder(reports.map((r) => r.id));
                       setIncludePrintSummary(false);
                       setPrintOpen(true);
                     }}
@@ -1508,22 +1553,25 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
                   >
                     <Printer className="ml-2 h-4 w-4" />{ui("طباعة التقرير")}</Button>
                   <Dialog open={printOpen} onOpenChange={setPrintOpen}>
-                    <DialogContent dir={direction()}>
+                    <DialogContent dir={direction()} className="max-h-[95dvh] overflow-y-auto p-4 sm:p-6">
                       <DialogHeader>
                         <DialogTitle>{ui("تحديد الورش للطباعة")}</DialogTitle>
+                        <p className="text-sm text-muted-foreground">{ui("تُطبع الورش المحددة من الأعلى للأسفل. استخدم الأسهم لتغيير الترتيب.")}</p>
                       </DialogHeader>
                       <div className="flex gap-2">
                         <Button
                           variant="outline"
-                          onClick={() => setPrintIds(reports.map((r) => r.id))}
+                          onClick={() => setPrintIds(orderedReports.map((r) => r.id))}
                         >{ui("تحديد الكل")}</Button>
                         <Button variant="outline" onClick={() => setPrintIds([])}>{ui("إلغاء التحديد")}</Button>
                       </div>
-                      <div className="max-h-[50vh] overflow-y-auto space-y-2">
-                        {reports.map((report) => {
+                      <div className="min-h-0 max-h-[45dvh] overflow-y-auto divide-y rounded-lg border">
+                        {orderedReports.map((report, index) => {
                           const lines = allReportLines.filter((l) => l.report_id === report.id);
+                          const name = workshops.find(w => w.id === report.workshop_id)?.name ?? ui("ورشة");
                           return (
-                            <label key={report.id} className="flex gap-2 items-center">
+                            <div key={report.id} id={`print-workshop-${report.id}`} className="flex items-center gap-1 p-2">
+                            <label className="flex min-w-0 flex-1 cursor-pointer gap-2 items-center">
                               <Checkbox
                                 checked={printIds.includes(report.id)}
                                 onCheckedChange={(checked) =>
@@ -1534,8 +1582,22 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
                                   )
                                 }
                               />
-                              {workshops.find((w) => w.id === report.workshop_id)?.name ?? ui("ورشة")}{" "}{ui("(حضور: ")}{lines.filter((l) => l.attended).length}{ui(" من ")}{lines.length})
+                              <span className="min-w-0 break-words text-sm font-medium">{name}
+                                <span className="block text-xs text-muted-foreground">{ui("حضور: ")}{lines.filter(l => l.attended).length}{ui(" من ")}{lines.length}</span>
+                              </span>
                             </label>
+                            {[
+                              { icon: ArrowUpToLine, label: ui("نقل إلى البداية"), to: 0 },
+                              { icon: ArrowUp, label: ui("تحريك للأعلى"), to: index - 1 },
+                              { icon: ArrowDown, label: ui("تحريك للأسفل"), to: index + 1 },
+                            ].map(({ icon: Icon, label, to }) => (
+                              <Button key={label} size="icon" variant="ghost" title={label} aria-label={label + " · " + name}
+                                disabled={to < 0 || to === index || to >= orderedReports.length}
+                                onClick={() => moveReport(index, to)}>
+                                <Icon className="size-4" />
+                              </Button>
+                            ))}
+                            </div>
                           );
                         })}
                       </div>
@@ -1544,8 +1606,11 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
                           onCheckedChange={(checked) => setIncludePrintSummary(checked === true)} />
                         {ui("إرفاق ملخص الحاضرين")}
                       </label>
+                      {printRoles.isError && <Button variant="outline" onClick={() => printRoles.refetch()}>{ui("تعذر تحديث الصفات، أعد المحاولة")}</Button>}
                       <DialogFooter>
-                        <Button disabled={detailsLoading || detailsError} onClick={printDailyReport}>{ui("تأكيد وطباعة (")}{printIds.length}{ui(" ورش)")}</Button>
+                        <Button disabled={detailsLoading || detailsError || !printRoles.isSuccess || printRoles.isFetching} onClick={printDailyReport}>
+                          {printRoles.isFetching ? ui("تحديث التخصصات…") : ui("تأكيد وطباعة (") + printIds.length + ui(" ورش)")}
+                        </Button>
                         <Button variant="outline" onClick={() => setPrintOpen(false)}>{ui("إلغاء")}</Button>
                       </DialogFooter>
                     </DialogContent>

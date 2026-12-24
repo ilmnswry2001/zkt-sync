@@ -356,3 +356,7 @@ Electronic forms register, filters, status timeline and three print layouts insp
 ## 2026-12-24 - Daily workshop inventory search
 - Keep employee search open while marking attendance, reserve roster navigation for workshop results, show workshop-specific draft/saved presence and clear search.
 - TypeScript, scoped ESLint and 10 workshop/inventory tests passed. Isolated browser fixture verified retained query, independent workshop marks, keyboard and clear. One click shifted the inner list by 6px. Full authenticated page and persistence not tested.
+
+## 2026-12-24 - Daily workshop print order and current roles
+- Added per-print workshop ordering, current employee positions and active workshop roles on dialog open, compact totals and a handwritten admin notes/signature area. Preserved stored attendance and wage snapshots.
+- TypeScript, scoped ESLint, diff check and isolated print fixture passed (ordering, subset, two memberships, summary, closing blocks and immutable snapshots). No live database or physical print test.

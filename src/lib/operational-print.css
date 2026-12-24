@@ -1,6 +1,13 @@
 .ops-report { color: var(--report-ink); font-family: Tahoma, Arial, sans-serif; font-size: 11px; line-height: 1.5; }
 .ops-sheet { break-before: page; page-break-before: always; }
 .ops-sheet:first-of-type { break-before: auto; page-break-before: auto; }
+.ops-workshop-day .ops-metrics { grid-template-columns: .8fr repeat(3, 1fr); margin: 8px 0; }
+.ops-workshop-day .ops-metrics div { padding: 5px 8px; }
+.ops-workshop-day .ops-metrics strong { font-size: 17px; }
+.ops-workshop-day .ops-metrics div:first-child strong { font-size: 14px; }
+.ops-workshop-end { margin-top: 4mm; break-inside: avoid; page-break-inside: avoid; }
+.ops-workshop-end .ops-writing-line { height: 8mm; border-bottom: 1px dotted var(--report-muted); }
+.ops-workshop-end p { margin: 5mm 0 10mm; text-align: end; font-weight: 700; }
 body:has(.ops-report) { padding: 24px; background: var(--report-paper); }
 body:has(.ops-report) > h1 { display: none; }
 .ops-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 22px; padding: 0 0 16px; border-bottom: 3px solid var(--report-accent); break-inside: avoid; }
