@@ -200,7 +200,7 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
   };
   const [selectedDeviceIds, setSelectedDeviceIds] = useState<string[]>(["all"]);
   const [workshopId, setWorkshopId] = useState(initialWorkshopId);
-  const [searchTarget, setSearchTarget] = useState<{ workshop: string; employee: string | null } | null>(null);
+  const [searchTarget, setSearchTarget] = useState<string | null>(null);
   const [additionalWorkshopId, setAdditionalWorkshopId] = useState("");
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
   const [employeeSearch, setEmployeeSearch] = useState("");
@@ -378,9 +378,8 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
   const selectedWorkshop = workshops.find((workshop) => workshop.id === workshopId);
   const activeRoster = useMemo(() => members.filter((member) => member.employee), [members]);
   useEffect(() => {
-    if (!searchTarget || searchTarget.workshop !== workshopId || membersQuery.isLoading) return;
-    const member = searchTarget.employee && document.getElementById(`inventory-member-${searchTarget.employee}`);
-    const target = member || document.getElementById("inventory-roster-heading");
+    if (!searchTarget || searchTarget !== workshopId || membersQuery.isLoading) return;
+    const target = document.getElementById("inventory-roster-heading");
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: "center" });
     setSearchTarget(null);
@@ -538,15 +537,24 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
     });
   };
 
+  const savedByWorkshop = useMemo(() => {
+    const index = new Map<string, Record<string, boolean>>();
+    const workshopsByReport = new Map(reportQuery.data?.reports.map(r => [r.id, r.workshop_id]));
+    for (const line of reportQuery.data?.lines ?? []) {
+      const id = workshopsByReport.get(line.report_id);
+      if (!id) continue;
+      const attendance = index.get(id) ?? {};
+      attendance[line.employee_id] = line.attended;
+      index.set(id, attendance);
+    }
+    return index;
+  }, [reportQuery.data]);
+
   const markEmployeePresentInWorkshop = (targetWorkshopId: string, ids: string[]) => {
     const saved = reportQuery.data?.reports.find(
       (report) => report.workshop_id === targetWorkshopId,
     );
-    const savedAttendance = Object.fromEntries(
-      (reportQuery.data?.lines ?? [])
-        .filter((line) => line.report_id === saved?.id)
-        .map((line) => [line.employee_id, line.attended]),
-    );
+    const savedAttendance = savedByWorkshop.get(targetWorkshopId);
     setDrafts((current) => ({
       ...current,
       [targetWorkshopId]: {
@@ -655,7 +663,7 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
         if (markAttendance) markEmployeePresentInWorkshop(targetWorkshopId, ids);
         if (fromDirectory) {
           setWorkshopId(targetWorkshopId);
-          setSearchTarget({ workshop: targetWorkshopId, employee: ids[0] });
+          setSearchTarget(null);
         }
         changeUnassignedPage(0);
       }
@@ -931,10 +939,12 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <ClipboardCheck className="h-5 w-5 text-primary" />{ui(" تسجيل حضور البصمة")}</CardTitle>
+                <ClipboardCheck className="h-5 w-5 text-primary" />{ui("تسجيل الحضور يدوياً أو بالبصمة")}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <WorkshopInventorySearch key={date} date={date} workshops={workshops} busy={saving || markingBiometrics || !reportQuery.isSuccess}
+                isPresent={(workshop, employee) =>
+                  !!(drafts[workshop]?.attended ?? savedByWorkshop.get(workshop))?.[employee]}
                 onAssign={async (workshop, employeeId) => {
                   try {
                     const { data, error } = await supabase.from("employees")
@@ -951,7 +961,7 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
                 onSelect={(workshop, employee) => {
                   if (employee) markEmployeePresentInWorkshop(workshop, [employee]);
                   setWorkshopId(workshop);
-                  setSearchTarget({ workshop, employee });
+                  setSearchTarget(employee ? null : workshop);
                 }} />
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="space-y-1.5">

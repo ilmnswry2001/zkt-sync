@@ -352,3 +352,7 @@ Electronic forms register, filters, status timeline and three print layouts insp
 ## طباعة شؤون الموظفين ومتابعة السجلات
 - اتبعت ERP_WORKFLOW.md. كشف موظفين محدود الحقول عند الطلب، متابعة العقوبات وربط فلترها بتصدير Excel ومعاينة عربية وثنائية وكتاب، ومكافآت ضمن الأجور بصفحات ومجموع خادمي حسب الدور وRLS. الطباعة لا تغير حالة السجل أو الراتب.
 - اختبرت المكونات في متصفح معزول ببيانات اصطناعية على سطح المكتب وعرض 390، وثلاث عقوبات وست صفحات ثنائية و51 مكافأة عبر صفحتين. اجتاز TypeScript بمسارات المكتبات المعزولة و8 حالات لدالة المجموع بمصدر وهمي. لم أختبر قاعدة حية أو طابعة أو تنزيل Excel أو نشر Lovable.
+
+## 2026-12-24 - Daily workshop inventory search
+- Keep employee search open while marking attendance, reserve roster navigation for workshop results, show workshop-specific draft/saved presence and clear search.
+- TypeScript, scoped ESLint and 10 workshop/inventory tests passed. Isolated browser fixture verified retained query, independent workshop marks, keyboard and clear. One click shifted the inner list by 6px. Full authenticated page and persistence not tested.
