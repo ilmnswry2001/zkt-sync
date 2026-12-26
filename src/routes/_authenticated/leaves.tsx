@@ -1,3 +1,6 @@
+import {RequestPreview,paidLabel} from "@/components/PersonnelRequestSheet";
+import {usePageSelection} from "@/components/HrPrint";
+import { Printer } from "lucide-react";
 import { direction, displayLocale, ui } from "@/lib/ui-language";
 import { formatErrorMessage } from "@/lib/error-message";
 import { createFileRoute } from "@tanstack/react-router";
@@ -136,9 +139,9 @@ type FormEvent = {
 };
 
 const STATUS_LABEL: Record<string, string> = {
-  pending_manager: "بانتظار مدير القسم",
+  pending_manager: "بانتظار رئيس القسم",
   pending_ceo: "بانتظار مدير الشركة",
-  pending_execution: "بانتظار التنفيذ",
+  pending_execution: "بانتظار إدخال البيانات",
   executed: "منفذة",
   rejected: "مرفوضة",
 };
@@ -482,6 +485,8 @@ function LeavesPage() {
         .includes(term);
     });
   }, [yearRows, requestFilter, departmentFilter, requestSearch]);
+  const pick = usePageSelection(visibleRequests,JSON.stringify([year,requestFilter,departmentFilter,requestSearch]),"تحديد النتائج");
+  const [preview,setPreview]=useState<LeaveRow[]>([]);
   const visibleBalances = useMemo(() => {
     const term = balanceSearch.trim().toLocaleLowerCase("ar");
     return balances.filter((row) => {
@@ -655,8 +660,8 @@ function LeavesPage() {
       "رقم الموظف": row.employees?.employee_no ?? "",
       "اسم الموظف": row.employees?.full_name ?? "",
       القسم: row.department?.name ?? "",
-      "نوع الإجازة": row.leave_types?.name ?? "سنوية",
-      مدفوعة: row.leave_types?.is_paid === false ? "لا" : "نعم",
+      "نوع الإجازة": row.leave_types?.name ?? "غير محدد",
+      مدفوعة: row.leave_types?.is_paid == null ? "غير محدد" : row.leave_types.is_paid ? "نعم" : "لا",
       "من تاريخ": row.work_date,
       "إلى تاريخ": row.leave_end_date ?? row.work_date,
       "أيام الرصيد": row.leave_days,
@@ -698,6 +703,7 @@ function LeavesPage() {
 
   return (
     <div dir={direction()} className="space-y-6 pb-10">
+      {preview.length>0 && <RequestPreview rows={preview} label={getStatusLabel} close={()=>setPreview([])}/>}
       <section className="overflow-hidden rounded-3xl bg-gradient-to-l from-slate-950 via-slate-900 to-teal-950 p-6 text-white shadow-xl md:p-8">
         <div className="flex flex-wrap items-center justify-between gap-5">
           <div>
@@ -883,8 +889,8 @@ function LeavesPage() {
                             : (row.employees?.full_name ?? ui("موظف"))}
                         </span>
                         <span className="mt-1 block text-xs text-muted-foreground">
-                          {row.work_date} · {row.leave_days}{ui(" يوم ·")}{" "}
-                          {row.leave_types?.name ?? ui("سنوية")}
+                          {row.work_date} · {row.leave_days ?? "—"}{ui(" يوم ·")}{" "}
+                          {row.leave_types?.name ?? ui("غير محدد")}
                         </span>
                         <Badge
                           className={`mt-2 border ${STATUS_STYLE[row.status] ?? ""}`}
@@ -1020,6 +1026,12 @@ function LeavesPage() {
           </div>
           <Card className="overflow-hidden rounded-2xl border-0 shadow-sm ring-1 ring-border/70">
             <CardHeader className="border-b bg-muted/20">
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="flex items-center gap-2 text-sm">{pick.control} تحديد النتائج</label>
+                <Button variant="outline" disabled={!pick.chosen.length || formsQuery.isError} onClick={()=>setPreview(pick.chosen)}>
+                  <Printer className="size-4" /> معاينة المحدد ({pick.chosen.length})
+                </Button>
+              </div>
               <CardTitle>{ui("طلبات ")}{year}{" "}
                 <span className="text-sm font-normal text-muted-foreground">
                   ({visibleRequests.length}{ui(" من ")}{yearRows.length})
@@ -1040,9 +1052,10 @@ function LeavesPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {visibleRequests.map((row) => (
+                    {!formsQuery.isError && visibleRequests.map((row) => (
                       <tr key={row.id} className="border-b last:border-0 hover:bg-muted/20">
                         <td className="p-3">
+                          <input type="checkbox" className="me-3" aria-label={"تحديد إجازة "+row.form_no} checked={pick.ids.has(row.id)} onChange={()=>pick.toggle(row.id)}/>
                           <button className="text-right" onClick={() => setSelectedForm(row)}>
                             <span className="block font-bold">
                               {row.employees?.full_name ?? "—"}
@@ -1055,10 +1068,10 @@ function LeavesPage() {
                         </td>
                         <td className="p-3">
                           <span className="block font-medium">
-                            {row.leave_types?.name ?? ui("إجازة سنوية")}
+                            {row.leave_types?.name ?? ui("غير محدد")}
                           </span>
                           <span className="text-xs text-muted-foreground">
-                            {row.leave_types?.is_paid === false ? ui("غير مدفوعة") : ui("مدفوعة")}
+                            {paidLabel(row.leave_types)}
                           </span>
                         </td>
                         <td className="p-3 whitespace-nowrap">
@@ -1067,7 +1080,7 @@ function LeavesPage() {
                             ? ` — ${fmtDate(row.leave_end_date)}`
                             : ""}
                         </td>
-                        <td className="p-3 font-bold">{fmtNumber(row.leave_days)}</td>
+                        <td className="p-3 font-bold">{row.leave_days == null ? "—" : fmtNumber(row.leave_days)}</td>
                         <td className="p-3">
                           <Badge
                             className={`border ${STATUS_STYLE[row.status] ?? ""}`}
@@ -1093,6 +1106,9 @@ function LeavesPage() {
                               onClick={() => setSelectedForm(row)}
                             >
                               <Eye className="h-4 w-4" />
+                            </Button>
+                            <Button variant="outline" size="icon" title="معاينة وطباعة" aria-label={"طباعة إجازة "+row.form_no} onClick={()=>setPreview([row])}>
+                              <Printer className="size-4"/>
                             </Button>
                             {getAction(row) === "approve" && (
                               <Button
@@ -1126,7 +1142,9 @@ function LeavesPage() {
                         </td>
                       </tr>
                     ))}
-                    {!visibleRequests.length && (
+                    {formsQuery.isError && <tr><td colSpan={6} role="alert" className="p-6">تعذر تحميل طلبات الإجازة <Button onClick={()=>formsQuery.refetch()}>إعادة المحاولة</Button></td></tr>}
+                    {formsQuery.isLoading && <tr><td colSpan={6} className="p-6">جارٍ تحميل الطلبات…</td></tr>}
+                    {formsQuery.isSuccess && !visibleRequests.length && (
                       <tr>
                         <td colSpan={6} className="p-12 text-center text-muted-foreground">{ui("لا توجد طلبات مطابقة للفلاتر في ")}{year}.
                         </td>
@@ -1446,7 +1464,7 @@ function LeavesPage() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <Detail
                   label={ui("نوع الإجازة")}
-                  value={`${selectedForm.leave_types?.name ?? "سنوية"} · ${selectedForm.leave_types?.is_paid === false ? "غير مدفوعة" : "مدفوعة"}`}
+                  value={[selectedForm.leave_types?.name ?? "غير محدد",paidLabel(selectedForm.leave_types)].join(" · ")}
                 />
                 <Detail
                   label={ui("الفترة")}
@@ -1454,7 +1472,7 @@ function LeavesPage() {
                 />
                 <Detail
                   label={ui("الأيام المحتسبة")}
-                  value={`${fmtNumber(selectedForm.leave_days)} يوم`}
+                  value={selectedForm.leave_days == null ? "غير مسجلة" : `${fmtNumber(selectedForm.leave_days)} يوم`}
                 />
                 <Detail label={ui("تاريخ الطلب")} value={fmtStamp(selectedForm.created_at)} />
               </div>
@@ -1476,6 +1494,8 @@ function LeavesPage() {
                 <h3 className="mb-3 flex items-center gap-2 font-bold">
                   <FileClock className="h-4 w-4" />{ui("سجل الاعتمادات والإجراءات")}</h3>
                 <div className="space-y-2">
+                  {eventsQuery.isError && <p role="alert">تعذر تحميل سجل الإجراءات</p>}
+                  {eventsQuery.isLoading && <p>جارٍ تحميل سجل الإجراءات…</p>}
                   {(eventsQuery.data ?? []).map((event) => (
                     <div key={event.id} className="flex gap-3 rounded-lg border p-3">
                       <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-primary" />
@@ -1493,12 +1513,13 @@ function LeavesPage() {
                       </div>
                     </div>
                   ))}
-                  {!eventsQuery.data?.length && (
+                  {eventsQuery.isSuccess && !eventsQuery.data?.length && (
                     <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{ui("لا يوجد سجل إجراءات إضافي لهذا الطلب.")}</p>
                   )}
                 </div>
               </div>
               <DialogFooter className="flex-wrap sm:justify-start">
+                <Button variant="outline" onClick={()=>setPreview([selectedForm])}><Printer className="size-4"/> معاينة وطباعة</Button>
                 {getAction(selectedForm) === "approve" && (
                   <Button
                     onClick={() =>

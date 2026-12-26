@@ -15,7 +15,7 @@ type Entry = {
   english?: [string, string];
 };
 
-export function usePageSelection<T extends { id: string }>(rows: T[], scope: string) {
+export function usePageSelection<T extends { id: string }>(rows: T[], scope: string, selectLabel = "تحديد الصفحة") {
   const [pick, set] = useState({ scope, ids: new Set<string>() });
   useEffect(() => { set({ scope, ids: new Set<string>() }); }, [scope]);
   const ids = pick.scope === scope ? pick.ids : new Set<string>();
@@ -28,7 +28,7 @@ export function usePageSelection<T extends { id: string }>(rows: T[], scope: str
   const all = rows.length > 0 && chosen.length === rows.length;
   return {
     chosen, toggle, ids,
-    control: <input type="checkbox" aria-label="تحديد الصفحة" disabled={!rows.length}
+    control: <input type="checkbox" aria-label={selectLabel} disabled={!rows.length}
       checked={all} ref={e => { if (e) e.indeterminate = !all && chosen.length > 0; }}
       onChange={() => set({ scope, ids: new Set(all ? [] : rows.map(row => row.id)) })} />,
   };

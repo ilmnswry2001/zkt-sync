@@ -1,3 +1,4 @@
+import { RequestPreview, RequestSheet, requestStyles, withdrawn } from "./PersonnelRequestSheet";
 import { Badge } from "@/components/ui/badge";
 import { CheckCircle2, CircleX, Clock3, Building2, ListChecks } from "lucide-react";
 import { useState } from "react";
@@ -22,6 +23,8 @@ export type RevisionFields = {
   manager_approved_at: string | null;
   ceo_approved_at: string | null;
   executed_at: string | null;
+  leave_types?: {name:string;is_paid:boolean|null}|null;
+  leave_days?:number|null;
   leave_end_date: string | null;
 };
 type DocumentRow = RevisionFields & {
@@ -111,7 +114,7 @@ function milestones(row: DocumentRow) {
       ["موافقة رئيس القسم", row.manager_approved_at],
       ["موافقة مدير الشركة", row.ceo_approved_at],
       ["التنفيذ", row.executed_at],
-      ["الرفض", row.rejected_at],
+      [withdrawn(row) ? "السحب" : "الرفض", row.rejected_at],
     ] as const
   ).flatMap(([label, at]) => (at ? [{ label, time: dateFormatter.format(new Date(at)) }] : []));
 }
@@ -161,144 +164,18 @@ export function FormTrail({ row, label }: { row: DocumentRow; label: string }) {
     </section>
   );
 }
-const styles = `
-.form-paper{--ink:#161d24;--accent:#0f766e;--tint:#effbf8;box-sizing:border-box;background:#fff;color:#17202a;font:14px/1.7 "Segoe UI",Tahoma,Arial,sans-serif;overflow-wrap:anywhere;border:1px solid #cbd5e1;border-radius:14px;direction:rtl;text-align:right;print-color-adjust:exact}
-.form-paper *{box-sizing:border-box}
-.form-paper header{background:var(--ink);color:white;border-bottom:5px solid var(--accent);border-radius:13px 13px 0 0;padding:1.4em;display:flex;align-items:center;gap:1em;justify-content:space-between;flex-wrap:wrap}
-.form-paper header small{color:#d5e2ec;font-weight:600}
-.form-paper h2{font-size:1.5em;line-height:1.5;font-weight:800;margin:.25em 0 0;color:inherit}
-.form-paper header aside{font-weight:700;padding:.45em 1em;border-radius:10px;text-align:center;border:1px solid currentColor}
-.form-paper .ref{background:#f1f5f9;display:flex;justify-content:space-between;flex-wrap:wrap;padding:.7em 1.5em;border-bottom:1px solid #cbd5e1;font-size:.9em;font-weight:600}
-.form-paper section{padding:1.4em}
-.form-paper dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:0;gap:.7em}
-.form-paper dl div{border:1px solid #dce4eb;border-radius:8px;padding:.6em .9em}
-.form-paper dl div:first-child{grid-column:1/-1;background:var(--tint);border-inline-start:4px solid var(--accent)}
-.form-paper dt{font-size:.88em;color:#465a6b;font-weight:600}.form-paper dd{margin:0;font-weight:bold}
-.form-paper p{white-space:pre-wrap;padding:1em;border-inline-start:3px solid var(--accent);background:var(--tint);margin:1em 0;orphans:3;widows:3}
-.form-paper .declined{background:#fff1f2;color:#9f1239;border-color:#be123c}
-.form-paper h3{font-weight:700;margin:1.2em 0 .5em;color:var(--accent)}
-.form-paper .events{display:flex;flex-wrap:wrap;gap:.6em}
-.form-paper .events div{flex:1 1 9em;padding:.6em;background:#f5f8fb;border-top:2px solid var(--accent);font-size:.86em}
-.form-paper .events bdi{display:block;color:#475569;font-variant-numeric:tabular-nums}
-.form-paper footer{display:flex;justify-content:space-around;gap:1em;margin-top:3em;font-size:.9em}
-.form-paper footer span{border-top:1px solid #8395a1;flex:1;text-align:center;padding-top:.5em}
-@media screen and (max-width:520px){.form-paper dl{display:block}.form-paper section,.form-paper header{padding:.85em}.form-paper dl div{margin-bottom:.4em}}
-@media print{.form-paper{font-size:11pt}.form-paper header,.form-paper footer,.form-paper .events,.form-paper dl div{break-inside:avoid}.form-paper h3{break-after:avoid}}`;
-function Paper({
-  row,
-  kind,
-  status,
-}: {
-  row: DocumentRow;
-  kind: string;
-  status: string;
-}) {
-  const [, , ink, tint] = stateStyle(row.status);
-  const items = [
-    ["الموظف", [row.employees?.employee_no, row.employees?.full_name].filter(Boolean).join(" · ")],
-    ["تاريخ الاستحقاق", row.work_date],
-    ["القسم", row.department?.name],
-    ["مرسلة إلى", row.target?.name],
-    [
-      "التفاصيل",
-      row.kind === "leave"
-        ? "لغاية " + (row.leave_end_date ?? row.work_date)
-        : row.kind === "overtime"
-          ? row.overtime_hours + " ساعة"
-          : row.kind === "early_exit"
-            ? "خروج " + (row.check_out ?? "—")
-            : [row.check_in ?? "—", row.check_out ?? "—"].join(" → "),
-    ],
-  ];
-  return (
-    <article className="form-paper classic">
-      <style>{styles}</style>
-      <header>
-        <div>
-          <small>الموارد البشرية · اعتماد رسمي</small>
-          <h2>
-            استمارة{" "}
-            {kind}
-          </h2>
-        </div>
-        <aside style={{ color: ink, backgroundColor: tint }}>{status}</aside>
-      </header>
-      <div className="ref">
-        <span>
-          رقم المستند <bdi dir="ltr">#{row.form_no}</bdi>
-        </span>
-        <span>
-          تاريخ التقديم <bdi>{milestones(row)[0]?.time ?? "—"}</bdi>
-        </span>
-      </div>
-      <section>
-        <dl>
-          {items.map(([key, value]) => (
-            <div key={key}>
-              <dt>{ui(key!)}</dt>
-              <dd>
-                <bdi>{value || "—"}</bdi>
-              </dd>
-            </div>
-          ))}
-        </dl>
-          <p>
-            <strong>السبب والتفاصيل</strong>
-            <br />
-            {row.reason}
-          </p>
-        {row.rejection_reason && <p className="declined">سبب الرفض · {row.rejection_reason}</p>}
-        <h3>سجل الإجراءات</h3>
-        <div className="events">
-          {milestones(row).map((m) => (
-            <div key={m.label}>
-              <strong>{m.label}</strong>
-              <bdi>{m.time}</bdi>
-            </div>
-          ))}
-        </div>
-        <footer>
-          <span>مقدم الطلب</span>
-          <span>الاعتماد</span>
-          <span>التنفيذ</span>
-        </footer>
-      </section>
-    </article>
-  );
-}
-export async function printAttendance(row: DocumentRow, kind: string, status: string) {
-  const win = window.open("", "_blank");
-  if (!win) return toast.error("اسمح بالنوافذ المنبثقة للطباعة");
-  try {
-    const { renderToStaticMarkup } = await import("react-dom/server");
-    win.document.write(
-      '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>@page{size:A4 portrait;margin:12mm}body{margin:0}</style></head><body>' +
-        renderToStaticMarkup(
-          <Paper row={row} kind={kind} status={status} />,
-        ) +
-        "</body></html>",
-    );
-    win.document.close();
-    win.document.title = "استمارة " + row.form_no;
-    win.print();
-  } catch {
-    win.close();
-    toast.error("تعذر تجهيز الطباعة");
-  }
-}
 export function AttendanceReview({
   row,
-  kind,
   status,
   close,
 }: {
   row: DocumentRow;
-  kind: string;
   status: string;
   close: () => void;
 }) {
   const { user, isHR } = useAuth();
   const cache = useQueryClient();
+  const [preview,setPreview]=useState(false);
   const [editing, setEditing] = useState(false);
   const [page, setPage] = useState(0);
   const editable =
@@ -336,6 +213,7 @@ export function AttendanceReview({
     },
     onSuccess: () => {
       void cache.invalidateQueries({ queryKey: ["forms"] });
+      if (row.kind === "leave") void cache.invalidateQueries({ queryKey: ["leaves", "forms"] });
       void cache.invalidateQueries({ queryKey: ["form-history"] });
       toast.success("تم حفظ التعديل");
       close();
@@ -344,7 +222,8 @@ export function AttendanceReview({
   });
   return (
     <div className="min-w-0 space-y-4">
-      <Paper row={row} kind={kind} status={status} />
+      <style>{requestStyles}</style><RequestSheet row={row} status={status} />
+      {preview && <RequestPreview rows={[row]} label={()=>status} close={()=>setPreview(false)}/> }
       {editing && editable ? (
         <form
           className="grid gap-3"
@@ -445,7 +324,7 @@ export function AttendanceReview({
         <Button
           variant="outline"
           disabled={editing}
-          onClick={() => printAttendance(row, kind, status)}
+          onClick={() => setPreview(true)}
         >
           طباعة / حفظ PDF
         </Button>
