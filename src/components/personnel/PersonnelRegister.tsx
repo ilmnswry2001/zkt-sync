@@ -296,6 +296,9 @@ function Grid({
       }
     if (group === "ناقص إلكترونياً") req = req.eq("digital", false);
     if (group === "ناقص ورقياً") req = req.eq("paper", false);
+    if (group === "ناقص بالنسختين") req = req.eq("paper", false).eq("digital", false);
+    if (group === "الورقي فقط ناقص") req = req.eq("paper", false).eq("digital", true);
+    if (group === "الإلكتروني فقط ناقص") req = req.eq("paper", true).eq("digital", false);
     if (group === "المكتمل") req = req.eq("paper", true).eq("digital", true);
     if (group === "قيد المتابعة" || group === "نواقص سابقة")
       req = req.or("digital.eq.false,paper.eq.false");
@@ -511,6 +514,9 @@ function Grid({
               "حركة الأسبوع",
               "ناقص إلكترونياً",
               "ناقص ورقياً",
+              "ناقص بالنسختين",
+              "الورقي فقط ناقص",
+              "الإلكتروني فقط ناقص",
             ].map((g, i) => (
               <Button
                 key={g}
@@ -813,7 +819,11 @@ function Grid({
                         <td>
                           {review(p, "paper")} · {p.paper_count}/{checks.length}
                         </td>
-                        <td>{2 - Number(p.paper) - Number(p.digital)}</td>
+                        <td><span className={"inline-flex whitespace-nowrap rounded-full border px-3 py-1 font-semibold " +
+                          (p.paper && p.digital ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300" :
+                            "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300")}>
+                          {p.paper && p.digital ? "مكتمل" : p.digital ? "ناقص ورقياً" : p.paper ? "ناقص إلكترونياً" : "ناقص بالنسختين"}
+                        </span></td>
                         <td>
                           <Button variant="ghost" onClick={() => files(p)}>
                             عرض الملفات

@@ -367,3 +367,7 @@ Electronic forms register, filters, status timeline and three print layouts insp
 - lov_database migration failed while replaying the earlier pending 0014_warehouse_operations migration (warehouse_stock_balances already exists). Inspection confirms the pending migration partially overlaps existing live objects and warehouse_balance_report() is missing in the inspected signature. No new archive schema, schedule or movement changes applied. Did not disable or modify the unrelated warehouse migration; requested permission to reconcile it.
 - Verification: database read-only inspection and latest platform build OK; no archive runtime or UI tests possible because the schema did not apply. No app source changes, physical partitioning, storage reduction or publication. Open work recorded in roadmap.md.
 - Lesson: validate migration history before promising that a new migration can run; logical archive membership preserves relationships but is not cold storage and cannot promise performance or disk savings.
+
+## مصفوفة التدريب وأرشيف الإصدارات وتدقيق الأضابير
+- اتبعت ERP_WORKFLOW.md على 9081ab0. أضفت مصفوفة للموارد البشرية ومدير الشركة وأرشيفاً للشهادات المستبدلة وفلترة النواقص الورقية والإلكترونية. أعدت ترتيب نموذج العقوبات والإضافات بإطار وترويسة وأيقونة النظام وتواقيع مؤرخة. لا تغيير لبيانات أو صلاحيات قاعدة البيانات.
+- نجح TypeScript بالتبعيات المعزولة. فحصت محلياً ببيانات وهمية 11 موظفاً و5 دورات، الحالات والتكرار والصفحات وتبويب الحساب العادي والأرشيف وتدقيق النسختين ومعاينات A4 والهاتف. لم تختبر قاعدة حية أو طابعة فعلية أو نشر Lovable.
