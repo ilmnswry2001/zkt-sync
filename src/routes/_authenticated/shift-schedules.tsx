@@ -1,3 +1,4 @@
+import { ShiftPrint, shiftTime } from "@/components/OperationsSheet";
 import { direction, ui } from "@/lib/ui-language";
 import { formatErrorMessage } from "@/lib/error-message";
 import { createFileRoute } from "@tanstack/react-router";
@@ -95,11 +96,20 @@ function ShiftSchedulesPage() {
       <Label>{ui("سماح التأخير بالدقائق")}<Input type="number" min="0" max="240" value={grace} onChange={(e) => setGrace(e.target.value)} /></Label><Label>{ui("ساري من تاريخ")}<Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Label>
       <div className="flex items-end"><Button onClick={() => void save()}>{ui("حفظ الوردية")}</Button></div>
     </CardContent></Card>
-    <Card><CardHeader className="flex-row items-center justify-between"><CardTitle>{ui("الورديات المسجلة (")}{groupedSchedules.length})</CardTitle><Button variant="destructive" size="sm" disabled={!schedules.data?.length} onClick={() => void removeMany((schedules.data ?? []).map((item: any) => item.id))}>{ui("حذف جميع الورديات")}</Button></CardHeader><CardContent className="space-y-3">
-      {groupedSchedules.map((group) => <section key={group.key} className="rounded-lg border p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">{ui("وردية ")}{group.items[0].start_time} – {group.items[0].end_time}</h3><p className="mt-1 text-sm text-muted-foreground">{ui("الأيام: ")}{group.days.map((day) => ui(weekdays[day])).join("، ")}{ui(" · سماح ")}{group.items[0].grace_minutes}{ui(" د · سارية من ")}{group.items[0].effective_from}</p><p className="mt-1 text-sm">{ui("مطبقة على ")}{group.employees.length}{ui(" موظف")}</p></div><Button variant="destructive" size="sm" onClick={() => void removeMany(group.items.map((item: any) => item.id))}>{ui("حذف المجموعة")}</Button></div>
-        <details className="mt-3 border-t pt-3"><summary className="cursor-pointer text-sm font-medium text-primary">{ui("عرض الموظفين")}</summary><ul className="mt-2 grid gap-2 sm:grid-cols-2">{group.employees.map((item: any) => <li key={item.employee_id} className="flex items-center justify-between gap-2 rounded bg-muted/30 px-3 py-2 text-sm"><span>{item.employees?.employee_no} — {item.employees?.full_name}</span><Button variant="ghost" size="sm" onClick={() => void removeMany(group.items.filter((row: any) => row.employee_id === item.employee_id).map((row: any) => row.id))}>{ui("حذف الموظف")}</Button></li>)}</ul></details>
+    <Card><CardHeader className="flex-row flex-wrap items-center justify-between gap-2"><CardTitle>{ui("الورديات المسجلة (")}{groupedSchedules.length})</CardTitle>{groupedSchedules.length > 1 && <ShiftPrint groups={groupedSchedules} days={weekdays}/>}<Button variant="destructive" size="sm" disabled={!schedules.data?.length} onClick={() => void removeMany((schedules.data ?? []).map((item: any) => item.id))}>{ui("حذف جميع الورديات")}</Button></CardHeader><CardContent className="space-y-3">
+      {groupedSchedules.map((group) => <section key={group.key} className="rounded-xl border border-s-4 border-s-primary bg-card p-4 shadow-sm"><div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">{ui("وردية ")}<bdi>{shiftTime(group.items[0].start_time)}</bdi> – <bdi>{shiftTime(group.items[0].end_time)}</bdi>
+        {group.items[0].end_time < group.items[0].start_time && <span className="ms-2 rounded-full border border-primary/30 bg-primary/5 px-2 py-1 text-xs text-primary">{ui("خروج في اليوم التالي")}</span>}</h3><p className="mt-1 text-sm text-muted-foreground">{ui("أيام المجموعة: ")}{group.days.map((day) => ui(weekdays[day])).join("، ")}{ui(" · سماح ")}{group.items[0].grace_minutes}{ui(" د · سارية من ")}{group.items[0].effective_from}</p><p className="mt-1 text-sm">{ui("مطبقة على ")}{group.employees.length}{ui(" موظف")}</p></div><ShiftPrint groups={[group]} days={weekdays}/><Button variant="destructive" size="sm" onClick={() => void removeMany(group.items.map((item: any) => item.id))}>{ui("حذف المجموعة")}</Button></div>
+        <details className="mt-3 border-t pt-3"><summary className="cursor-pointer text-sm font-medium text-primary">{ui("عرض الموظفين")}</summary><ul className="mt-2 grid gap-2 sm:grid-cols-2">{group.employees.map((item: any) => <li key={item.employee_id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 px-3 py-3 text-sm"><span>{item.employees?.employee_no} — {item.employees?.full_name}
+          <span className="mt-2 flex flex-wrap gap-1">
+            {group.items.filter(row => row.employee_id === item.employee_id).map(row =>
+              <small key={row.id} className="rounded-full border border-primary/30 bg-primary/5 px-2 py-0.5 font-semibold text-primary">{ui(weekdays[row.weekday])}</small>
+            )}
+          </span>
+        </span><Button variant="ghost" size="sm" onClick={() => void removeMany(group.items.filter((row: any) => row.employee_id === item.employee_id).map((row: any) => row.id))}>{ui("حذف الموظف")}</Button></li>)}</ul></details>
       </section>)}
-      {!groupedSchedules.length && <p className="py-8 text-center text-muted-foreground">{ui("لا توجد ورديات مسجلة.")}</p>}
+      {schedules.isError ? <p role="alert">{ui("تعذر تحميل الورديات")} <Button variant="outline" onClick={()=>void schedules.refetch()}>{ui("إعادة المحاولة")}</Button></p>
+        : schedules.isLoading ? <p role="status">{ui("جارٍ تحميل الورديات…")}</p>
+        : !groupedSchedules.length && <p className="py-8 text-center text-muted-foreground">{ui("لا توجد ورديات مسجلة.")}</p>}
     </CardContent></Card>
   </div>;
 }

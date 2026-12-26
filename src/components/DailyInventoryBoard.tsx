@@ -1,3 +1,4 @@
+import { InventoryPrint } from "@/components/OperationsSheet";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -513,8 +514,9 @@ function ReviewDetail({
   const hasReport = !!data.report.id;
   return (
     <div className="min-w-0 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-muted/30 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-s-4 border-s-primary bg-gradient-to-l from-primary/5 to-card p-4">
         <div className="min-w-0 space-y-1">
+          <p className="text-xs font-bold text-primary">{ui(cost ? "مراجعة جرد الأفراد والكلفة" : "تفاصيل النشر")} · <bdi>{data.day}</bdi></p>
           <h3 className="font-bold [overflow-wrap:anywhere]">
             {data.site_name} · <bdi>{data.ctr_code}</bdi>
           </h3>
@@ -525,6 +527,7 @@ function ReviewDetail({
         <div className="flex flex-wrap items-center gap-2">
           <Pill state={hasReport ? "uploaded" : "missing"} />
           {hasReport && <Pill state={data.state} />}
+          {hasReport && <InventoryPrint data={data} cost={cost} label={states[data.state].label} />}
         </div>
       </div>
       {!hasReport && (

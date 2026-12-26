@@ -136,6 +136,11 @@ export function finalPlanReportMarkup(
       <p class="exec-sub">${bidi(plan.site_name)}${meta?.planNo ? ` · ${bidi(meta.planNo)}` : ""}${site?.location ? ` · ${bidi(site.location)}` : ""}</p>
     </header>
 
+    <div class="strip">
+      <div>${planPrintText("المطلوب")}<b>${jobRows.length ? requiredTotal : "—"}</b></div>
+      <div>${planPrintText("المكلّفون")}<b>${assignedTotal}</b></div>
+      <div>${planPrintText("النقص حسب التخصص")}<b>${jobRows.length ? jobRows.reduce((n,r)=>n+Math.max(0,r.required-r.assignedCount),0) : "—"}</b></div>
+    </div>
     <div class="exec-steps">${stepsMarkup}</div>
 
     <table class="exec-meta-table">

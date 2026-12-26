@@ -46,7 +46,8 @@ import {
   UsersRound,
   Smartphone,
 } from "lucide-react";
-import { escapeHtml, printReport } from "@/lib/report-print";
+import { DailyPage } from "@/components/OperationsSheet";
+import { DocumentPrintPreview } from "@/components/DocumentPrintPreview";
 import { toast } from "sonner";
 import { readLocalCatalog, type CatalogItem, type CatalogKind } from "@/lib/report-catalog";
 import { normalizeStaffAssignments } from "@/lib/planning-staff";
@@ -578,24 +579,26 @@ function AttendancePage() {
     }
     toast.success(ui("تم حذف التقرير وبنوده"));
   };
-  const exportDailyPdf = (report: SiteReport | null = existingReport ?? null) => {
+  const [preview, setPreview] = useState<Parameters<typeof DailyPage>[0]["data"] | null>(null);
+  const exportDailyPdf = (report: SiteReport | null = null) => {
     const reportSite = report ? sites.find((site) => site.id === report.site_id) : selectedSite;
     const reportDate = report?.report_date ?? date;
-    const reportNotes = report?.notes ?? notes;
+    const reportNotes = report ? report.notes : notes;
     const sourceRows = report?.lines ?? rows;
-    const workers = sourceRows.filter((row) => row.kind === "worker_specialty");
+    const workers = sourceRows.filter(row => row.kind === "worker_specialty" &&
+      (report || workerTotal(row) !== null || row.site_count !== null || row.workshop_count !== null || row.workforce_notes?.trim()));
     const equipment = sourceRows.filter((row) => row.kind === "equipment_type");
-    const workerTable = `<table><thead><tr><th>التخصص</th><th>موقع</th><th>ورشة</th><th>الكلي</th><th>ملاحظات</th></tr></thead><tbody>${workers.map(row => {
-      const total = report ? row.total_count : workerTotal(row);
-      const legacy = row.site_count === null && (row.legacy_unsplit || !!report);
-      return `<tr><td>${escapeHtml(row.item_name)}</td><td>${row.site_count ?? "—"}</td><td>${row.workshop_count ?? "—"}</td><td>${total ?? "—"}${legacy ? " (قديم غير مفصّل)" : ""}</td><td>${escapeHtml(row.workforce_notes)}</td></tr>`;
-    }).join("")}</tbody></table>`;
-    const equipmentTable = `<table><thead><tr><th>الآلية / المركبة</th><th>الإجمالي</th><th>عاملة</th><th>متوقفة</th></tr></thead><tbody>${equipment.map((row) => `<tr><td>${escapeHtml(row.item_name)}</td><td>${escapeHtml(row.total_count)}</td><td>${escapeHtml(row.working_count)}</td><td>${escapeHtml(row.idle_count)}</td></tr>`).join("")}</tbody></table>`;
-    const ok = printReport(
-      "تقرير الموقع اليومي",
-      `<div class="meta"><span><b>الموقع:</b> ${escapeHtml(reportSite?.name ?? "-")}</span><span><b>التاريخ:</b> ${escapeHtml(reportDate)}</span></div><h2>العاملون</h2>${workerTable}<h2>الآليات والمركبات</h2>${equipmentTable}${reportNotes ? `<div class="note"><b>الملاحظات:</b> ${escapeHtml(reportNotes)}</div>` : ""}`,
-    );
-    if (!ok) toast.error(ui("اسمح للنوافذ المنبثقة لتصدير التقرير"));
+    setPreview({
+      saved: !!report, site_name: reportSite?.name ?? "—", ctr_code: reportSite?.ctr_code ?? "",
+      day: reportDate, notes: reportNotes,
+      items: workers.map(row => ({
+        specialty: row.item_name, on_site: row.site_count, workshop: row.workshop_count,
+        actual: report ? row.total_count : workerTotal(row), note: row.workforce_notes,
+      })),
+      equipment: equipment.map(row => ({
+        name: row.item_name, total: row.total_count, working: row.working_count, idle: row.idle_count,
+      })),
+    });
   };
   const attendance = useQuery({
     queryKey: ["daily", date],
@@ -1218,6 +1221,9 @@ function AttendancePage() {
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <CardTitle className="flex items-center gap-2">
                   <FileText className="w-5 h-5 text-primary" />
+                  {preview && <DocumentPrintPreview title={ui("تقرير الموقع اليومي")} count={1} onClose={() => setPreview(null)}>
+                    <DailyPage data={preview} />
+                  </DocumentPrintPreview>}
                   {editingReportId ? ui("تعديل تقرير الموقع") : ui("إدخال تقرير موقع")}
                 </CardTitle>
                 {existingReport && (
@@ -1226,7 +1232,7 @@ function AttendancePage() {
                     size="sm"
                     onClick={() => exportDailyPdf(existingReport)}
                   >
-                    <FileDown className="w-4 h-4 ml-2" />{ui("تصدير PDF")}</Button>
+                    <FileDown className="w-4 h-4 ml-2" />{ui("معاينة المحفوظ")}</Button>
                 )}
               </div>
             </CardHeader>
@@ -1261,6 +1267,17 @@ function AttendancePage() {
               {!ready ? <p role="status" className="text-sm text-muted-foreground">
                 {!reportSite || !reportDate ? ui("اختر الموقع والتاريخ") : reportsQuery.isError ? ui("تعذر فتح التقرير") : ui("جارٍ تحميل التقرير وأعداد الخطة…")}
               </p> : <>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {[
+                  [ui("تخصصات مدخلة"), rows.filter(r => r.kind === "worker_specialty" && workerTotal(r) !== null).length],
+                  [ui("بانتظار إكمال التفصيل"), rows.filter(r => r.kind === "worker_specialty" && (r.site_count === null) !== (r.workshop_count === null)).length],
+                  [ui("آليات عاملة"), rows.reduce((n,r) => r.kind === "equipment_type" ? n + r.working_count : n, 0)],
+                  [ui("آليات متوقفة"), rows.reduce((n,r) => r.kind === "equipment_type" ? n + r.idle_count : n, 0)],
+                ].map(([label,value]) => <div key={label} className="rounded-xl border bg-muted/30 p-3">
+                  <span className="text-xs text-muted-foreground">{label}</span>
+                  <b className="mt-1 block text-xl tabular-nums">{value}</b>
+                </div>)}
+              </div>
               {!existingReport && <div role="status" className="rounded-xl border border-primary/25 bg-primary/5 p-3 text-sm leading-6">
                 {draft.failed ? <span className="text-destructive">{ui("تعذر تحميل الخطة. أدخل الأعداد يدوياً أو أعد فتح التقرير.")}</span>
                   : !draft.hasPlan ? ui("لا توجد خطة نهائية متاحة لهذا الموقع واليوم. أدخل الأعداد يدوياً.")
@@ -1328,9 +1345,9 @@ function AttendancePage() {
                   placeholder={ui("الأعمال المنجزة أو الملاحظات التشغيلية...")}
                 />
               </div>
-              <div className="flex justify-end gap-2">
-                <Button variant="outline" onClick={() => exportDailyPdf()}>
-                  <FileDown className="w-4 h-4 ml-2" />{ui("تصدير PDF")}</Button>
+              <div className="flex flex-wrap justify-end gap-2 rounded-xl border bg-muted/30 p-3">
+                <Button variant="outline" disabled={!ready || !selectedSite} onClick={() => exportDailyPdf()}>
+                  <FileDown className="w-4 h-4 ml-2" />{ui("معاينة الإدخال الحالي")}</Button>
                 <Button disabled={savingReport || reportsQuery.isError || reportsQuery.isLoading} onClick={() => void saveReport()}>
                   <Save className="w-4 h-4 ml-2" />
                   {editingReportId ? ui("حفظ التعديلات") : ui("حفظ التقرير")}
