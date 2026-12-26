@@ -33,9 +33,17 @@ import {
   type CatalogKind,
 } from "@/lib/report-catalog";
 import { EmployeeInactivitySettings } from "@/components/EmployeeInactivitySettings";
+import { MovementArchiveSettings } from "@/components/MovementArchiveSettings";
 
 export const Route = createFileRoute("/_authenticated/settings")({
-  head: () => ({ meta: [{ title: ui("الإعدادات") }] }),
+  head: () => ({ meta: [
+    { title: ui("الإعدادات") },
+    { name: "description", content: ui("إدارة إعدادات الدوام والتقارير وأرشفة الحركات دون حذف.") },
+    { property: "og:title", content: ui("الإعدادات") },
+    { property: "og:description", content: ui("إدارة إعدادات الدوام والتقارير وأرشفة الحركات دون حذف.") },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   beforeLoad: async () => {
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) throw redirect({ to: "/auth" });
@@ -548,6 +556,7 @@ function SettingsPage() {
             </CardContent>
           </Card>
           <EmployeeInactivitySettings />
+          <MovementArchiveSettings />
         </TabsContent>
       </Tabs>
     </div>

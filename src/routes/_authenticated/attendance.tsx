@@ -62,7 +62,14 @@ export const Route = createFileRoute("/_authenticated/attendance")({
     date: typeof search.date === "string" && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(search.date) ? search.date : undefined,
     publish: search.publish === true ? true : undefined,
   }),
-  head: () => ({ meta: [{ title: ui("التقارير اليومية") }] }),
+  head: () => ({ meta: [
+    { title: ui("التقارير اليومية") },
+    { name: "description", content: ui("متابعة التقارير اليومية ومطابقة كادر الخطط بالبصمات والمواقع.") },
+    { property: "og:title", content: ui("التقارير اليومية") },
+    { property: "og:description", content: ui("متابعة التقارير اليومية ومطابقة كادر الخطط بالبصمات والمواقع.") },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: AttendancePage,
 });
 
@@ -967,6 +974,7 @@ function AttendancePage() {
                   onMatchChange={onMatchChange}
                   planDate={date}
                   assignments={finalizedPlanQuery.data.assigned_staff}
+                  siteId={siteId}
                   autoLoad
                 />
 

@@ -7,5 +7,7 @@
 - [ ] Route uploaded and historical device movements into verification records, retaining unmatched IDs and duplicates.
 - [ ] Run focused tests and verify the authenticated records view.
 ## Movement archiving
-- [ ] Reconcile existing warehouse migration objects without deleting data (owner approved), then apply logical movement archiving and admin settings.
+- [x] Reconcile existing warehouse migration objects without deleting data (owner approved), then apply logical movement archiving and admin settings.
 - [ ] Verify database rules and settings interface after the migration blocker is resolved.
+## Current development priorities
+- [ ] Extend existing read-only plan/biometric matching to distinguish attendance at the assigned site from another site or an unknown device location; verify rules and interface.

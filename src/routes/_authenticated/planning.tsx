@@ -2061,6 +2061,7 @@ function PlanningPage() {
                       <PlanBiometricMatch
                         planDate={plan.request_date}
                         assignments={plan.assigned_staff}
+                        siteId={plan.site_id}
                       />
                       <div className="space-y-3">
                         {(plan.specialties ?? []).map((item) => {
@@ -2388,7 +2389,7 @@ function PlanningPage() {
               {biometricDate >= biometricPlan.request_date && biometricDate <= todayInBaghdad() ? (
                 <>
                   {biometricPlan.assigned_staff.some((group) => group.employees.length) ? (
-                    <PlanBiometricMatch key={biometricDate} planDate={biometricDate} assignments={biometricPlan.assigned_staff} autoLoad />
+                    <PlanBiometricMatch key={biometricDate} planDate={biometricDate} assignments={biometricPlan.assigned_staff} siteId={biometricPlan.site_id} autoLoad />
                   ) : <p className="text-sm text-muted-foreground">{ui("لا يوجد موظفون مسندون بأرقام وظيفية لهذه الخطة.")}</p>}
                   <Button variant="outline" asChild>
                     <Link to="/attendance" search={{ site: biometricPlan.site_id, date: biometricDate, publish: true }}>{ui("فتح اعتماد التقرير الميداني")}</Link>

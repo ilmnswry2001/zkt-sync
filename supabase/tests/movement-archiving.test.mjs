@@ -23,8 +23,8 @@ test('logical archive preserves all original movements and links, bounds batches
   const scalar = async (sql) => Object.values((await db.query(sql)).rows[0])[0];
   const before = await scalar(`select md5(string_agg(id::text||verify_time::text||notes,',' order by id)) from attendance_logs`);
   await db.exec(`select set_config('test.uid','00000000-0000-0000-0000-000000000002',false);set role authenticated`);
-  await assert.rejects(db.query('select run_movement_archive()'),/المدير/);
-  await assert.rejects(db.query('select movement_archive_status()'),/المدير/);
+  await assert.rejects(db.query('select run_movement_archive()'),/إدارة الأرشفة متاحة للمدير فقط/);
+  await assert.rejects(db.query('select movement_archive_status()'),/إدارة الأرشفة متاحة للمدير فقط/);
   await assert.rejects(db.query('select process_movement_archive_batch()'),/permission denied/);
   await db.exec(`reset role;select set_config('test.uid','00000000-0000-0000-0000-000000000001',false);set role authenticated`);
   await assert.rejects(db.query('select configure_movement_archive(true,89)'),/90/);
