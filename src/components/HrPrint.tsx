@@ -1,5 +1,6 @@
+import { OfficialSheet } from "./OfficialSheet";
 import { useState, useEffect } from "react";
-import { readWorkspaceName } from "@/lib/workspace-name";
+
 import { Button } from "@/components/ui/button";
 import { DocumentPrintPreview } from "./DocumentPrintPreview";
 
@@ -37,7 +38,7 @@ export function HrPrint({ records, penalty = false }: { records: Entry[]; penalt
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState("ar");
   const title = penalty ? "استمارة عقوبة أو تغيّب" : "كشف إضافة على الراتب";
-  const workspace = readWorkspaceName();
+
   const both = penalty && mode === "both";
   return <>
     <Button variant="outline" disabled={!records.length} onClick={() => setOpen(true)}>
@@ -53,27 +54,24 @@ export function HrPrint({ records, penalty = false }: { records: Entry[]; penalt
       {records.map(row => (both ? [false, true] : [false]).map(en => {
         const letter = mode === "letter";
         const fields = [
-          [en ? "Employee" : "الموظف", row.employee],
-          [en ? "Type" : "النوع", en ? row.english?.[0] : row.kind],
+          [en ? "Form" : "نوع الاستمارة", en ? "Personnel action" : letter ? "كتاب صادر" : title],
+          [en ? "Employee name" : "الموظف", row.employee],
+          [en ? "Type" : penalty ? "نوع المخالفة" : "نوع الإضافة", en ? row.english?.[0] : row.kind],
           [en ? "Date" : penalty ? "التاريخ" : "شهر الإضافة", row.date],
           [en ? "Record status" : "حالة السجل", en ? row.english?.[1] : row.state],
           ...(row.amount === undefined ? [] : [[en ? "Amount (IQD)" : "المبلغ (د.ع)", row.amount?.toLocaleString("en-US")]]),
-          [en ? "Details" : "التفاصيل", row.notes],
+          [en ? "Details" : penalty ? "تفاصيل المخالفة" : "التفاصيل", row.notes],
         ];
         const signatures = letter ? ["توقيع المخوّل والختم"] : en
           ? ["Employee", "Department head", "Project administration", "HR"]
           : ["الموظف", "رئيس القسم", "إدارة المشروع", "الموارد البشرية"];
-        return <article key={row.id + String(en)} className="hr" dir={en ? "ltr" : "rtl"} lang={en ? "en" : "ar"}>
-          <header><div><strong>{workspace}</strong>
-            <h1>{en ? "Penalty / absence record" : letter ? "كتاب صادر · " + row.kind : title}</h1></div>
-            <bdi>{row.date}</bdi></header>
+        return <OfficialSheet key={row.id + String(en)} en={en} date={row.date} reference={row.id}
+          signatures={signatures} title={en ? "Penalty / absence record" : letter ? "كتاب صادر · " + row.kind : title}>
           {letter && <p>العدد ____________　 التاريخ ____________　 إلى __________________</p>}
-          <table><tbody>{fields.map(([key, value]) => <tr key={key}>
+          <table><tbody>{fields.map(([key, value], i) => <tr className={i === fields.length - 1 ? "detail" : ""} key={key}>
             <th scope="row">{key}</th><td><bdi>{value || "—"}</bdi></td>
           </tr>)}</tbody></table>
-          <small>{en ? "Record ID" : "مرجع السجل"} · <bdi>{row.id}</bdi></small>
-          <div className="sign">{signatures.map(s => <div key={s}>{s}</div>)}</div>
-        </article>;
+        </OfficialSheet>;
       }))}
     </DocumentPrintPreview>}
   </>;

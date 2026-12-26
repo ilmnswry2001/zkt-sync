@@ -1,3 +1,4 @@
+import { TrainingMatrix } from "@/components/TrainingMatrix";
 import { direction, ui } from "@/lib/ui-language";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -104,8 +105,8 @@ function CertificationsPage() {
   });
   const center = useQuery({
     queryKey:["certification-center",user?.id,tab,termFilter,statusFilter,departmentFilter,specialtyFilter,page],
-    queryFn:()=>loadCenter(tab,termFilter,statusFilter,departmentFilter,specialtyFilter,page),
-    enabled:!!user,
+    queryFn:()=>loadCenter(tab==="archive"?"overview":tab,termFilter,tab==="archive"?"superseded":statusFilter,departmentFilter,specialtyFilter,page),
+    enabled:!!user && tab!=="matrix",
     placeholderData:(previous,previousQuery)=>previousQuery?.queryKey[1]===user?.id&&previousQuery?.queryKey[2]===tab?previous:undefined
   });
   const {certifications:filteredCertifications=[],requests=[],departments=[],register,total=0}=center.data??{};
@@ -258,13 +259,37 @@ function CertificationsPage() {
         onClose={() => setRecordAction(undefined)} onSaved={() => { setRecordAction(undefined); void center.refetch(); }} />}
 
       <Tabs value={tab} onValueChange={switchSection} dir={direction()} className="space-y-5">
-        <TabsList className="grid h-auto w-full grid-cols-2 gap-2 bg-transparent p-0 lg:grid-cols-4">
-          {[["overview","سجل الشهادات"],["settings","دليل الدورات"],["request","طلب تدريب جديد"],["approvals","الطلبات والموافقات"]].map(([key,label])=>
+        <TabsList className="grid h-auto w-full grid-cols-2 gap-2 bg-transparent p-0 lg:grid-cols-3 xl:grid-cols-6">
+          {[["overview","سجل الشهادات"],["archive","أرشيف الشهادات"],...(canManage?[["matrix","مصفوفة التدريب"]]:[]),["settings","دليل الدورات"],["request","طلب تدريب جديد"],["approvals","الطلبات والموافقات"]].map(([key,label])=>
             <TabsTrigger value={key} key={key} className="min-h-12 whitespace-normal rounded-xl border bg-card data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">{label}</TabsTrigger>)}
         </TabsList>
-        {center.error?<Card role="alert" className="space-y-3 p-5"><p>تعذر تحميل بيانات القسم · {center.error.message}</p><Button onClick={()=>center.refetch()}>إعادة المحاولة</Button></Card>:
+        {tab==="matrix" ? <TabsContent value="matrix">{canManage && user && <TrainingMatrix userId={user.id}/>}</TabsContent> : center.error?<Card role="alert" className="space-y-3 p-5"><p>تعذر تحميل بيانات القسم · {center.error.message}</p><Button onClick={()=>center.refetch()}>إعادة المحاولة</Button></Card>:
           !center.data?<p role="status">جارٍ تحميل البيانات…</p>:<>
         {center.isFetching&&<p role="status">تحديث النتائج…</p>}
+        <TabsContent value="archive" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
+            <div><h2 className="font-bold">الإصدارات السابقة · {total}</h2>
+              <p className="text-sm text-muted-foreground">شهادات حلّ محلها إصدار أحدث، محفوظة للمراجعة دون تعديل.</p></div>
+            <Input className="sm:max-w-xs" aria-label="بحث في الأرشيف" placeholder="الموظف أو الشهادة أو الدورة" value={search}
+              onChange={e=>{setPage(0);setSearch(e.target.value)}}/>
+          </div>
+          {center.isFetching || termFilter!==search.trim() ? <p role="status">جارٍ تحديث الأرشيف…</p> :
+            !filteredCertifications.length ? <p>لا توجد إصدارات سابقة مطابقة.</p> :
+            <div className="grid gap-3 lg:grid-cols-2">{filteredCertifications.map(row=>
+              <article key={row.id} className="min-w-0 space-y-3 rounded-xl border border-s-4 border-s-slate-400 bg-card p-4 [overflow-wrap:anywhere]">
+                <div className="flex flex-wrap items-center justify-between gap-2"><strong>{row.employee_name}</strong>
+                  <Badge variant="secondary">إصدار سابق</Badge></div>
+                <div>{row.course_type} · <bdi>{row.certificate_no||"بلا رقم"}</bdi></div>
+                <p className="text-sm text-muted-foreground">الإصدار {row.issue_date||"غير مسجل"}　 الانتهاء {row.expiry_date||"بلا تاريخ"}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {canManage&&<Button size="sm" variant="outline" onClick={()=>setRecordAction({mode:"history",row})}>سجل التعديلات</Button>}
+                  {row.attachment_url && /^https:\/\//i.test(row.attachment_url) ?
+                    <Button asChild size="sm"><a href={row.attachment_url} target="_blank" rel="noopener noreferrer">معاينة المرفق</a></Button> :
+                    <span className="text-sm text-muted-foreground">لا يوجد رابط معاينة متاح</span>}
+                </div>
+              </article>)}</div>}
+          {pager}
+        </TabsContent>
         <TabsContent value="overview" className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-3">
             {(["expired","expiring_soon","active"] as const).map((key,i)=>
