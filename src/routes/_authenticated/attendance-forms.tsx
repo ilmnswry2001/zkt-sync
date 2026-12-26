@@ -1,6 +1,8 @@
+import {RequestPreview,paidLabel,withdrawn} from "@/components/PersonnelRequestSheet";
+import {usePageSelection} from "@/components/HrPrint";
 import {
   AttendanceReview,
-  printAttendance,
+
   type RevisionFields,
 } from "@/components/AttendanceFormDocument";
 import { direction, displayLocale, ui } from "@/lib/ui-language";
@@ -93,6 +95,7 @@ function FormsPage() {
   const [employeeId, setEmployeeId] = useState("");
   const [employeeLabel, setEmployeeLabel] = useState("");
   const [search, setSearch] = useState("");
+  const [preview,setPreview]=useState<FormRow[]>([]);
   const [selectedForm, setSelectedForm] = useState<FormRow | null>(null);
 
   const powersFn = useServerFn(getMyFormPowers);
@@ -147,7 +150,7 @@ function FormsPage() {
       let q = supabase
         .from("forms")
         .select(
-          "id, form_no, department_id, manager_approved_by, ceo_approved_by, print_layout, created_by, employee_id, updated_at, manager_approved_at, ceo_approved_at, executed_at, leave_end_date, work_date, kind, day_status, overtime_hours, check_in, check_out, reason, status, rejection_reason, rejected_at, created_at, employees(employee_no, full_name), department:departments!forms_department_id_fkey(name), target:departments!forms_target_department_id_fkey(name)",
+          "id, form_no, department_id, manager_approved_by, ceo_approved_by, print_layout, created_by, employee_id, updated_at, manager_approved_at, ceo_approved_at, executed_at, leave_end_date, leave_days, leave_types(name,is_paid), work_date, kind, day_status, overtime_hours, check_in, check_out, reason, status, rejection_reason, rejected_at, created_at, employees(employee_no, full_name), department:departments!forms_department_id_fkey(name), target:departments!forms_target_department_id_fkey(name)",
         )
         .order("created_at", { ascending: false })
         .order("id")
@@ -162,6 +165,7 @@ function FormsPage() {
   });
 
   const forms = list.data?.slice(0, 25) ?? [];
+  const pick = usePageSelection(forms, JSON.stringify([filter,category,number,page]));
   const {
     data: statsRows = [],
     isLoading: statsLoading,
@@ -532,6 +536,15 @@ function FormsPage() {
             </div>
           ) : (
             <div className="divide-y">
+              <div className="flex flex-wrap items-center gap-3 bg-muted/20 px-5 py-3">
+                <label className="flex items-center gap-2 text-sm">{pick.control} تحديد الصفحة</label>
+                <Button variant="outline" disabled={!pick.chosen.length} onClick={()=>setPreview(pick.chosen)}>
+                  <Printer className="size-4"/> معاينة المحدد ({pick.chosen.length})
+                </Button>
+              </div>
+              {preview.length>0 && <RequestPreview rows={preview} close={()=>setPreview([])}
+                label={row=>STATUS_LABEL[row.status as FormRow["status"]]??row.status}/>}
+
               <div className="hidden grid-cols-[1.3fr_1fr_1fr_1.15fr_auto] gap-4 bg-muted/50 px-5 py-3 text-xs font-bold text-muted-foreground xl:grid">
                 <span>{ui("الاستمارة والموظف")}</span>
                 <span>{ui("القسم والوجهة")}</span>
@@ -545,6 +558,8 @@ function FormsPage() {
                   className="grid min-w-0 gap-3 p-4 transition-colors hover:bg-muted/25 sm:grid-cols-2 xl:grid-cols-[1.3fr_1fr_1fr_1.15fr_auto] xl:items-center xl:gap-4 xl:px-5 [&>div]:min-w-0 [overflow-wrap:anywhere]"
                 >
                   <div>
+                    <input type="checkbox" className="float-start me-2 mt-1" aria-label={"تحديد استمارة "+row.form_no}
+                      checked={pick.ids.has(row.id)} onChange={()=>pick.toggle(row.id)}/>
                     <button
                       className="mb-1 flex items-center gap-2 rounded-md text-sm font-semibold text-primary hover:underline focus-visible:ring-2"
                       onClick={() => setSelectedForm(row)}
@@ -568,7 +583,7 @@ function FormsPage() {
                       ) : row.kind === "early_exit" ? (
                         ui("خروج مطلوب ") + (row.check_out ?? "—")
                       ) : row.kind === "leave" ? (
-                        ui("لغاية ") + (row.leave_end_date ?? row.work_date)
+                        [row.leave_types?.name || "نوع غير محدد",paidLabel(row.leave_types),"لغاية " + (row.leave_end_date ?? row.work_date)].join(" · ")
                       ) : (
                         <bdi dir="ltr">
                           {row.check_in ?? "—"} → {row.check_out ?? "—"}
@@ -580,7 +595,7 @@ function FormsPage() {
                     </p>
                   </div>
                   <div className="space-y-1.5">
-                    <FormState state={row.status} label={STATUS_LABEL[row.status]} />
+                    <FormState state={row.status} label={withdrawn(row)?"مسحوب من الموظف":STATUS_LABEL[row.status]} />
                     {missingApproval(row) && <p className="text-xs text-destructive">الموافقات غير مكتملة · راجع الموارد البشرية</p>}
                     {row.rejection_reason && (
                       <p className="text-xs text-destructive dark:text-red-300">{row.rejection_reason}</p>
@@ -600,7 +615,7 @@ function FormsPage() {
                         size="icon"
                         variant="outline"
                         title={ui("طباعة / تصدير PDF")}
-                        onClick={() => printAttendance(row, KIND_LABEL[row.kind], STATUS_LABEL[row.status])}
+                        onClick={() => setPreview([row])}
                       >
                         <Printer className="w-4 h-4" />
                       </Button>
@@ -677,11 +692,11 @@ function FormsPage() {
           <DialogHeader>
             <DialogTitle>{ui("استعراض الاستمارة الإلكترونية")}</DialogTitle>
           </DialogHeader>
-          {selectedForm && <FormTrail row={selectedForm} label={STATUS_LABEL[selectedForm.status]} />}
+          {selectedForm && <FormTrail row={selectedForm} label={withdrawn(selectedForm)?"مسحوب من الموظف":STATUS_LABEL[selectedForm.status]} />}
           {selectedForm && (
             <AttendanceReview
               row={selectedForm}
-              kind={KIND_LABEL[selectedForm.kind]}
+
               status={STATUS_LABEL[selectedForm.status]}
               close={() => setSelectedForm(null)}
             />
