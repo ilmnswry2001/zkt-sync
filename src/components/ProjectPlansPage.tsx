@@ -58,7 +58,11 @@ import {
   parsePersonNames,
   type StaffAssignmentGroup,
 } from "@/lib/planning-staff";
-import { printReport } from "@/lib/report-print";
+import { DocumentPrintPreview } from "@/components/DocumentPrintPreview";
+import { readWorkspaceName } from "@/lib/workspace-name";
+import { resolvePlanPresentation } from "@/lib/plan-presentation";
+import reportStyles from "@/lib/operational-print.css?inline";
+import sheetStyles from "./operations-sheet.css?inline";
 import { finalPlanReportMarkup } from "@/lib/operational-report-markup";
 
 type Site = {
@@ -491,34 +495,11 @@ export default function PlanningPage({ userId }: { userId: string }) {
         );
       });
 
-  const exportPlanPdf = (plan: SiteWorkPlan) => {
-    const ok = printReport(
-      `الخطة النهائية - ${plan.site_name}`,
-      `<div class="pdf-report">${finalPlanReportMarkup(
-        plan,
-        sites.find((site) => site.id === plan.site_id),
-      )}</div>`,
-    );
-    if (!ok) toast.error(ui("تعذر فتح نافذة تصدير PDF؛ اسمح بالنوافذ المنبثقة ثم حاول مرة أخرى."));
-  };
-
+  const [printPlans, setPrintPlans] = useState<SiteWorkPlan[]>([]);
+  const exportPlanPdf = (plan: SiteWorkPlan) => setPrintPlans([plan]);
   const exportAllPlansPdf = () => {
-    if (!finalPlans.length) {
-      toast.info(ui("لا توجد خطط نهائية لتصديرها"));
-      return;
-    }
-    const ok = printReport(
-      "الخطط النهائية المعتمدة",
-      `<div class="pdf-report">${finalPlans
-        .map((plan) =>
-          finalPlanReportMarkup(
-            plan,
-            sites.find((site) => site.id === plan.site_id),
-          ),
-        )
-        .join("")}</div>`,
-    );
-    if (!ok) toast.error(ui("تعذر فتح نافذة تصدير PDF؛ اسمح بالنوافذ المنبثقة ثم حاول مرة أخرى."));
+    if (!finalPlans.length) return toast.info(ui("لا توجد خطط نهائية لتصديرها"));
+    setPrintPlans(finalPlans);
   };
 
   const [submissionKey, setSubmissionKey] = useState(() => crypto.randomUUID());
@@ -1719,12 +1700,29 @@ export default function PlanningPage({ userId }: { userId: string }) {
             </div>
           )}
 
+          {!!printPlans.length && (
+            <DocumentPrintPreview title={ui("كشف خطط العمل")} count={printPlans.length} onClose={() => setPrintPlans([])}>
+              <style>{reportStyles + sheetStyles}</style>
+              {printPlans.map(plan => (
+                <article key={plan.id} className="ops-paper">
+                  <div className="folio">
+                    <div className="letterhead">
+                      <div><strong>{readWorkspaceName()}</strong><h1>{ui("خطة عمل الموقع")}</h1></div>
+                      <img src="/icons/icon-192.png" width="56" height="56" alt="" />
+                      <div><bdi>{plan.request_date}</bdi><br/><bdi>{resolvePlanPresentation(plan).meta?.planNo}</bdi></div>
+                    </div>
+                    <div dangerouslySetInnerHTML={{__html: finalPlanReportMarkup(plan, sites.find(s => s.id === plan.site_id))}} />
+                  </div>
+                </article>
+              ))}
+            </DocumentPrintPreview>
+          )}
           {activeWorkPlanTab === "final" && !workPlansQuery.isLoading && (
             <div className="space-y-3">
               <div className="flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 dark:border-emerald-900 dark:bg-emerald-950/20 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <p className="font-semibold text-emerald-950 dark:text-emerald-100">{ui("تصدير الخطط النهائية")}</p>
-                  <p className="text-xs text-emerald-800/80 dark:text-emerald-200/80">{ui("يتم إنشاء نافذة PDF تحتوي الخطط فقط، مع مقاس A4 وفاصل مستقل لكل خطة.")}</p>
+                  <p className="text-xs text-emerald-800/80 dark:text-emerald-200/80">{ui("راجع الكوادر والدعم قبل الطباعة. تبدأ كل خطة في ورقة A4 مستقلة.")}</p>
                 </div>
                 <Button
                   type="button"
@@ -1732,7 +1730,7 @@ export default function PlanningPage({ userId }: { userId: string }) {
                   className="min-h-11 shrink-0 bg-background"
                   onClick={exportAllPlansPdf}
                 >
-                  <Printer className="ml-2 h-4 w-4" />{ui(" تصدير جميع الخطط")}</Button>
+                  <Printer className="ml-2 h-4 w-4" />{ui(" معاينة جميع الخطط")}</Button>
               </div>
               {planFilters}
               {visibleManagementReviewPlans.length === 0 && visibleFinalPlans.length === 0 ? (
@@ -1847,14 +1845,10 @@ export default function PlanningPage({ userId }: { userId: string }) {
                     (() => {
                       const rows = getFinalSpecialtyRows(plan);
                       const specialties = plan.final_plan?.specialties ?? plan.specialties ?? [];
-                      const requiredTotal = specialties.reduce(
-                        (sum, item) => sum + Number(item.quantity || 0),
-                        0,
-                      );
-                      const assignedTotal = plan.assigned_staff.reduce(
-                        (sum, group) => sum + group.names.length,
-                        0,
-                      );
+                      const { jobRows } = resolvePlanPresentation(plan);
+                      const requiredTotal = jobRows.reduce((sum, row) => sum + row.required, 0);
+                      const assignedTotal = jobRows.reduce((sum, row) => sum + row.assignedCount, 0);
+                      const gap = jobRows.reduce((sum, row) => sum + Math.max(0, row.required - row.assignedCount), 0);
                       const ctrCode = sites.find((site) => site.id === plan.site_id)?.ctr_code;
 
                       return (
@@ -1888,10 +1882,12 @@ export default function PlanningPage({ userId }: { userId: string }) {
                                 </Badge>
                               </div>
                             </div>
-                            <div className="flex items-center gap-3">
+                            <div className="flex flex-wrap items-center gap-3">
                               <div className="rounded-lg bg-white/70 px-3 py-2 text-sm dark:bg-black/20">
                                 <span className="opacity-75">{ui("إجمالي المطلوب")}</span>
-                                <strong className="mr-2 text-lg">{requiredTotal}</strong>
+                                <strong className="mr-2 text-lg">{jobRows.length ? requiredTotal : "—"}</strong>
+                                <span className="ms-3">{ui("المكلّفون")} <b>{assignedTotal}</b></span>
+                                {!!gap && <span className="ms-2 rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-amber-900 dark:text-amber-200">{ui("نقص")} {gap}</span>}
                               </div>
                               <Button
                                 type="button"
@@ -1899,7 +1895,7 @@ export default function PlanningPage({ userId }: { userId: string }) {
                                 className="planning-final-controls min-h-11 shrink-0 bg-background"
                                 onClick={() => exportPlanPdf(plan)}
                               >
-                                <Printer className="ml-2 h-4 w-4" />{ui(" تصدير PDF")}</Button>
+                                <Printer className="ml-2 h-4 w-4" />{ui(" معاينة وطباعة")}</Button>
                             </div>
                           </header>
 

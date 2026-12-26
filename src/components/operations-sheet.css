@@ -1,0 +1,237 @@
+.ops-paper {
+  font:
+    13px/1.55 Tahoma,
+    Arial,
+    sans-serif;
+  color: #132f43;
+  --ink: #143951;
+  --rule: #91a5ae;
+}
+.folio {
+  border: 2px solid var(--ink);
+  padding: 5mm;
+  min-height: 259mm;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.letterhead {
+  display: grid;
+  grid-template-columns: 1fr 56px 1fr;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 3px double var(--ink);
+  break-inside: avoid;
+}
+.letterhead > div:last-child {
+  text-align: end;
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+}
+.letterhead strong {
+  color: #076a65;
+}
+.letterhead h1 {
+  font-size: 19px;
+}
+.subject {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: bold;
+  margin: 14px 0;
+}
+.subject strong {
+  background: #e2f4ef;
+  border: 1px solid #53948c;
+  color: #065651;
+  padding: 4px 10px;
+  border-radius: 18px;
+  font-size: 12px;
+  flex-shrink: 0;
+  max-width: 48%;
+}
+.strip,
+.endorse {
+  display: flex;
+  text-align: center;
+  border: 1px solid var(--rule);
+  break-inside: avoid;
+}
+.strip > div,
+.endorse > div {
+  flex: 1;
+  min-width: 0;
+}
+.strip > div {
+  padding: 7px 3px;
+  background: #eff4f6;
+  font-size: 12px;
+}
+.strip b {
+  display: block;
+  font-size: 17px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.strip > div + div,
+.endorse > div + div {
+  border-inline-start: 1px solid var(--rule);
+}
+.register {
+  margin-top: 16px;
+}
+.register table {
+  margin: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.register th,
+.register td {
+  border-color: var(--rule);
+  text-align: center;
+  padding: 6px 3px;
+}
+.register thead {
+  display: table-header-group;
+}
+.register tr {
+  display: table-row;
+  break-inside: avoid;
+}
+.register tr > :first-child {
+  text-align: start;
+  padding-inline-start: 8px;
+}
+.register thead tr:first-child th {
+  background: var(--ink);
+  border-inline-start: 5px solid #0c968b;
+  color: white;
+  font-size: 13px;
+}
+.register tbody tr:nth-child(even) {
+  background: #f6f9fa;
+}
+.register tbody td:first-child {
+  font-weight: bold;
+}
+.register b {
+  color: #06605b;
+}
+.excess {
+  color: #aa2519;
+}
+.ops-paper p {
+  white-space: pre-wrap;
+}
+.endorse {
+  margin-top: 18px;
+}
+.endorse strong {
+  display: block;
+  background: #edf2f4;
+  padding: 6px;
+}
+.endorse span {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 14px 9px;
+  font-size: 11px;
+}
+.endorse span:after {
+  content: "";
+  flex: 1;
+  border-bottom: 1px dotted #476171;
+}
+@media screen and (max-width: 680px) {
+  .folio {
+    padding: 8px;
+    min-height: 0;
+  }
+  .letterhead {
+    grid-template-columns: 1fr 36px auto;
+    font-size: 11px;
+  }
+  .letterhead img {
+    width: 36px;
+    height: auto;
+  }
+  .letterhead h1,
+  .strip b {
+    font-size: 14px;
+  }
+  .register {
+    overflow: auto;
+  }
+  .register table {
+    min-width: 560px;
+  }
+  .strip {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.ops-paper .exec-plan {
+  --report-ink: #143951;
+  --report-line: #91a5ae;
+  --report-muted: #475569;
+  --report-accent: #076a65;
+  --report-paper: white;
+  --report-tint: #edf4f7;
+  break-before: auto;
+  border: 0;
+  padding: 0;
+  background: white;
+}
+.ops-paper .exec-plan-header {
+  display: block;
+  padding: 10px 0;
+  background: white;
+  color: #143951;
+}
+.ops-paper .exec-plan tr {
+  display: table-row;
+}
+.ops-paper .exec-plan td,
+.ops-paper .exec-plan th {
+  white-space: normal;
+}
+.ops-paper .exec-plan .exec-section-title {
+  break-after: avoid;
+}
+@media screen and (max-width: 680px) {
+  .ops-paper .exec-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ops-paper .exec-plan {
+    overflow: auto;
+  }
+  .ops-paper .exec-plan table {
+    min-width: 540px;
+  }
+}
+
+.ops-paper.compact .register {
+  margin-top: 9px;
+}
+.ops-paper.compact .register :is(th, td) {
+  padding-block: 3px;
+  line-height: 1.4;
+}
+.ops-paper.compact .subject {
+  margin: 8px 0;
+}
+.ops-paper.compact p {
+  margin: 6px 0;
+  font-size: 12px;
+}
+.ops-paper.compact .endorse {
+  margin-top: 10px;
+}
+.ops-paper.compact .endorse span {
+  margin-block: 10px;
+}
