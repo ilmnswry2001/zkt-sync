@@ -8,6 +8,6 @@
 - [ ] Run focused tests and verify the authenticated records view.
 ## Movement archiving
 - [x] Reconcile existing warehouse migration objects without deleting data (owner approved), then apply logical movement archiving and admin settings.
-- [ ] Verify database rules and settings interface after the migration blocker is resolved.
+- [x] Verify database rules and settings interface after the migration blocker is resolved (isolated archive test and authenticated settings check; no live archive execution).
 ## Current development priorities
-- [ ] Extend existing read-only plan/biometric matching to distinguish attendance at the assigned site from another site or an unknown device location; verify rules and interface.
+- [x] Extend existing read-only plan/biometric matching to distinguish attendance at the assigned site from another site or an unknown device location; verify rules and interface (planning and attendance entries, synthetic movements, mobile and error states).
