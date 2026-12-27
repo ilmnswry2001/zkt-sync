@@ -1,3 +1,4 @@
+import {balanceImpact} from "@/components/PersonnelRequestSheet";
 import {RequestPreview,paidLabel} from "@/components/PersonnelRequestSheet";
 import {usePageSelection} from "@/components/HrPrint";
 import { Printer } from "lucide-react";
@@ -321,7 +322,7 @@ function LeavesPage() {
         let query = (supabase as any)
           .from("forms")
           .select(
-            "id, form_no, updated_at, employee_id, created_by, department_id, work_date, leave_end_date, leave_days, reason, status, rejection_reason, created_at, manager_approved_at, ceo_approved_at, executed_at, rejected_at, employees(employee_no, full_name, department_id), leave_types(id, code, name, is_paid, annual_allowance_days, carryover_cap_days, count_non_working_days, is_active, sort_order), department:departments!forms_department_id_fkey(name)",
+            "id, form_no, updated_at, employee_id, created_by, department_id, work_date, leave_end_date, leave_days, reason, status, rejection_reason, created_at, manager_approved_by, ceo_approved_by, executed_by, manager_approved_at, ceo_approved_at, executed_at, rejected_at, employees(employee_no, full_name, department_id), leave_types(id, code, name, is_paid, annual_allowance_days, carryover_cap_days, count_non_working_days, is_active, sort_order), department:departments!forms_department_id_fkey(name)",
           )
           .eq("kind", "leave")
           .order("created_at", { ascending: false })
@@ -354,6 +355,7 @@ function LeavesPage() {
     },
   });
   const balances = balanceQuery.data ?? [];
+  const linkedBalance=selectedForm && balances.find(b=>b.employee_id===selectedForm.employee_id && b.leave_type_id===selectedForm.leave_types?.id);
   const calendarQuery = useQuery({
     queryKey: ["leaves", "calendar", calendarMonth.year, calendarMonth.month],
     enabled: canView,
@@ -1475,6 +1477,12 @@ function LeavesPage() {
                   value={selectedForm.leave_days == null ? "غير مسجلة" : `${fmtNumber(selectedForm.leave_days)} يوم`}
                 />
                 <Detail label={ui("تاريخ الطلب")} value={fmtStamp(selectedForm.created_at)} />
+              <div className="col-span-full rounded-xl border border-primary/30 bg-primary/5 p-3">
+                <strong>أثر الطلب على الرصيد · {balanceImpact(selectedForm.status)}</strong>
+                <p className="text-sm">إجمالي رصيد النوع لسنة {year} · {balanceQuery.isError?"تعذر التحميل":balanceQuery.isPending?"جارٍ التحميل…":linkedBalance?
+                  "مستخدم "+linkedBalance.used_days+" · محجوز "+linkedBalance.reserved_days+" · متاح "+(linkedBalance.available_days??"غير محدد"):"غير متاح"}</p>
+                {linkedBalance && canManage && <Button variant="outline" size="sm" onClick={()=>{setSelectedForm(null);setHistoryRow(linkedBalance)}}>حركات تعديل الرصيد</Button>}
+              </div>
               </div>
               <div className="rounded-xl border p-4">
                 <p className="mb-2 text-xs font-bold text-muted-foreground">{ui("سبب الطلب")}</p>

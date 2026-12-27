@@ -1,3 +1,4 @@
+import { createContext, useContext } from "react";
 import { useState, type ReactNode } from "react";
 import { Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -7,6 +8,7 @@ import { readWorkspaceName } from "@/lib/workspace-name";
 import { ui } from "@/lib/ui-language";
 import styles from "./operations-sheet.css?inline";
 
+const SheetRef = createContext<ReactNode>(null);
 type Cell = ReactNode;
 export function Grid({
   title,
@@ -19,6 +21,7 @@ export function Grid({
   rows: Cell[][];
   widths?: number[];
 }) {
+  const ref = useContext(SheetRef);
   return (
     <div className="register">
       <table>
@@ -30,7 +33,7 @@ export function Grid({
         <thead>
           <tr>
             <th colSpan={columns.length}>
-              {ui(title)} · {rows.length}
+              {ref}{ui(title)} · {rows.length}
             </th>
           </tr>
           <tr>
@@ -114,7 +117,7 @@ export function OperationsPage({
             </div>
           ))}
         </div>
-        {children}
+        <SheetRef.Provider value={<div className="sheet-ref"><span>{ui(title)} · <bdi>{subject}</bdi></span><bdi>{code}</bdi><bdi dir="ltr">{date}</bdi></div>}>{children}</SheetRef.Provider>
         {signatures && (
           <div className="endorse">
             {signatures.map((name) => (
@@ -158,6 +161,7 @@ export function Preview({
 
 type Daily = Pick<InventoryDetail, "items" | "equipment" | "site_name" | "ctr_code" | "day"> & {
   notes?: string | null;
+  stage?: string;
   saved: boolean;
 };
 function total(values: (number | null)[]) {
@@ -184,7 +188,7 @@ export function DailyPage({
       compact={!!cost}
       title={cost ? "كشف الجرد والكلفة اليومية" : "تقرير الموقع اليومي"}
       date={data.day}
-      subject={data.site_name}
+      subject={[data.site_name,data.stage].filter(Boolean).join(" · ")}
       code={data.ctr_code}
       status={review?.label ?? (data.saved ? "نسخة محفوظة" : "معاينة الإدخال · قبل الحفظ")}
       metrics={[

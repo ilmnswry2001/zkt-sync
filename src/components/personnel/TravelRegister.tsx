@@ -37,6 +37,7 @@ type Entry = Person & {
   kind: Kind;
   reference: string;
   origin: string;
+  visaMatch?: string;
   destination: string;
   starts: string | null;
   ends: string | null;
@@ -87,6 +88,7 @@ function fields(r: Entry): [string, string | null][] {
           ["مسار السفر", r.origin + " ← " + r.destination],
           ["المغادرة", r.starts],
           ["العودة", r.ends],
+          ["تطابق الفيزة",r.visaMatch ?? null],
         ];
 }
 function TravelSheet({ row: r }: { row: Entry }) {
@@ -161,7 +163,19 @@ export function TravelRegister({ userId }: { userId: string }) {
         .range(page * size, page * size + size - 1)
         .abortSignal(signal);
       if (error) throw error;
-      return { rows: data as Entry[], count: count as number };
+      const entries=data as Entry[];
+      if(kind==="ticket" && entries.length){
+        const {data:visas,error:visaError}=await db.from("employee_travel_register")
+          .select("employee_id,destination,starts,ends").eq("kind","visa").eq("cancelled",false)
+          .in("employee_id",[...new Set(entries.map(e=>e.employee_id))]).limit(501).abortSignal(signal);
+        for(const t of entries){
+          t.visaMatch=t.cancelled?"ملغاة":visaError||!visas||visas.length>500?"تعذر التحقق":!t.starts?"تاريخ غير محدد":
+            visas.some((v:Entry)=>v.employee_id===t.employee_id && v.destination.trim().toLowerCase()===t.destination.trim().toLowerCase()
+              && v.starts && v.starts<=t.starts! && v.ends && v.ends>=(t.ends||t.starts!))
+            ?"تطابق الوجهة والتواريخ فقط":"يلزم تدقيق الوجهة ومدة الفيزة";
+        }
+      }
+      return { rows: entries, count: count as number };
     },
   });
   const rows = list.data?.rows ?? [];

@@ -150,7 +150,7 @@ function FormsPage() {
       let q = supabase
         .from("forms")
         .select(
-          "id, form_no, department_id, manager_approved_by, ceo_approved_by, print_layout, created_by, employee_id, updated_at, manager_approved_at, ceo_approved_at, executed_at, leave_end_date, leave_days, leave_types(name,is_paid), work_date, kind, day_status, overtime_hours, check_in, check_out, reason, status, rejection_reason, rejected_at, created_at, employees(employee_no, full_name), department:departments!forms_department_id_fkey(name), target:departments!forms_target_department_id_fkey(name)",
+          "id, form_no, department_id, manager_approved_by, ceo_approved_by, executed_by, print_layout, created_by, employee_id, updated_at, manager_approved_at, ceo_approved_at, executed_at, leave_end_date, leave_days, leave_types(name,is_paid), work_date, kind, day_status, overtime_hours, check_in, check_out, reason, status, rejection_reason, rejected_at, created_at, employees(employee_no, full_name), department:departments!forms_department_id_fkey(name), target:departments!forms_target_department_id_fkey(name)",
         )
         .order("created_at", { ascending: false })
         .order("id")

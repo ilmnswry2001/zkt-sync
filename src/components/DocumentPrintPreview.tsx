@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 
 // Isolate the printable pages from the dashboard, overlays and global print rules.
 const frame = `<!doctype html><html><head><meta charset="utf-8"><style>
-@page {size:A4 portrait;margin:12mm}
+@page {size:A4 portrait;margin:12mm;@bottom-center{content:counter(page) " / " counter(pages);font:9pt Arial;color:#33485c}}
 *{box-sizing:border-box}
 body{margin:0;background:#e5edf2;color:#142e40;font:14px/1.6 Arial,sans-serif}
 article{background:white;max-width:210mm;margin:12px auto;padding:12mm;overflow-wrap:anywhere}

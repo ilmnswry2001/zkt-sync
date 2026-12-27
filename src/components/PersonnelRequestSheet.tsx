@@ -1,9 +1,16 @@
+import {useQuery} from "@tanstack/react-query";
+import {supabase} from "@/integrations/supabase/client";
 import { DocumentPrintPreview } from "./DocumentPrintPreview";
 import { readWorkspaceName } from "@/lib/workspace-name";
 import css from "./personnel-request.css?inline";
 
 export type RequestRecord = {
   id: string;
+  created_by?: string | null;
+  manager_approved_by?: string | null;
+  ceo_approved_by?: string | null;
+  executed_by?: string | null;
+  actors?: Map<string,string>;
   form_no: number;
   kind?: string;
   status: string;
@@ -54,6 +61,7 @@ function clock(v?: string | null) {
   return (n % 12 || 12) + ":" + match[2] + " " + (n < 12 ? "ص" : "م");
 }
 
+export const balanceImpact=(status:string)=>status==="executed"?"مستخدم":status==="rejected"?"لا يُحتسب":["pending_manager","pending_ceo","pending_execution"].includes(status)?"محجوز بانتظار التنفيذ":"يتطلب مراجعة";
 export function RequestSheet({ row, status }: { row: RequestRecord; status: string }) {
   const kind = row.kind ?? "leave";
   const closed = row.status === "rejected";
@@ -65,6 +73,7 @@ export function RequestSheet({ row, status }: { row: RequestRecord; status: stri
           ["من تاريخ", row.work_date],
           ["إلى تاريخ", row.leave_end_date ?? row.work_date],
           ["أيام الرصيد", row.leave_days ?? "غير مسجلة"],
+          ["أثر أيام الإجازة",balanceImpact(row.status)],
         ]
       : kind === "attendance"
         ? [
@@ -173,9 +182,10 @@ export function RequestSheet({ row, status }: { row: RequestRecord; status: stri
       <div className="request-end">
         <div className="request-rule">مسار الطلب والتواقيع</div>
         <div className="request-sign">
-          {stages.map(([role, time, stage]) => (
+          {stages.map(([role, time, stage],i) => (
             <div key={role}>
               <strong>{role}</strong>
+              {time && <small>{row.actors?.get([row.created_by,row.manager_approved_by,row.ceo_approved_by,row.executed_by][i] ?? "") || "الاسم غير متاح"}</small>}
               <small>
                 {time ? <bdi>{stamp(time)}</bdi> : stage === row.status ? "بانتظار الإجراء" : "—"}
               </small>
@@ -184,7 +194,7 @@ export function RequestSheet({ row, status }: { row: RequestRecord; status: stri
             </div>
           ))}
         </div>
-        <small>يعكس هذا الكشف حالة الطلب وقت المعاينة. التواقيع الورقية لا تغيّر حالة الطلب.</small>
+        <small>يعكس هذا الكشف حالة الطلب وقت المعاينة. التواقيع الورقية لا تغيّر حالة الطلب. تنفيذ الاستمارة لا يثبت صرف الراتب.</small>
       </div>
     </div>
   );
@@ -199,12 +209,23 @@ export function RequestPreview({
   label: (row: RequestRecord) => string;
   close: () => void;
 }) {
+  const ids=[...new Set(rows.flatMap(r=>[r.created_by,r.manager_approved_by,r.ceo_approved_by,r.executed_by]).filter((v):v is string=>!!v))];
+  const names=useQuery({queryKey:["request-print-signers",ids],retry:false,gcTime:0,queryFn:async()=>{
+    const result=new Map<string,string>();
+    for(let i=0;i<ids.length;i+=50){
+      const {data,error}=await supabase.from("profiles").select("id,full_name").in("id",ids.slice(i,i+50));
+      if(error) throw error;
+      for(const p of data) if(p.full_name) result.set(p.id,p.full_name);
+    }
+    return result;
+  }});
+  if(names.isPending) return <div role="status">جارٍ تجهيز أسماء أصحاب القرارات… <button onClick={close}>إلغاء</button></div>;
   return (
     <DocumentPrintPreview title="معاينة الاستمارات" count={rows.length} onClose={close}>
       <style>{css}</style>
       {rows.map((row) => (
         <article key={row.id}>
-          <RequestSheet row={row} status={label(row)} />
+          <RequestSheet row={{...row,actors:names.data}} status={label(row)} />
         </article>
       ))}
     </DocumentPrintPreview>

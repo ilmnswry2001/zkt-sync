@@ -1,3 +1,5 @@
+import {useDirectorySearch} from "@/hooks/use-directory-search";
+import { OperationsPage, Preview, Grid } from "@/components/OperationsSheet";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ClipboardList, Paperclip, Plus, UserPlus, X } from "lucide-react";
@@ -69,6 +71,12 @@ function HiringRequests({ userId }: { userId: string }) {
       return data as RequestPage;
     },
   });
+  const ids=requests.data?.rows.filter(r=>r.status==="hired").map(r=>r.id)??[];
+  const links=useQuery({queryKey:["hired-links",userId,ids],enabled:ids.length>0,retry:false,queryFn:async()=>{
+    const {data,error}=await supabase.from("hired_employee_links" as never).select("request_id,employees(full_name,employee_no)").in("request_id",ids);
+    if(error) throw error;
+    return new Map((data as unknown as {request_id:string;employees:{full_name:string;employee_no:string}|null}[]).map(r=>[r.request_id,r.employees?r.employees.full_name+" · "+r.employees.employee_no:"ملف مرتبط غير متاح"]));
+  }});
   const submitRequest = useMutation({
     mutationFn: async () => {
       const { data, error } = await supabase.rpc("save_hiring_request" as never, {
@@ -244,6 +252,16 @@ function HiringRequests({ userId }: { userId: string }) {
                 <time dateTime={request.created_at} className="text-muted-foreground">{dateFormat.format(new Date(request.created_at))}</time>
               </div>
               <div className="flex flex-wrap gap-2 sm:col-span-2">
+                {request.status==="hired" && (links.isError?<span>تعذر التحقق من الربط</span>:links.isPending?<span>جارٍ التحقق…</span>:links.data.has(request.id)?<span className="rounded-full bg-primary/10 p-2 text-primary">{links.data.get(request.id)}</span>:<EmployeeLink request={request} refresh={()=>void links.refetch()}/>)}
+                <Preview title="طباعة طلب التوظيف">
+                  <OperationsPage title="طلب توظيف" date={dateFormat.format(new Date(request.created_at))}
+                    subject={request.candidate_name} code={request.id} status={statusLabels[request.status ?? "pending"]}
+                    metrics={[["الوظيفة",request.job_title],["هاتف المرشح",request.phone],["ملف الموظف",links.data?.get(request.id)]]}
+                    signatures={["الموارد البشرية","الإدارة"]}>
+                    <Grid title="سجل الطلب" columns={["اسم المرشح","الوظيفة","حالة الطلب"]} rows={[[request.candidate_name,request.job_title,ui(statusLabels[request.status ?? "pending"])]]}/>
+                    <p>{ui("يعكس الكشف قرار الطلب وقت المعاينة. تحقق من ملف الموظف قبل المباشرة.")}</p>
+                  </OperationsPage>
+                </Preview>
                 <Button size="sm" variant="outline" disabled={loadingDetails || submitRequest.isPending}
                   onClick={() => void openRequest(request.id)}>{ui("تعديل الطلب")}</Button>
                 {(request.status ?? "pending") === "pending" && <>
@@ -381,4 +399,22 @@ function HiringAttachments({ id, userId }: { id: string; userId: string }) {
       <Button variant="outline" size="sm" disabled={(files.data?.length ?? 0) <= pageSize} onClick={() => setPage(page + 1)}>{ui("التالي")}</Button>
     </div>}
   </section>;
+}
+
+function EmployeeLink({request,refresh}:{request:HiringRequest;refresh:()=>void}){
+ const [word,change]=useState("");
+ const q=useDirectorySearch(word);
+ const people=useQuery({queryKey:["hired-person",q.term],enabled:q.valid&&!q.waiting,gcTime:0,queryFn:async()=>{
+ const {data,error}=await supabase.from("employees").select("id,employee_no,full_name").ilike("employee_no",q.term).limit(5);
+ if(error) throw error;
+ return data;
+ }});
+ const link=useMutation({mutationFn:async(id:string)=>{
+ const {error}=await supabase.from("hired_employee_links" as never).insert({employee_id:id,request_id:request.id} as never);
+ if(error) throw error;
+ },onSuccess:()=>{refresh();toast.success("تم ربط الملف")},onError:()=>toast.error("تعذر الربط. تحقق من الصلاحية والارتباطات السابقة")});
+ return <details className="max-w-xs"><summary className="cursor-pointer font-bold text-primary">ربط ملف الموظف</summary>
+ <input className="my-2 w-full rounded-lg border bg-background p-2" aria-label="الرقم الوظيفي" placeholder="الرقم الوظيفي الكامل" value={word} onChange={e=>change(e.target.value)}/>
+ {q.valid&&!q.waiting&&(people.isError?"تعذر البحث":people.isPending?"جارٍ البحث…":!people.data.length?"لا نتائج":people.data.map(p=><Button className="h-auto whitespace-normal" key={p.id} disabled={link.isPending} onClick={()=>{if(confirm("تثبيت ربط "+request.candidate_name+" بملف "+p.full_name+" رقم "+p.employee_no+"؟")) link.mutate(p.id)}}>{p.full_name} · {p.employee_no}</Button>))}
+ </details>
 }

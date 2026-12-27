@@ -129,6 +129,7 @@ function EmployeeTasksPage() {
   const [selectedDate, setSelectedDate] = useState(today);
   const [archiveFrom, setArchiveFrom] = useState("");
   const [archiveTo, setArchiveTo] = useState("");
+  const [messageId,setMessageId]=useState<number>();
   const [source,setSource]=useState("");
   const [form, setForm] = useState(emptyForm);
   useEffect(() => {
@@ -138,10 +139,11 @@ function EmployeeTasksPage() {
     if (!text) return;
     sessionStorage.removeItem(key);
     const sourceKey="quick-chat:source:"+user.id;
-    const room=sessionStorage.getItem(sourceKey);
+    const [room,mid]=(sessionStorage.getItem(sourceKey)??"").split("#");
+    setMessageId(Number(mid));
     if(room&&/^[0-9a-f-]{36}$/i.test(room))setSource(room);
     sessionStorage.removeItem(sourceKey);
-    setForm({ ...emptyForm, title: text.split("\n")[0].slice(0, 100), description: text, status: "in_progress" });
+    setForm({ ...emptyForm, status: "in_progress" });
     toast.info("راجع مسودة المهمة وأكمل بياناتها قبل الحفظ");
   }, [user, canCreateTasks]);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
@@ -367,6 +369,32 @@ function EmployeeTasksPage() {
 
   const activeTasks = useMemo(() => activeTasksQuery.data ?? [], [activeTasksQuery.data]);
   const archivedTasks = archiveQuery.data ?? [];
+  const owned=(activeTab==="archive"?archivedTasks:activeTasks).filter(t=>t.created_by===user?.id).map(t=>t.id);
+  const visibleTaskIds=(activeTab==="archive"?archivedTasks:activeTasks).map(t=>t.id);
+  const profiles=useQuery({
+    queryKey:["employee-tasks","job-version",user?.id,visibleTaskIds],enabled:(isAdmin||isHR)&&visibleTaskIds.length>0&&activeTab!=="guidance",retry:false,gcTime:0,
+    queryFn:async()=>{
+      const labels=new Map<string,string>();
+      for(let i=0;i<visibleTaskIds.length;i+=50){
+        const {data,error}=await supabase.from("task_effective_profiles" as never).select("*").in("task_id",visibleTaskIds.slice(i,i+50));
+        if(error) throw error;
+        for(const v of data as unknown as {task_id:string;position:string;version:number;effective:string}[]) labels.set(v.task_id,v.position+" · نسخة "+v.version+" · "+v.effective);
+      }
+      return labels;
+    }
+  });
+  const origins=useQuery({
+    queryKey:["employee-tasks","origins",user?.id,owned],enabled:owned.length>0 && activeTab!=="guidance",retry:false,
+    queryFn:async()=>{
+      const links=new Map<string,string>();
+      for(let i=0;i<owned.length;i+=50){
+        const {data,error}=await supabase.from("task_message_links" as never).select("task_id,room_id,message_id").in("task_id",owned.slice(i,i+50));
+        if(error) throw error;
+        for(const l of data as unknown as {task_id:string;room_id:string;message_id:number}[]) links.set(l.task_id,"/quick-chat?c="+l.room_id+"#message-"+l.message_id);
+      }
+      return links;
+    }
+  });
   const stats = useMemo(
     () => ({
       total: activeTasks.length,
@@ -425,6 +453,7 @@ function EmployeeTasksPage() {
           .from("employee_tasks")
           .update(payload as never)
           .eq("id", editingTask.id).select("id").single()
+      : source && messageId ? await supabase.rpc("create_chat_task" as never,{p_task:payload,p_room:source,p_message:messageId} as never)
       : await supabase.from("employee_tasks").insert(payload as never).select("id").single();
     if (result.error) {
       if (result.error.code === "23502" && result.error.message.includes("employee_id")) {
@@ -498,6 +527,8 @@ function EmployeeTasksPage() {
             {archived && <Badge variant="outline">{ui("مؤرشفة")}</Badge>}
           </div>
           <p className="mt-1 text-sm text-muted-foreground">{ownerName(task)} · {task.task_date}</p>
+          {profiles.data?.has(task.id)&&<p className="text-sm text-muted-foreground">الوصف الساري يوم المهمة · {profiles.data.get(task.id)}</p>}
+          {origins.data?.has(task.id) && <a className="text-sm text-primary underline" href={origins.data.get(task.id)}>فتح الرسالة الأصلية</a>}
           {task.description && (
             <p className="mt-3 whitespace-pre-wrap text-sm">{task.description}</p>
           )}
@@ -506,6 +537,7 @@ function EmployeeTasksPage() {
           <Preview title="طباعة المهمة">
             <OperationsPage title="بطاقة متابعة مهمة" date={task.task_date} subject={task.title} code={archived?"الأرشيف":"سجل العمل"} status={task.status==="completed"?"منجزة":"قيد التنفيذ"}
               metrics={[["الموظف",ownerName(task)],["الرقم الوظيفي",task.employee?.employee_no],["المدة · دقيقة",task.duration_minutes]]} signatures={["الموظف","مسؤول المتابعة"]}>
+              {profiles.data?.has(task.id)&&<p>الوصف الساري · {profiles.data.get(task.id)}</p>}
               <div className="fleet-notes"><b>تفاصيل المهمة</b><p>{task.description||"—"}</p></div>
               <div className="fleet-line">ملاحظات المتابعة</div>
             </OperationsPage>
@@ -678,7 +710,7 @@ function EmployeeTasksPage() {
             </CardHeader>
             <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">
-                {source?<><a className="font-bold text-primary underline" href={"/quick-chat?c="+source} target="_blank" rel="noreferrer">فتح المحادثة الأصلية</a><p>راجع النص قبل الحفظ. سيظهر ضمن سجل المهام للمخوّلين.</p></>:editingTask?ownerName(editingTask):"تُسجّل المهمة باسم حسابك الحالي."}</div>
+                {source?<><a className="font-bold text-primary underline" href={"/quick-chat?c="+source+(messageId?"#message-"+messageId:"")} target="_blank" rel="noreferrer">فتح المحادثة الأصلية</a><p>اكتب ملخصًا مناسبًا لسجل المهام. محتوى المحادثة يبقى خاصًا.</p></>:editingTask?ownerName(editingTask):"تُسجّل المهمة باسم حسابك الحالي."}</div>
               <div>
                 <Label>{ui("حالة المهمة")}</Label>
                 <select

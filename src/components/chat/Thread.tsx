@@ -61,7 +61,10 @@ export function Thread({
     refetchInterval: 30000,
   });
   const data = info.data;
-  const [target, inspect] = useState<{ message: number; likes: boolean; offset: number }>();
+  const [target, inspect] = useState<{ message: number; likes: boolean; offset: number } | undefined>(() => {
+    const message=Number(typeof location==="undefined"?undefined:location.hash.match(/^#message-(\d+)$/)?.[1]);
+    return Number.isSafeInteger(message) && message>0 ? {message,likes:false,offset:0} : undefined;
+  });
   const pinned = useQuery({
     queryKey: [...chatKey(user), room, "pinned"],
     queryFn: () => chat("history", { room, kind: "pinned" }),
@@ -502,8 +505,8 @@ export function Thread({
                           <button
                             title="تحويل إلى مسودة مهمة"
                             onClick={() => {
-                              sessionStorage.setItem("quick-chat:task:" + user, m.body);
-                              sessionStorage.setItem("quick-chat:source:" + user, room);
+                              sessionStorage.setItem("quick-chat:task:" + user, "draft");
+                              sessionStorage.setItem("quick-chat:source:" + user, room+"#"+m.id);
                               location.assign("/tasks#quick-chat");
                             }}
                           >
