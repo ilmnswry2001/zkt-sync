@@ -7,8 +7,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { todayInBaghdad } from "@/lib/date-time";
-import { printReport } from "@/lib/report-print";
-import { workshopReportMarkup, workshopSummaryMarkup } from "@/lib/operational-report-markup";
+import { OperationalPreview, type WorkshopSheet } from "@/components/OperationalPreview";
 import { formatErrorMessage } from "@/lib/error-message";
 import { getDefaultWage } from "@/lib/wage-defaults";
 import { matchWorkshopPunches } from "@/lib/workshop-management";
@@ -213,6 +212,7 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
   const [drafts, setDrafts] = useState<
     Record<string, { attended: Record<string, boolean>; notes: string }>
   >({});
+  const [preview, setPreview] = useState<{workshops: WorkshopSheet[]; summary:boolean} | null>(null);
   const [printOpen, setPrintOpen] = useState(false);
   const [includePrintSummary, setIncludePrintSummary] = useState(false);
   const [printIds, setPrintIds] = useState<string[]>([]);
@@ -931,22 +931,19 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
       const label = [...new Set([current?.position, role].filter(Boolean))].join(" / ");
       return [{ ...line, role_label: label || (role === undefined ? line.role_label : null) }];
     });
-    const summary = includePrintSummary ? workshopSummaryMarkup(date, selectedLines) : "";
-    const content = savedReports
+    const sheets = savedReports
       .map((report) => {
         const workshop = workshops.find((item) => item.id === report.workshop_id);
         const lines = selectedLines.filter((line) => line.report_id === report.id);
-        return workshopReportMarkup({
+        return {
           name: workshop?.name ?? "ورشة",
           date,
           notes: report.notes,
           lines: lines.map((line) => ({ ...line, checkIn: checkInDetails(line) })),
-        });
-      })
-      .join("");
-    if (!printReport(`الجرد اليومي للورش — ${date}`, summary + content)) {
-      toast.error(ui("اسمح بالنوافذ المنبثقة لطباعة التقرير"));
-    } else setPrintOpen(false);
+        };
+      });
+    setPreview({ workshops: sheets, summary: includePrintSummary });
+    setPrintOpen(false);
   };
 
   const allReportLines = reportQuery.data?.lines ?? [];
@@ -1552,6 +1549,7 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
                     disabled={!reportQuery.data?.reports.length || detailsLoading || detailsError}
                   >
                     <Printer className="ml-2 h-4 w-4" />{ui("طباعة التقرير")}</Button>
+                  {preview && <OperationalPreview {...preview} onClose={() => setPreview(null)} />}
                   <Dialog open={printOpen} onOpenChange={setPrintOpen}>
                     <DialogContent dir={direction()} className="max-h-[95dvh] overflow-y-auto p-4 sm:p-6">
                       <DialogHeader>
@@ -1609,7 +1607,7 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
                       {printRoles.isError && <Button variant="outline" onClick={() => printRoles.refetch()}>{ui("تعذر تحديث الصفات، أعد المحاولة")}</Button>}
                       <DialogFooter>
                         <Button disabled={detailsLoading || detailsError || !printRoles.isSuccess || printRoles.isFetching} onClick={printDailyReport}>
-                          {printRoles.isFetching ? ui("تحديث التخصصات…") : ui("تأكيد وطباعة (") + printIds.length + ui(" ورش)")}
+                          {printRoles.isFetching ? ui("تحديث التخصصات…") : ui("معاينة قبل الطباعة (") + printIds.length + ui(" ورش)")}
                         </Button>
                         <Button variant="outline" onClick={() => setPrintOpen(false)}>{ui("إلغاء")}</Button>
                       </DialogFooter>
