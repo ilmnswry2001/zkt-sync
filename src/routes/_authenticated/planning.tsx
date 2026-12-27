@@ -37,7 +37,7 @@ import { PlanImport } from "@/components/PlanImport";
 import { MetricCard } from "@/components/MetricCard";
 import { PlanEmployeePicker } from "@/components/PlanEmployeePicker";
 import { PlanBiometricMatch } from "@/components/PlanBiometricMatch";
-import { finalPlanReportMarkup } from "@/lib/operational-report-markup";
+import { OperationalPreview } from "@/components/OperationalPreview";
 import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
@@ -77,7 +77,6 @@ import {
   type AssignedStaffEmployee,
   type StaffAssignmentGroup,
 } from "@/lib/planning-staff";
-import { escapeHtml, printReport } from "@/lib/report-print";
 import { PLAN_FULL_ROLES, canStaffSpecialty, usePlanStaffingPermission } from "@/lib/plan-permissions";
 
 export const Route = createFileRoute("/_authenticated/planning")({
@@ -447,7 +446,7 @@ function FinalPlanDocument({
                 className="planning-final-controls min-h-10"
                 onClick={onExport}
               >
-                <Printer className="ml-2 h-4 w-4" />{ui(" تصدير")}</Button>
+                <Printer className="ml-2 h-4 w-4" />{ui(" معاينة وطباعة")}</Button>
             )}
           </div>
         </div>
@@ -871,34 +870,11 @@ function PlanningPage() {
           : defaults.daily_rate;
     return sum + dailyRate * Number(item.quantity);
   }, 0);
-  const exportPlanPdf = (plan: SiteWorkPlan) => {
-    const ok = printReport(
-      `الخطة النهائية - ${plan.site_name}`,
-      `<div class="pdf-report">${finalPlanReportMarkup(
-        plan,
-        sites.find((site) => site.id === plan.site_id),
-      )}</div>`,
-    );
-    if (!ok) toast.error(ui("تعذر فتح نافذة تصدير PDF؛ اسمح بالنوافذ المنبثقة ثم حاول مرة أخرى."));
-  };
-
+  const [printPlans, setPrintPlans] = useState<SiteWorkPlan[]>([]);
+  const exportPlanPdf = (plan: SiteWorkPlan) => setPrintPlans([plan]);
   const exportAllPlansPdf = () => {
-    if (!finalPlans.length) {
-      toast.info(ui("لا توجد خطط نهائية لتصديرها"));
-      return;
-    }
-    const ok = printReport(
-      "الخطط النهائية المعتمدة",
-      `<div class="pdf-report">${finalPlans
-        .map((plan) =>
-          finalPlanReportMarkup(
-            plan,
-            sites.find((site) => site.id === plan.site_id),
-          ),
-        )
-        .join("")}</div>`,
-    );
-    if (!ok) toast.error(ui("تعذر فتح نافذة تصدير PDF؛ اسمح بالنوافذ المنبثقة ثم حاول مرة أخرى."));
+    if (!finalPlans.length) return toast.info(ui("لا توجد خطط نهائية لتصديرها"));
+    setPrintPlans(finalPlans);
   };
 
   const createWorkPlanRequest = useMutation({
@@ -2257,6 +2233,9 @@ function PlanningPage() {
             </div>
           )}
 
+          {!!printPlans.length && (
+            <OperationalPreview plans={printPlans} sites={sites} onClose={() => setPrintPlans([])} />
+          )}
           {activeWorkPlanTab === "final" && !workPlansQuery.isLoading && (
             <div className="space-y-6">
               <div className="flex flex-col gap-3 border-b pb-4 sm:flex-row sm:items-center sm:justify-between">
@@ -2270,7 +2249,7 @@ function PlanningPage() {
                   className="min-h-11 shrink-0"
                   onClick={exportAllPlansPdf}
                 >
-                  <Printer className="ml-2 h-4 w-4" />{ui(" تصدير جميع الخطط")}</Button>
+                  <Printer className="ml-2 h-4 w-4" />{ui(" معاينة جميع الخطط")}</Button>
               </div>
               {planFilters}
               {visibleManagementReviewPlans.length === 0 && visibleFinalPlans.length === 0 ? (

@@ -58,12 +58,8 @@ import {
   parsePersonNames,
   type StaffAssignmentGroup,
 } from "@/lib/planning-staff";
-import { DocumentPrintPreview } from "@/components/DocumentPrintPreview";
-import { readWorkspaceName } from "@/lib/workspace-name";
+import { OperationalPreview } from "@/components/OperationalPreview";
 import { resolvePlanPresentation } from "@/lib/plan-presentation";
-import reportStyles from "@/lib/operational-print.css?inline";
-import sheetStyles from "./operations-sheet.css?inline";
-import { finalPlanReportMarkup } from "@/lib/operational-report-markup";
 
 type Site = {
   id: string;
@@ -1701,21 +1697,7 @@ export default function PlanningPage({ userId }: { userId: string }) {
           )}
 
           {!!printPlans.length && (
-            <DocumentPrintPreview title={ui("كشف خطط العمل")} count={printPlans.length} onClose={() => setPrintPlans([])}>
-              <style>{reportStyles + sheetStyles}</style>
-              {printPlans.map(plan => (
-                <article key={plan.id} className="ops-paper">
-                  <div className="folio">
-                    <div className="letterhead">
-                      <div><strong>{readWorkspaceName()}</strong><h1>{ui("خطة عمل الموقع")}</h1></div>
-                      <img src="/icons/icon-192.png" width="56" height="56" alt="" />
-                      <div><bdi>{plan.request_date}</bdi><br/><bdi>{resolvePlanPresentation(plan).meta?.planNo}</bdi></div>
-                    </div>
-                    <div dangerouslySetInnerHTML={{__html: finalPlanReportMarkup(plan, sites.find(s => s.id === plan.site_id))}} />
-                  </div>
-                </article>
-              ))}
-            </DocumentPrintPreview>
+            <OperationalPreview plans={printPlans} sites={sites} onClose={() => setPrintPlans([])} />
           )}
           {activeWorkPlanTab === "final" && !workPlansQuery.isLoading && (
             <div className="space-y-3">

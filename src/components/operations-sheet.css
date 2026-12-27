@@ -175,7 +175,7 @@
   }
 }
 
-.ops-paper .exec-plan {
+.ops-paper .ops-report {
   --report-ink: #143951;
   --report-line: #91a5ae;
   --report-muted: #475569;
@@ -234,4 +234,98 @@
 }
 .ops-paper.compact .endorse span {
   margin-block: 10px;
+}
+
+.ops-content .ops-summary-header {
+  background: white;
+  color: var(--report-ink);
+  padding-block: 12px;
+}
+.ops-content .workshop-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  border-inline-start: 4px solid var(--report-accent);
+  padding-inline-start: 10px;
+  margin: 14px 0;
+  break-after: avoid;
+}
+.workshop-heading h2 {
+  font-size: 18px;
+  margin: 0;
+}
+.ops-content .ops-footer {
+  border: 0;
+  border-top: 1px solid var(--report-line);
+}
+.ops-content .ops-roster {
+  table-layout: fixed;
+  font-size: 11px;
+}
+.ops-content .ops-roster .ops-name {
+  min-width: 0;
+}
+.ops-content .ops-roster :is(th, td) {
+  padding: 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ops-content .ops-roster th:nth-child(1) {
+  width: 6%;
+}
+.ops-content .ops-roster th:nth-child(2) {
+  width: 26%;
+}
+.ops-content .ops-roster th:nth-child(3) {
+  width: 13%;
+}
+.ops-content .ops-roster th:nth-child(6) {
+  width: 14%;
+}
+.ops-content .ops-report tr {
+  display: table-row;
+}
+.ops-content .ops-roster thead th {
+  font-size: 11px;
+  background: var(--report-ink);
+}
+.ops-content .ops-summary-count {
+  width: 16%;
+}
+@media screen and (max-width: 680px) {
+  .ops-content .ops-workshop-day {
+    overflow: auto;
+  }
+  .ops-content .ops-roster {
+    min-width: 605px;
+  }
+  .ops-content .ops-workshop-day .ops-metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+  .ops-content .ops-summary-header h2 {
+    font-size: 18px;
+  }
+  .ops-content .ops-summary-header {
+    gap: 6px;
+  }
+  .ops-content .ops-summary-total {
+    min-width: 0;
+    padding: 6px;
+  }
+}
+
+.ops-content .ops-roster-tail {
+  break-inside: avoid;
+}
+.ops-content .ops-roster .ops-closing {
+  background: white;
+  border: 0;
+  padding: 0;
+  text-align: start;
+}
+@media print {
+  .ops-content .ops-roster tbody td:not(.ops-closing) {
+    padding-block: 4px;
+  }
 }
