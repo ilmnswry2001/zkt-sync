@@ -1,3 +1,4 @@
+import { OperationsPage, Grid, Preview } from "@/components/OperationsSheet";
 import { direction, displayLocale, ui } from "@/lib/ui-language";
 import { VehiclePassengerUtilization } from "@/components/VehiclePassengerUtilization";
 import { PrivateStorageMedia } from "@/components/PrivateStorageMedia";
@@ -328,7 +329,7 @@ function VehicleMonthlyReport({
               </p>
             </div>
           ) : (
-            <p className="mt-3 text-sm text-muted-foreground">{ui("لم يُحدَّد سائق لهذه المركبة بعد.")}</p>
+            <p className="mt-3 text-sm text-muted-foreground">{ui(vehicle.current_driver_id ? "السائق غير متاح" : "لم يُحدَّد سائق لهذه المركبة بعد.")}</p>
           )}
         </div>
 
@@ -909,13 +910,13 @@ function VehiclesPage() {
           </Card>
         </TabsContent>
         <TabsContent value="details">
-          <VehicleDetailsTab
+          {query.isError ? <p role="alert">{ui("تعذر تحميل المركبات")}</p> : <VehicleDetailsTab
             vehicles={query.data?.vehicles ?? []}
             isLoading={query.isLoading}
             month={month}
             dates={dates}
             legacyDays={legacyDays}
-          />
+          />}
         </TabsContent>
         <TabsContent value="machinery" className="space-y-4">
           <Card>
@@ -1439,6 +1440,7 @@ function VehicleDetailsTab({
   legacyDays: Record<string, number>;
 }) {
   const client = useQueryClient();
+  const [driverSearch,setDriverSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [attaching, setAttaching] = useState(false);
@@ -1458,6 +1460,9 @@ function VehicleDetailsTab({
     },
   });
   const drivers = driversQuery.data ?? [];
+  const byDriver = new Map(drivers.map(driver=>[driver.id,driver]));
+  const driverRows = vehicles.map(v=>({v,driver:v.current_driver_id ? byDriver.get(v.current_driver_id) : null}))
+    .filter(({v,driver})=>[v.vehicle_no,v.name,driver?.full_name].some(text=>text?.toLowerCase().includes(driverSearch.trim().toLowerCase())));
 
   const vouchersQuery = useQuery({
     queryKey: ["vehicle-month-fuel", selected?.id ?? null, month],
@@ -1494,9 +1499,9 @@ function VehicleDetailsTab({
       liters: rows.reduce((total, row) => total + Number(row.liters ?? 0), 0),
       cost: rows.reduce((total, row) => total + Number(row.total_cost ?? 0), 0),
       count: rows.length,
-      lastDate: rows[0]?.voucher_date ?? selected?.last_fuel_date ?? null,
+      lastDate: rows[0]?.voucher_date ?? null,
     };
-  }, [vouchersQuery.data, selected?.last_fuel_date]);
+  }, [vouchersQuery.data]);
 
   const attachDefault = useMutation({
     mutationFn: async (vehicleId: string) => {
@@ -1551,8 +1556,23 @@ function VehicleDetailsTab({
 
   return (
     <div className="space-y-6">
+      <div className="space-y-3 rounded-2xl border bg-card p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="font-bold">{ui("السائقون والمركبات")} · {driverRows.length}</h3>
+          <Input className="min-w-0 sm:max-w-xs" placeholder={ui("اسم السائق أو المركبة أو اللوحة")} aria-label={ui("بحث السائقين والمركبات")} value={driverSearch} onChange={e=>setDriverSearch(e.target.value)}/>
+          {driversQuery.isSuccess && driverRows.length>0 && <Preview title="طباعة سجل السائقين">
+            <OperationsPage title="سجل السائقين والمركبات" date={new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Baghdad"})}
+              subject={driverSearch.trim() || ui("جميع المركبات المعروضة")} status="الإسناد الحالي"
+              metrics={[["المركبات",driverRows.length],["نشطة",driverRows.filter(x=>x.v.is_active).length],["بلا سائق",driverRows.filter(x=>!x.v.current_driver_id).length]]}
+              signatures={["مسؤول النقل","الإدارة"]}>
+              <Grid title="السائق الحالي لكل مركبة" columns={["السائق","القسم","المركبة","اللوحة","حالة المركبة","انتهاء التصريح"]}
+                rows={driverRows.map(({v,driver})=>[driver?.full_name??(v.current_driver_id?ui("غير متاح"):ui("لم يُعيّن")),driver?.departments?.name,v.name,v.vehicle_no,ui(v.is_active?"نشطة":"موقوفة"),v.security_permit_expiry])}/>
+            </OperationsPage>
+          </Preview>}
+        </div>
+        {driversQuery.isSuccess && !driverRows.length && <p role="status">{ui("لا توجد نتائج مطابقة")}</p>}
       <div className="flex gap-2 overflow-x-auto pb-2">
-        {vehicles.map((vehicle) => {
+        {driverRows.map(({v:vehicle,driver:assigned}) => {
           const isSelected = selected.id === vehicle.id;
           return (
             <button
@@ -1570,7 +1590,7 @@ function VehicleDetailsTab({
               )}
             >
               <CarFront className="h-4 w-4" />
-              {vehicle.name}
+              <span>{vehicle.name}<small className="block">{assigned?.full_name ?? (vehicle.current_driver_id ? ui("غير متاح") : ui("بلا سائق"))}</small></span>
               <span
                 className={cn(
                   "text-[11px] font-normal",
@@ -1584,6 +1604,22 @@ function VehicleDetailsTab({
         })}
       </div>
 
+      </div>
+      {driversQuery.isError || vouchersQuery.isError ? <p role="alert" className="text-destructive">{ui("تعذر تحميل بيانات السائق أو الوقود")} <Button variant="outline" onClick={()=>{if(driversQuery.isError) void driversQuery.refetch(); if(vouchersQuery.isError) void vouchersQuery.refetch()}}>{ui("إعادة المحاولة")}</Button></p>
+        : driversQuery.isSuccess && vouchersQuery.isSuccess ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-s-4 border-s-primary p-4">
+          <div><b>{selected.name} · <bdi>{selected.vehicle_no}</bdi></b><p className="text-sm text-muted-foreground">{driver?.full_name ?? (selected.current_driver_id ? ui("السائق غير متاح") : ui("لم يُعيّن سائق"))} · {month}</p></div>
+          <Preview title="طباعة تقرير المركبة">
+            <OperationsPage title="تقرير تشغيل المركبة" subject={selected.name} code={selected.vehicle_no} date={month}
+              status={selected.is_active?"نشطة حالياً":"موقوفة حالياً"}
+              metrics={[["أيام التشغيل",operatingDays],["وصولات الوقود",fuelStats.count],["الكمية · لتر",fuelStats.liters],["الوقود · د.ع",fuelStats.cost.toLocaleString()]]}
+              signatures={["مسؤول النقل","تدقيق الوقود","الإدارة"]}>
+              <Grid title="بيانات المركبة الحالية" columns={["السائق الحالي","القسم","انتهاء التصريح","العداد · كم"]} rows={[[driver?.full_name??(selected.current_driver_id?ui("غير متاح"):ui("لم يُعيّن")),driver?.departments?.name,selected.security_permit_expiry,selected.current_odometer]]}/>
+              <p>{ui("تواريخ التشغيل")} · <bdi>{operatingDates.join(" · ") || (operatingDays?ui("عدد محفوظ بلا تفصيل"):"—")}</bdi></p>
+              <Grid title="وصولات الشهر" columns={["الوصل","التاريخ","الوقود","لتر","العداد · كم","الكلفة · د.ع"]}
+                rows={vouchersQuery.data.map(v=>[v.voucher_no,v.voucher_date,ui(v.fuel_type==="diesel"?"كاز":"بنزين"),v.liters,v.odometer_reading,v.total_cost?.toLocaleString()])}/>
+            </OperationsPage>
+          </Preview>
+        </div> : <p role="status">{ui("جارٍ تحميل السائق والوقود…")}</p>}
       {hasImage ? (
         <div className="glass-card rounded-3xl p-4 sm:p-6">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -1673,7 +1709,7 @@ function VehicleDetailsTab({
         </div>
       ) : null}
 
-      <VehicleMonthlyReport
+      {driversQuery.isSuccess && vouchersQuery.isSuccess && <VehicleMonthlyReport
         month={month}
         vehicle={selected}
         driver={driver}
@@ -1681,7 +1717,7 @@ function VehicleDetailsTab({
         operatingDates={operatingDates}
         wage={operatingDays * Number(selected.daily_rate || 0)}
         fuel={fuelStats}
-      />
+      />}
     </div>
   );
 }

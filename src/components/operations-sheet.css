@@ -329,3 +329,16 @@
     padding-block: 4px;
   }
 }
+
+.fleet-notes {
+  margin-block: 18px;
+  border: 1px solid var(--rule);
+  padding: 12px;
+  min-height: 32mm;
+  border-inline-start: 4px solid #076a65;
+}
+.fleet-line {display:flex; align-items:baseline; gap:12px; break-inside:avoid}
+.fleet-line::after {content:"";flex:1;border-bottom:1px dotted var(--ink)}
+@media screen and (max-width:600px) {
+  .ops-paper .endorse {display:grid; grid-template-columns:1fr 1fr}
+}
