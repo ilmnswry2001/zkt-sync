@@ -1,3 +1,4 @@
+import { TravelRegister } from "@/components/personnel/TravelRegister";
 import { direction, displayLocale, localizedNumberFormat, ui } from "@/lib/ui-language";
 import { useDebouncedValue } from "@/hooks/use-directory-search";
 import { EmployeeDocumentsTab } from "@/components/EmployeeDocumentsTab";
@@ -499,9 +500,11 @@ function EmployeesPage() {
         <TabsList aria-label={ui("الموظفون")} className="grid h-auto w-full grid-cols-1 gap-2 bg-transparent p-0 sm:grid-cols-[repeat(auto-fit,minmax(190px,1fr))] [&>[data-state=active]]:border-primary [&>[data-state=active]]:bg-primary [&>[data-state=active]]:text-primary-foreground">
           <TabsTrigger value="directory" className="min-h-11 rounded-xl border">{ui("دليل الموظفين")}</TabsTrigger>
           {register && <TabsTrigger value="register" className="min-h-11 whitespace-normal rounded-xl border">قاعدة البيانات الشاملة للموظفين</TabsTrigger>}
+          {register && <TabsTrigger value="travel" className="min-h-11 whitespace-normal rounded-xl border">الفيز والتذاكر ومتابعة الأجانب</TabsTrigger>}
           <TabsTrigger value="personal" className="min-h-11 rounded-xl border">{ui("التقرير الشخصي")}</TabsTrigger>
           <TabsTrigger value="documents" className="min-h-11 whitespace-normal rounded-xl border">{ui("المستندات والأوامر الإدارية")}</TabsTrigger>
         </TabsList>
+        {register && activeTab === "travel" && <TabsContent value="travel" className="min-w-0"><TravelRegister key={user.id} userId={user.id} /></TabsContent>}
         {register && <TabsContent value="register" className="min-w-0">
           <PersonnelRegister key={user.id} userId={user.id} add={() => setOpen(true)}
             edit={id => editEmployee.mutate(id)} view={openPersonalReport}
