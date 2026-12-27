@@ -8,7 +8,7 @@ import { ui } from "@/lib/ui-language";
 import styles from "./operations-sheet.css?inline";
 
 type Cell = ReactNode;
-function Grid({
+export function Grid({
   title,
   columns,
   rows,
@@ -131,7 +131,7 @@ export function OperationsPage({
   );
 }
 
-function Preview({
+export function Preview({
   title,
   children,
   count = 1,

@@ -1,5 +1,5 @@
 import { direction, displayLocale, ui } from "@/lib/ui-language";
-import { readWorkspaceName } from "@/lib/workspace-name";
+import { OperationsPage, Grid } from "@/components/OperationsSheet";
 import { PrivateStorageMedia } from "@/components/PrivateStorageMedia";
 import { formatErrorMessage } from "@/lib/error-message";
 import { createFileRoute, redirect } from "@tanstack/react-router";
@@ -356,7 +356,7 @@ function FuelPage() {
     onError: (error: Error) => toast.error((ui("تعذر حذف الوصل: ") + (formatErrorMessage(error)))),
   });
 
-  const workspaceName = readWorkspaceName();
+
 
   return (
     <div dir={direction()} className="space-y-6">
@@ -749,38 +749,20 @@ function FuelPage() {
           {previewRows.map(v => {
             const vehicle = vehicleById.get(v.vehicle_id);
             const driver = v.driver_id ? driverById.get(v.driver_id)?.full_name : null;
-            const rows = [
-              [ui("المركبة"), vehicle?.name, ui("رقم المركبة"), vehicle?.vehicle_no],
-              [ui("السائق"), driver, ui("نوع الوقود"), fuelLabel(v.fuel_type)],
-              [ui("الكمية (لتر)"), v.liters, ui("قراءة العداد (كم)"), v.odometer_reading],
-              [ui("سعر اللتر (د.ع)"), v.price_per_liter == null ? null : money(v.price_per_liter),
-                ui("الإجمالي (د.ع)"), v.total_cost == null ? null : money(v.total_cost)],
-              [ui("محطة التعبئة / المستودع"), v.fuel_station, ui("الوصل الورقي"),
-                v.receipt_image_url ? ui("مرفق") : ui("بلا مرفق")],
-            ];
             return (
-              <article key={v.id}>
-                <header>
-                  <div><strong>{workspaceName}</strong><h1>{ui("سند صرف وقود")}</h1></div>
-                  <div>{ui("رقم الوصل")} · <bdi>{v.voucher_no}</bdi><br />{dateLabel(v.voucher_date)}</div>
-                </header>
-                <table>
-                  <tbody>
-                    {rows.map(([label, value, other, detail]) => (
-                      <tr key={String(label)}>
-                        <th>{label}</th><td><bdi>{value ?? "—"}</bdi></td>
-                        <th>{other}</th><td><bdi>{detail ?? "—"}</bdi></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <div style={{ whiteSpace: "pre-wrap" }}><strong>{ui("ملاحظات")} · </strong>{v.notes || "—"}</div>
-                <footer>
-                  {["تأييد السائق", "مدير الإسناد الهندسي", "مصدر طلب الصرف", "الموارد البشرية", "رقم وصل التجهيز"].map(label =>
-                    <div key={label}><strong>{ui(label)}</strong></div>
-                  )}
-                </footer>
-              </article>
+              <OperationsPage key={v.id} title="سند صرف وقود" date={dateLabel(v.voucher_date)}
+                code={ui("رقم الوصل") + " · " + v.voucher_no}
+                subject={[vehicle?.name,vehicle?.vehicle_no].filter(Boolean).join(" · ") || ui("المركبة غير متاحة")}
+                status={v.receipt_image_url ? "وصل ورقي مرفق" : "بلا مرفق"}
+                metrics={[["نوع الوقود",fuelLabel(v.fuel_type)],["الكمية · لتر",v.liters],
+                  ["سعر اللتر · د.ع",v.price_per_liter == null ? null : money(v.price_per_liter)],
+                  ["الإجمالي · د.ع",v.total_cost == null ? null : money(v.total_cost)]]}
+                signatures={["تأييد السائق","مدير الإسناد الهندسي","مصدر طلب الصرف","الموارد البشرية"]}>
+                <Grid title="بيانات التجهيز" columns={["السائق المسجّل بالوصل","المحطة / المستودع","قراءة العداد · كم"]}
+                  rows={[[driver,v.fuel_station,v.odometer_reading]]}/>
+                <div className="fleet-notes"><b>{ui("ملاحظات الصرف")}</b><p>{v.notes || "—"}</p></div>
+                <div className="fleet-line">{ui("رقم وصل التجهيز")}</div>
+              </OperationsPage>
             );
           })}
         </DocumentPrintPreview>

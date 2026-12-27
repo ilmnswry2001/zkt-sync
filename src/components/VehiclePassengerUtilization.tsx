@@ -1,3 +1,4 @@
+import { OperationsPage, Grid, Preview } from "@/components/OperationsSheet";
 import { direction, ui } from "@/lib/ui-language";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -155,6 +156,11 @@ export function VehiclePassengerUtilization() {
       qc.invalidateQueries({ queryKey: ["vehicles"] }),
     ]);
   };
+  const visible = query.data?.vehicles.filter(v => {
+    const driver = query.data.employees.find(e=>e.id === v.current_driver_id);
+    const term = search.trim().toLowerCase();
+    return [v.name,v.vehicle_no,driver?.full_name,driver?.employee_no].some(value=>value?.toLowerCase().includes(term));
+  }) ?? [];
   const vehicle = query.data?.vehicles.find((v) => v.id === selected);
   return (
     <section dir={direction()} className="space-y-5">
@@ -175,9 +181,9 @@ export function VehiclePassengerUtilization() {
         </label>
       </header>
       <Input
-        aria-label={ui("البحث عن مركبة")}
+        aria-label={ui("البحث عن مركبة أو سائق")}
         className="max-w-sm"
-        placeholder={ui("اسم المركبة أو رقمها")}
+        placeholder={ui("المركبة أو اللوحة أو اسم السائق أو رقمه")}
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
@@ -193,8 +199,7 @@ export function VehiclePassengerUtilization() {
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {query.data?.vehicles
-            .filter((v) => `${v.name} ${v.vehicle_no}`.includes(search))
+          {visible
             .map((v) => {
               const roster = query.data.passengers.filter(
                 (p) => p.vehicle_id === v.id && p.assigned,
@@ -239,7 +244,7 @@ export function VehiclePassengerUtilization() {
                       aria-label={(ui("إشغال ") + (v.name))}
                       aria-valuemin={0}
                       aria-valuemax={100}
-                      aria-valuenow={percent ?? undefined}
+                      aria-valuenow={percent == null ? undefined : Math.min(100,percent)}
                       className="h-2 overflow-hidden rounded-full bg-muted"
                     >
                       <div
@@ -247,6 +252,7 @@ export function VehiclePassengerUtilization() {
                         style={{ width: `${Math.min(100, percent ?? 0)}%` }}
                       />
                     </div>
+                    {v.passenger_capacity != null && roster.length > v.passenger_capacity && <p className="rounded-lg border border-destructive/40 p-2 text-sm font-bold text-destructive">{ui("تجاوز السعة")} · {roster.length-v.passenger_capacity}</p>}
                     <p className="text-sm text-muted-foreground">{ui("السائق:")}{" "}
                       {driver?.full_name ??
                         (v.current_driver_id ? ui("غير نشط / غير متاح") : ui("لم يُعين"))}
@@ -256,6 +262,7 @@ export function VehiclePassengerUtilization() {
                 </Card>
               );
             })}
+          {!!query.data?.vehicles.length && !visible.length && <p role="status">{ui("لا توجد مركبة أو سائق مطابق للبحث")}</p>}
           {!query.data?.vehicles.length && (
             <p className="p-6 text-muted-foreground">{ui("لا توجد مركبات خفيفة مسجلة.")}</p>
           )}
@@ -325,6 +332,8 @@ function PassengerDetails({
     }
   };
   const active = passengers.filter((p) => p.assigned);
+  const currentDriver = employees.find(e=>e.id===vehicle.current_driver_id);
+  const balance = vehicle.passenger_capacity == null ? null : vehicle.passenger_capacity - active.length;
   const rows = passengers.filter((p) => `${p.full_name} ${p.employee_no}`.includes(search));
   return (
     <div className="space-y-6">
@@ -339,6 +348,25 @@ function PassengerDetails({
           value={active.filter((p) => p.present_today).length}
           tone="success"
         />
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary/5 p-4">
+        <div><b>{ui("السائق الحالي")} · {currentDriver?.full_name ?? (vehicle.current_driver_id ? ui("غير متاح") : ui("لم يُعيّن"))}</b>
+          <p className={balance != null && balance < 0 ? "text-destructive" : "text-muted-foreground"}>
+            {balance == null ? ui("السعة غير محددة") : balance < 0 ? ui("تجاوز السعة") + " · " + -balance : ui("مقاعد متاحة") + " · " + balance}
+          </p>
+        </div>
+        <Preview title="طباعة كشف النقل">
+          <OperationsPage title="كشف نقل الموظفين" subject={vehicle.name} code={vehicle.vehicle_no} date={day}
+            status={balance != null && balance < 0 ? "تجاوز السعة" : "كشف التنسيب"}
+            metrics={[["مقاعد الركاب",vehicle.passenger_capacity],["المنسبون",active.length],
+              ["حاضرون بالبصمة",active.filter(p=>p.present_today).length],["بلا بصمة حضور",active.filter(p=>!p.present_today).length]]}
+            signatures={["السائق","مسؤول النقل","مسؤول القسم"]}>
+            <p>{ui("السائق الحالي")} · {currentDriver?.full_name ?? "—"} · {ui("السعة الحالية لا تشمل السائق")}</p>
+            <Grid title="المنسبون في التاريخ المحدد" columns={["ت","الاسم","الرقم الوظيفي","البصمة","آخر 7 أيام","آخر 30 يوماً"]} widths={[6,30,16,20,14,14]}
+              rows={active.map((p,i)=>[i+1,p.full_name,p.employee_no,ui(p.present_today?"حاضر":"لا بصمة"),p.week_days,p.month_days])}/>
+            <p>{ui("الأيام محسوبة من بصمات العمل أثناء التنسيب. الحضور لا يثبت الصعود إلى المركبة.")}</p>
+          </OperationsPage>
+        </Preview>
       </div>
       {canManage && (
         <details className="rounded-xl border p-4">
