@@ -342,3 +342,5 @@
 @media screen and (max-width:600px) {
   .ops-paper .endorse {display:grid; grid-template-columns:1fr 1fr}
 }
+
+.ops-paper .sheet-ref {display:flex;gap:3mm;justify-content:space-between;align-items:center;overflow-wrap:anywhere;background:#edf4f7;color:#13364a;border-inline-start:1.2mm solid #15847d;padding:1.2mm 2mm;margin-bottom:1mm;font-size:9pt;white-space:normal}

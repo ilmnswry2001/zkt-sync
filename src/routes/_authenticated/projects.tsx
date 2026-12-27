@@ -1,3 +1,4 @@
+import {RequiredCourses} from "@/components/RequiredCourses";
 import { useErpOwner } from "@/hooks/use-erp-owner";
 import { DailyInventoryBoard } from "@/components/DailyInventoryBoard";
 import { direction, displayLocale, ui } from "@/lib/ui-language";
@@ -79,8 +80,10 @@ function ProjectsTabs() {
         {canReadCosts && <TabsTrigger className="min-h-10" value="costs">{ui("تكلفة المشاريع")}</TabsTrigger>}
         <TabsTrigger className="min-h-10" value="ctr">{ui("مقارنة CTR")}</TabsTrigger>
         {canReview && <TabsTrigger className="min-h-10 whitespace-normal" value="review">{ui("اعتماد الجرد والكلفة اليومية")}</TabsTrigger>}
+        {canReview && <TabsTrigger value="qualifications">مؤهلات التكليف</TabsTrigger>}
       </TabsList>
       {canReadCosts && <TabsContent value="costs"><ProjectsPage /></TabsContent>}
+      {canReview && <TabsContent value="qualifications"><RequiredCourses/></TabsContent>}
       <TabsContent value="ctr"><ProjectCtrComparison canEdit={canEditCtr} /></TabsContent>
       {canReview && <TabsContent value="review"><DailyInventoryBoard cost /></TabsContent>}
     </Tabs>

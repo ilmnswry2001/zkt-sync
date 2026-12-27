@@ -94,6 +94,8 @@ type SiteReport = {
   id: string;
   site_id: string;
   report_date: string;
+  plan_id?:string|null;
+  plan_version?:string|null;
   notes: string | null;
   updated_at: string;
   lines: ReportLine[];
@@ -451,16 +453,66 @@ function AttendancePage() {
     [activeEquipment, activeWorkers, usingCatalogFallback],
   );
   // Visiting the publication board must not discard unsaved counts for the same report.
-  const formKey = [user?.id, reportSite, reportDate, existingReport?.id, existingReport?.updated_at].join(":");
-  const [draft, setDraft] = useState<{ key: string; counts: Map<string, number>; unmatched: string[]; hasPlan: boolean; failed: boolean }>();
-  const ready = !!reportSite && !!reportDate && draft?.key === formKey && reportsQuery.isSuccess;
+  const [period,setPeriod] = useState<"morning"|"evening"|"closing">("closing");
+  const [shift,setShift] = useState("");
+  const observing = activeTab === "sites" && period !== "closing";
+  const shiftList = useQuery({
+    queryKey:["report-shifts",user?.id],enabled:observing,
+    queryFn:async()=>{
+      const {data,error}=await supabase.from("shifts").select("id,name,start_time,end_time").order("start_time");
+      if(error) throw error;
+      return data;
+    }
+  });
+  const shiftLabel = shiftList.data?.find(s=>s.id===shift)?.name;
+  const observationKey = ["shift-observations",user?.id,reportSite,reportDate,shift,period];
+  const observation = useQuery({
+    queryKey:observationKey,enabled:observing && !!shiftLabel && !!reportSite && !!reportDate,
+    refetchOnWindowFocus:false,retry:false,
+    queryFn:async()=>{
+      const {data,error}=await supabase.from("site_shift_observations" as never).select("id,site_id,report_date,notes,lines,updated_at,plan_id,plan_version")
+        .eq("site_id",reportSite).eq("report_date",reportDate).eq("shift_id",shift).eq("period",period).maybeSingle();
+      if(error) throw error;
+      if(!data) return null;
+      const result=data as unknown as SiteReport;
+      return {...result,lines:result.lines.map((l,i)=>({...l,id:result.id+"-"+i}))};
+    }
+  });
+  const [compareKey,setCompareKey]=useState("");
+  const closingKey=reportSite+":"+reportDate;
+  const compareOpen=activeTab==="sites" && !observing && !!reportSite && compareKey===closingKey;
+  const shiftReview=useQuery({
+    queryKey:["shift-observations",user?.id,reportSite,reportDate,"review"],enabled:compareOpen,retry:false,
+    queryFn:async()=>{
+      const {data,error}=await supabase.from("site_shift_observations" as never)
+        .select("id,period,shift_id,shifts(name),lines,updated_at").eq("site_id",reportSite).eq("report_date",reportDate).order("updated_at").limit(51);
+      if(error) throw error;
+      return data as unknown as {id:string;period:string;shift_id:string;shifts:{name:string}|null;lines:ReportLine[];updated_at:string}[];
+    }
+  });
+  const formReport=observing ? observation.data ?? undefined : existingReport;
+
+  const formKey = [period,shift,user?.id, reportSite, reportDate, formReport?.id, formReport?.updated_at].join(":");
+  const [draft, setDraft] = useState<{ key: string; plan?:{id:string;updated_at:string};copied?:string; counts: Map<string, number>; unmatched: string[]; hasPlan: boolean; failed: boolean }>();
+  const contextLabel=observing ? (period==="morning"?"صباحي أولي":"مسائي للوردية")+" · "+shiftLabel+((formReport ? formReport.plan_id : draft?.plan?.id)?" · "+(formReport ? formReport.plan_id : draft?.plan?.id)?.slice(0,8):"") : "إقفال الموقع · المساء";
+  const scopeReady=!observing || (!!shiftLabel && observation.isSuccess);
+  const ready = scopeReady && !!reportSite && !!reportDate && draft?.key === formKey && reportsQuery.isSuccess;
   const defaultPlan = useQuery({
-    queryKey: ["site-report-defaults", user?.id, reportSite, reportDate],
-    enabled: activeTab === "sites" && !!reportSite && !!reportDate && reportsQuery.isSuccess && !existingReport && !ready,
+    queryKey: ["site-report-defaults", user?.id, reportSite, reportDate,observing?shift:null],
+    enabled: scopeReady && activeTab === "sites" && !!reportSite && !!reportDate && reportsQuery.isSuccess && !formReport && !ready,
     retry: 1,
     queryFn: async () => {
+      if(observing){
+        const {data,error}=await supabase.from("site_work_plans")
+          .select("id,updated_at,specialties,final_plan,request_notes,published_plan_shifts!inner(shift_id)")
+          .eq("site_id",reportSite).eq("request_date",reportDate).eq("status","finalized")
+          .eq("published_plan_shifts.shift_id",shift).limit(2);
+        if(error) throw error;
+        if(data.length>1) throw new Error("تعدد خطط الوردية");
+        return data[0]??null;
+      }
       const { data, error } = await supabase.from("site_work_plans")
-        .select("specialties, final_plan, request_notes")
+        .select("id,updated_at,specialties, final_plan, request_notes")
         .eq("site_id", reportSite).eq("request_date", reportDate).eq("status", "finalized")
         .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle();
       if (error) throw error;
@@ -468,17 +520,17 @@ function AttendancePage() {
     },
   });
   useEffect(() => {
-    if (activeTab !== "sites" || !reportSite || !reportDate || ready || !catalogQuery.isSuccess ||
+    if (!scopeReady || activeTab !== "sites" || !reportSite || !reportDate || ready || !catalogQuery.isSuccess ||
         !reportsQuery.isSuccess || reportsQuery.isFetching ||
-        (!existingReport && (defaultPlan.isPending || defaultPlan.isFetching))) return;
-    const failed = !existingReport && defaultPlan.isError;
-    const { rows: initial, ...info } = seedReport(buildRows(existingReport), failed ? null : defaultPlan.data, !!existingReport);
+        (!formReport && (defaultPlan.isPending || defaultPlan.isFetching))) return;
+    const failed = !formReport && defaultPlan.isError;
+    const { rows: initial, ...info } = seedReport(buildRows(formReport), failed ? null : defaultPlan.data, !!formReport);
     setRows(initial);
-    setDraft({ key: formKey, failed, ...info });
-    setNotes(existingReport?.notes ?? "");
-    setEditingReportId(existingReport?.id ?? null);
-  }, [activeTab, reportSite, reportDate, ready, catalogQuery.isSuccess, reportsQuery.isSuccess,
-    reportsQuery.isFetching, existingReport, defaultPlan.isPending, defaultPlan.isFetching,
+    setDraft({ key: formKey, failed, plan:defaultPlan.data??undefined, ...info });
+    setNotes(formReport?.notes ?? "");
+    setEditingReportId(formReport?.id ?? null);
+  }, [scopeReady,observing,activeTab, reportSite, reportDate, ready, catalogQuery.isSuccess, reportsQuery.isSuccess,
+    reportsQuery.isFetching, formReport, defaultPlan.isPending, defaultPlan.isFetching,
     defaultPlan.isError, defaultPlan.data, buildRows, formKey]);
   useEffect(() => {
     if (activeTab === "sites" && !siteId && sites[0]) setSiteId(sites[0].id);
@@ -533,9 +585,22 @@ function AttendancePage() {
     });
     setSavingReport(true);
     try {
+      if(observing){
+        if(!shiftLabel || !observation.isSuccess || !lines.length) throw new Error("راجع الوردية والبنود");
+        const payload={notes:clearBiometricApproval(notes)||null,lines};
+        const table=supabase.from("site_shift_observations" as never);
+        const write=formReport
+          ? table.update(payload as never).eq("id",formReport.id).eq("updated_at",formReport.updated_at)
+          : table.insert({...payload,plan_id:draft?.plan?.id??null,plan_version:draft?.plan?.updated_at??null,site_id:siteId,report_date:date,shift_id:shift,period} as never);
+        const {error}=await write.select("id").single();
+        if(error) throw new Error(error.code==="23505"||error.code==="PGRST116"?"تغيّر الكشف، أعد تحميله قبل الحفظ":error.message);
+        await queryClient.invalidateQueries({queryKey:observationKey.slice(0,4)});
+        toast.success(ui("حُفظ كشف الوردية دون تغيير الكلفة"));
+        return;
+      }
       const { data, error } = await supabase.rpc("save_site_daily_inventory" as never, {
         p_site: siteId, p_date: date, p_notes: clearBiometricApproval(notes) || null,
-        p_expected_updated_at: existingReport?.updated_at ?? null, p_lines: lines,
+        p_expected_updated_at: formReport?.updated_at ?? null, p_lines: lines,
       } as never);
       if (error) throw error;
       setEditingReportId(data as unknown as string);
@@ -553,6 +618,7 @@ function AttendancePage() {
     }
   };
   const editReport = (report: SiteReport) => {
+    setPeriod("closing");
     setSiteId(report.site_id);
     setDate(report.report_date);
     setNotes(report.notes ?? "");
@@ -589,7 +655,7 @@ function AttendancePage() {
       (report || workerTotal(row) !== null || row.site_count !== null || row.workshop_count !== null || row.workforce_notes?.trim()));
     const equipment = sourceRows.filter((row) => row.kind === "equipment_type");
     setPreview({
-      saved: !!report, site_name: reportSite?.name ?? "—", ctr_code: reportSite?.ctr_code ?? "",
+      stage: !report || report===formReport ? contextLabel : undefined, saved: !!report, site_name: reportSite?.name ?? "—", ctr_code: reportSite?.ctr_code ?? "",
       day: reportDate, notes: reportNotes,
       items: workers.map(row => ({
         specialty: row.item_name, on_site: row.site_count, workshop: row.workshop_count,
@@ -1226,11 +1292,11 @@ function AttendancePage() {
                   </DocumentPrintPreview>}
                   {editingReportId ? ui("تعديل تقرير الموقع") : ui("إدخال تقرير موقع")}
                 </CardTitle>
-                {existingReport && (
+                {formReport && (
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => exportDailyPdf(existingReport)}
+                    onClick={() => exportDailyPdf(formReport)}
                   >
                     <FileDown className="w-4 h-4 ml-2" />{ui("معاينة المحفوظ")}</Button>
                 )}
@@ -1264,8 +1330,38 @@ function AttendancePage() {
                   />
                 </div>
               </div>
+              <section className="rounded-xl border bg-muted/20 p-3 space-y-3">
+                <div className="flex flex-wrap gap-2">
+                  {(["morning","evening","closing"] as const).map((key,i)=>
+                    <Button key={key} disabled={savingReport} aria-pressed={period===key}
+                      variant={period===key?"default":"outline"} onClick={()=>{if(key!==period && window.confirm(ui("تبديل الكشف سيترك أي تعديلات غير محفوظة. متابعة؟"))) setPeriod(key)}}>
+                      {ui(["صباحي · أولي","مسائي · وردية","إقفال المساء · الكلفة"][i])}
+                    </Button>)}
+                </div>
+                {observing && <label className="block text-sm">{ui("الوردية · تاريخ بداية العمل")}
+                  <select disabled={savingReport} className="mt-1 block w-full rounded-lg border bg-background p-2" value={shift} onChange={e=>{if(!shift || window.confirm(ui("تبديل الوردية سيترك التعديلات غير المحفوظة. متابعة؟"))) setShift(e.target.value)}}>
+                    <option value="">{ui(shiftList.isError?"تعذر تحميل الورديات":shiftList.isPending?"تحميل…":shiftList.data?.length?"اختر الوردية":"لا توجد ورديات")}</option>
+                    {shiftList.data?.map(s=><option key={s.id} value={s.id}>{s.name} · {s.start_time.slice(0,5)} – {s.end_time.slice(0,5)} {s.end_time<s.start_time?"(+1)":""}</option>)}
+                  </select>
+                </label>}
+                <p className="text-sm text-muted-foreground">{ui(observing?"كشف مستقل للمتابعة فقط. لا يضاف إلى الكلفة أو الجرد النهائي.":"راجع عدد الأفراد الفريد للموقع طوال يوم العمل. لا تجمع الورديات عند تكرار الشخص. هذا الكشف وحده يذهب لاعتماد الكلفة.")}</p>
+                {!observing && ready && <Button variant="outline" aria-expanded={compareOpen} onClick={()=>setCompareKey(compareOpen?"":closingKey)}>{compareOpen?"إخفاء الكشوف":"مراجعة كشوف الورديات"}</Button>}
+                {compareOpen && ready && <div className="space-y-2">
+                  {shiftReview.isError?"تعذر تحميل الكشوف":shiftReview.isPending?"تحميل الكشوف…":!shiftReview.data.length?"لا توجد كشوف وردية متاحة":shiftReview.data.length>50?"تجاوز عدد الكشوف حد المعاينة. راجع كل وردية على حدة.":shiftReview.data.map(item=>
+                    <details className="rounded-lg border bg-background p-3" key={item.id}>
+                      <summary className="cursor-pointer font-semibold">{item.shifts?.name??"وردية"} · {item.period==="morning"?"صباحي أولي":"مسائي"} · <bdi>{new Date(item.updated_at).toLocaleTimeString("ar-IQ",{timeZone:"Asia/Baghdad"})}</bdi></summary>
+                      <table className="my-2 w-full text-sm tabular-nums"><thead><tr>{["التخصص","موقع","ورشة","الكلي"].map(h=><th className="p-1 text-start" key={h}>{h}</th>)}</tr></thead>
+                      <tbody>{item.lines.filter(l=>l.kind==="worker_specialty").map((l,i)=><tr className="border-t" key={i}><td className="py-2 break-words">{l.item_name}</td><td>{l.site_count??"—"}</td><td>{l.workshop_count??"—"}</td><td>{l.total_count}</td></tr>)}</tbody></table>
+                      {item.period==="evening" && !existingReport && !shiftReview.isFetching && <Button disabled={savingReport} onClick={()=>{
+                        if(!confirm("استبدال بنود المسودة بكشف هذه الوردية وحده؟ راجع باقي الورديات قبل حفظ الإقفال.")) return;
+                        setRows(buildRows({id:item.id,site_id:reportSite,report_date:reportDate,updated_at:item.updated_at,notes:null,lines:item.lines.map((l,i)=>({...l,id:item.id+"-"+i}))}));
+                        setDraft(d=>d?{...d,counts:new Map(),hasPlan:false,failed:false,unmatched:[],copied:item.shifts?.name??"مسائية"}:d);
+                      }}>نقل البنود للمراجعة</Button>}
+                    </details>)}
+                </div>}
+              </section>
               {!ready ? <p role="status" className="text-sm text-muted-foreground">
-                {!reportSite || !reportDate ? ui("اختر الموقع والتاريخ") : reportsQuery.isError ? ui("تعذر فتح التقرير") : ui("جارٍ تحميل التقرير وأعداد الخطة…")}
+                {!reportSite || !reportDate ? ui("اختر الموقع والتاريخ") : observing && !shiftLabel ? ui("حدد الوردية") : observation.isError || reportsQuery.isError ? ui("تعذر فتح التقرير") : ui("جارٍ تحميل التقرير وأعداد الخطة…")}
               </p> : <>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {[
@@ -1278,9 +1374,9 @@ function AttendancePage() {
                   <b className="mt-1 block text-xl tabular-nums">{value}</b>
                 </div>)}
               </div>
-              {!existingReport && <div role="status" className="rounded-xl border border-primary/25 bg-primary/5 p-3 text-sm leading-6">
+              {!formReport && <div role="status" className="rounded-xl border border-primary/25 bg-primary/5 p-3 text-sm leading-6">
                 {draft.failed ? <span className="text-destructive">{ui("تعذر تحميل الخطة. أدخل الأعداد يدوياً أو أعد فتح التقرير.")}</span>
-                  : !draft.hasPlan ? ui("لا توجد خطة نهائية متاحة لهذا الموقع واليوم. أدخل الأعداد يدوياً.")
+                  : draft.copied ? "نُقلت بنود وردية "+draft.copied+" · راجع الجرد قبل الحفظ" : observing && !draft.hasPlan ? ui("لا توجد خطة مطابقة متاحة. سجّل أعداد هذه الوردية فقط") : !draft.hasPlan ? ui("لا توجد خطة نهائية متاحة لهذا الموقع واليوم. أدخل الأعداد يدوياً.")
                   : <><strong>{ui("من الخطة النهائية")} · {draft.counts.size} {ui("بند")}</strong>
                     <p>{ui("وُضعت أعداد الكوادر في حقل الموقع، والورشة تبدأ بصفر. راجع الأعداد وحالة الآليات حسب التنفيذ قبل الحفظ.")}</p>
                     {draft.unmatched.length > 0 && <p className="break-words text-destructive">{ui("بنود لم تُعبّأ وتحتاج مراجعة")} · {draft.unmatched.join("، ")}</p>}
@@ -1350,7 +1446,7 @@ function AttendancePage() {
                   <FileDown className="w-4 h-4 ml-2" />{ui("معاينة الإدخال الحالي")}</Button>
                 <Button disabled={savingReport || reportsQuery.isError || reportsQuery.isLoading} onClick={() => void saveReport()}>
                   <Save className="w-4 h-4 ml-2" />
-                  {editingReportId ? ui("حفظ التعديلات") : ui("حفظ التقرير")}
+                  {observing ? ui("حفظ كشف الوردية") : editingReportId ? ui("حفظ التعديلات") : ui("حفظ التقرير")}
                 </Button>
               </div>
               </>}

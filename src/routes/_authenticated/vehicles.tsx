@@ -1464,6 +1464,20 @@ function VehicleDetailsTab({
   const driverRows = vehicles.map(v=>({v,driver:v.current_driver_id ? byDriver.get(v.current_driver_id) : null}))
     .filter(({v,driver})=>[v.vehicle_no,v.name,driver?.full_name].some(text=>text?.toLowerCase().includes(driverSearch.trim().toLowerCase())));
 
+  const serviceLog=useQuery({
+    queryKey:["vehicle-service-print",selected?.id,month],enabled:!!selected,
+    queryFn:async()=>{
+      if(!selected) return [];
+      const [y,m]=month.split("-").map(Number);
+      const {data,error}=await supabase.from("maintenance_records")
+        .select("record_no,maintenance_date,maintenance_type_name,status,odometer_reading,next_maintenance_date")
+        .eq("vehicle_id",selected.id).gte("maintenance_date",month+"-01")
+        .lt("maintenance_date",new Date(Date.UTC(y,m,1)).toISOString().slice(0,10))
+        .order("maintenance_date",{ascending:false}).limit(101);
+      if(error) throw error;
+      return data;
+    }
+  });
   const vouchersQuery = useQuery({
     queryKey: ["vehicle-month-fuel", selected?.id ?? null, month],
     enabled: Boolean(selected),
@@ -1474,7 +1488,7 @@ function VehicleDetailsTab({
       const { data, error } = await (supabase as any)
         .from("vehicle_fuel_vouchers")
         .select(
-          "voucher_no, voucher_date, liters, price_per_liter, total_cost, odometer_reading, fuel_type",
+          "driver_id, voucher_no, voucher_date, liters, price_per_liter, total_cost, odometer_reading, fuel_type",
         )
         .eq("vehicle_id", selected.id)
         .gte("voucher_date", `${month}-01`)
@@ -1482,6 +1496,7 @@ function VehicleDetailsTab({
         .order("voucher_date", { ascending: false });
       if (error) throw error;
       return (data ?? []) as Array<{
+        driver_id: string | null;
         voucher_no: string;
         voucher_date: string;
         liters: number;
@@ -1608,6 +1623,7 @@ function VehicleDetailsTab({
       {driversQuery.isError || vouchersQuery.isError ? <p role="alert" className="text-destructive">{ui("تعذر تحميل بيانات السائق أو الوقود")} <Button variant="outline" onClick={()=>{if(driversQuery.isError) void driversQuery.refetch(); if(vouchersQuery.isError) void vouchersQuery.refetch()}}>{ui("إعادة المحاولة")}</Button></p>
         : driversQuery.isSuccess && vouchersQuery.isSuccess ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-s-4 border-s-primary p-4">
           <div><b>{selected.name} · <bdi>{selected.vehicle_no}</bdi></b><p className="text-sm text-muted-foreground">{driver?.full_name ?? (selected.current_driver_id ? ui("السائق غير متاح") : ui("لم يُعيّن سائق"))} · {month}</p></div>
+          <span className="text-sm">{serviceLog.isError ? ui("تعذر تحميل الصيانة") : serviceLog.isPending ? ui("تحميل الصيانة…") : ui("سجلات الصيانة المتاحة") + " · " + (serviceLog.data.length>100?"100+":serviceLog.data.length)}</span>
           <Preview title="طباعة تقرير المركبة">
             <OperationsPage title="تقرير تشغيل المركبة" subject={selected.name} code={selected.vehicle_no} date={month}
               status={selected.is_active?"نشطة حالياً":"موقوفة حالياً"}
@@ -1615,8 +1631,9 @@ function VehicleDetailsTab({
               signatures={["مسؤول النقل","تدقيق الوقود","الإدارة"]}>
               <Grid title="بيانات المركبة الحالية" columns={["السائق الحالي","القسم","انتهاء التصريح","العداد · كم"]} rows={[[driver?.full_name??(selected.current_driver_id?ui("غير متاح"):ui("لم يُعيّن")),driver?.departments?.name,selected.security_permit_expiry,selected.current_odometer]]}/>
               <p>{ui("تواريخ التشغيل")} · <bdi>{operatingDates.join(" · ") || (operatingDays?ui("عدد محفوظ بلا تفصيل"):"—")}</bdi></p>
-              <Grid title="وصولات الشهر" columns={["الوصل","التاريخ","الوقود","لتر","العداد · كم","الكلفة · د.ع"]}
-                rows={vouchersQuery.data.map(v=>[v.voucher_no,v.voucher_date,ui(v.fuel_type==="diesel"?"كاز":"بنزين"),v.liters,v.odometer_reading,v.total_cost?.toLocaleString()])}/>
+              {serviceLog.data?.length ? <Grid title={serviceLog.data.length>100?"آخر 100 سجل صيانة متاح":"صيانة الشهر"} columns={["السجل","التاريخ","نوع الصيانة","الحالة","العداد · كم","الموعد التالي"]} rows={serviceLog.data.slice(0,100).map(r=>[r.record_no,r.maintenance_date,r.maintenance_type_name,r.status,r.odometer_reading,r.next_maintenance_date])}/> : <p>{ui(serviceLog.isError?"تعذر تحميل الصيانة":serviceLog.isPending?"بيانات الصيانة قيد التحميل":"لا توجد سجلات صيانة متاحة للشهر")}</p>}
+              <Grid title="وصولات الشهر" columns={["الوصل","التاريخ","سائق الوصل","الوقود","لتر","العداد · كم","الكلفة · د.ع"]}
+                rows={vouchersQuery.data.map(v=>[v.voucher_no,v.voucher_date,v.driver_id ? byDriver.get(v.driver_id)?.full_name ?? ui("غير متاح") : ui("غير مسجل"),ui(v.fuel_type==="diesel"?"كاز":"بنزين"),v.liters,v.odometer_reading,v.total_cost?.toLocaleString()])}/>
             </OperationsPage>
           </Preview>
         </div> : <p role="status">{ui("جارٍ تحميل السائق والوقود…")}</p>}
