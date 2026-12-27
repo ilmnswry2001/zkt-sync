@@ -1,10 +1,12 @@
+import { DocumentPrintPreview } from "@/components/DocumentPrintPreview";
+import { OperationsPage } from "@/components/OperationsSheet";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
   Pin,
   ThumbsUp,
-  ListPlus,
+  ListPlus, Printer,
   Bell,
   BellOff,
   Bookmark,
@@ -47,6 +49,7 @@ export function Thread({
     [word, search] = useState(""),
     [searching, find] = useState(false),
     [offset, move] = useState(0);
+  const [paper,setPaper]=useState<Message|null>(null);
   const [reply, setReply] = useState<Message>(),
     [visible, focus] = useState(() => !document.hidden);
   const q = useDebouncedValue(word.trim()),
@@ -162,6 +165,14 @@ export function Thread({
     );
   return (
     <article className="qc-thread">
+      {paper && <DocumentPrintPreview title="مراسلة داخلية" count={1} onClose={()=>setPaper(null)}>
+        <OperationsPage title="مراسلة داخلية" subject={data.name || "محادثة"} date={new Date(paper.sent).toLocaleString("sv-SE",{timeZone:"Asia/Baghdad"})} code={"رسالة "+paper.id} status={kinds[data.kind]}
+          metrics={[["المرسل",paper.name || (paper.author===user?"أنا":"—")],["التوقيت","بغداد"],["المرفق",paper.filename || "—"]]} signatures={["الاستلام","المتابعة"]}>
+          {paper.quote && <p>رداً على · {paper.quote}</p>}
+          <div className="fleet-notes"><b>نص الرسالة</b><p dir="auto">{paper.body}</p></div>
+          <div className="fleet-line">الإجراء المطلوب</div>
+        </OperationsPage>
+      </DocumentPrintPreview>}
       <header className="qc-head">
         <div className="qc-row grow min-w-0">
           <button title="العودة للمحادثات" className="qc-tool" onClick={back}>
@@ -486,11 +497,13 @@ export function Thread({
                         >
                           <Pin fill={m.pinned ? "currentColor" : "none"} />
                         </button>
+                        {m.body && m.category !== "buzz" && <button title="طباعة الرسالة" aria-label="طباعة الرسالة" onClick={()=>setPaper(m)}><Printer/></button>}
                         {canTask && m.body && m.category !== "buzz" && (
                           <button
                             title="تحويل إلى مسودة مهمة"
                             onClick={() => {
                               sessionStorage.setItem("quick-chat:task:" + user, m.body);
+                              sessionStorage.setItem("quick-chat:source:" + user, room);
                               location.assign("/tasks#quick-chat");
                             }}
                           >

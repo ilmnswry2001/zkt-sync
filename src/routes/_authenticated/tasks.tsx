@@ -1,3 +1,4 @@
+import { OperationsPage, Grid, Preview } from "@/components/OperationsSheet";
 import { direction, displayLocale, ui } from "@/lib/ui-language";
 import { formatErrorMessage } from "@/lib/error-message";
 import { createFileRoute } from "@tanstack/react-router";
@@ -37,6 +38,7 @@ export const Route = createFileRoute("/_authenticated/tasks")({
 
 type TaskStatus = "completed" | "in_progress";
 type Task = {
+  employee: {full_name:string;employee_no:string}|null;
   id: string;
   employee_id: string | null;
   task_date: string;
@@ -127,6 +129,7 @@ function EmployeeTasksPage() {
   const [selectedDate, setSelectedDate] = useState(today);
   const [archiveFrom, setArchiveFrom] = useState("");
   const [archiveTo, setArchiveTo] = useState("");
+  const [source,setSource]=useState("");
   const [form, setForm] = useState(emptyForm);
   useEffect(() => {
     if (!user || !canCreateTasks || location.hash !== "#quick-chat") return;
@@ -134,6 +137,10 @@ function EmployeeTasksPage() {
     const text = sessionStorage.getItem(key);
     if (!text) return;
     sessionStorage.removeItem(key);
+    const sourceKey="quick-chat:source:"+user.id;
+    const room=sessionStorage.getItem(sourceKey);
+    if(room&&/^[0-9a-f-]{36}$/i.test(room))setSource(room);
+    sessionStorage.removeItem(sourceKey);
     setForm({ ...emptyForm, title: text.split("\n")[0].slice(0, 100), description: text, status: "in_progress" });
     toast.info("راجع مسودة المهمة وأكمل بياناتها قبل الحفظ");
   }, [user, canCreateTasks]);
@@ -270,12 +277,12 @@ function EmployeeTasksPage() {
   }, [isAdmin, queryClient, user]);
 
   const activeTasksQuery = useQuery({
-    queryKey: ["employee-tasks", "active", selectedDate],
+    queryKey: ["employee-tasks", "active", selectedDate, user?.id, canManageAll],
     queryFn: async () => {
       let query = supabase
         .from("employee_tasks")
         .select(
-          "id, employee_id, task_date, title, description, status, duration_minutes, archived_at, created_by, department_id",
+          "id, employee_id, task_date, title, description, status, duration_minutes, archived_at, created_by, department_id, employee:employees!employee_tasks_employee_id_fkey(full_name,employee_no)",
         )
         .eq("task_date", selectedDate)
         .is("archived_at", null)
@@ -343,7 +350,7 @@ function EmployeeTasksPage() {
       let query = supabase
         .from("employee_tasks")
         .select(
-          "id, employee_id, task_date, title, description, status, duration_minutes, archived_at, created_by, department_id",
+          "id, employee_id, task_date, title, description, status, duration_minutes, archived_at, created_by, department_id, employee:employees!employee_tasks_employee_id_fkey(full_name,employee_no)",
         )
         .not("archived_at", "is", null)
         .order("task_date", { ascending: false })
@@ -392,6 +399,7 @@ function EmployeeTasksPage() {
   };
   const resetForm = () => {
     setForm(emptyForm);
+    setSource("");
     setEditingTask(null);
   };
   const saveTask = async () => {
@@ -409,15 +417,15 @@ function EmployeeTasksPage() {
       status: form.status,
       duration_minutes: Math.max(0, Number(form.duration) || 0),
       created_by: editingTask?.created_by ?? user.id,
-      employee_id: currentEmployee?.id ?? editingTask?.employee_id ?? null,
-      department_id: editingTask?.department_id ?? assignedDepartmentId,
+      employee_id: editingTask ? editingTask.employee_id : currentEmployee?.id ?? null,
+      department_id: editingTask ? editingTask.department_id : assignedDepartmentId,
     };
     const result = editingTask
       ? await supabase
           .from("employee_tasks")
           .update(payload as never)
-          .eq("id", editingTask.id)
-      : await supabase.from("employee_tasks").insert(payload as never);
+          .eq("id", editingTask.id).select("id").single()
+      : await supabase.from("employee_tasks").insert(payload as never).select("id").single();
     if (result.error) {
       if (result.error.code === "23502" && result.error.message.includes("employee_id")) {
         return toast.error(
@@ -432,6 +440,7 @@ function EmployeeTasksPage() {
     toast.success(editingTask ? ui("تم تعديل المهمة") : ui("تمت إضافة المهمة"));
   };
   const editTask = (task: Task) => {
+    setSource("");
     setEditingTask(task);
     setSelectedDate(task.task_date);
     setForm({
@@ -476,8 +485,9 @@ function EmployeeTasksPage() {
     toast.success(ui("تم حذف التوجيه"));
   };
 
+  const ownerName = (t:Task)=>t.employee?.full_name || (t.created_by===user?.id ? "سجلي الشخصي" : "الاسم غير متاح");
   const renderTaskRow = (task: Task, archived = false) => (
-    <div key={task.id} className="rounded-xl border bg-card p-4 space-y-3">
+    <div key={task.id} className={"rounded-xl border border-s-4 bg-card p-4 space-y-3 "+(task.status==="completed"?"border-s-primary":"border-s-amber-500")}>
       <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -487,12 +497,19 @@ function EmployeeTasksPage() {
             </Badge>
             {archived && <Badge variant="outline">{ui("مؤرشفة")}</Badge>}
           </div>
-          <p className="mt-1 text-sm text-muted-foreground">{ui("مهمتي الشخصية · ")}{task.task_date}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{ownerName(task)} · {task.task_date}</p>
           {task.description && (
             <p className="mt-3 whitespace-pre-wrap text-sm">{task.description}</p>
           )}
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <Preview title="طباعة المهمة">
+            <OperationsPage title="بطاقة متابعة مهمة" date={task.task_date} subject={task.title} code={archived?"الأرشيف":"سجل العمل"} status={task.status==="completed"?"منجزة":"قيد التنفيذ"}
+              metrics={[["الموظف",ownerName(task)],["الرقم الوظيفي",task.employee?.employee_no],["المدة · دقيقة",task.duration_minutes]]} signatures={["الموظف","مسؤول المتابعة"]}>
+              <div className="fleet-notes"><b>تفاصيل المهمة</b><p>{task.description||"—"}</p></div>
+              <div className="fleet-line">ملاحظات المتابعة</div>
+            </OperationsPage>
+          </Preview>
           {task.duration_minutes > 0 && (
             <span className="text-xs text-muted-foreground flex items-center gap-1">
               <Clock3 className="w-3.5 h-3.5" /> {task.duration_minutes}{ui(" دقيقة")}</span>
@@ -656,12 +673,12 @@ function EmployeeTasksPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Plus className="w-5 h-5 text-primary" />
-                {editingTask ? ui("تعديل مهمة") : ui("إضافة مهمة منجزة")}
+                {editingTask ? ui("تعديل مهمة") : source ? "مسودة من المراسلات" : ui("إضافة مهمة")}
               </CardTitle>
             </CardHeader>
             <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">
-                <b className="text-foreground">{ui("السجل الشخصي:")}</b>{ui(" سيتم حفظ المهمة تلقائياً باسم حسابك الحالي، ولا يمكن إدخال مهمة باسم موظف آخر.")}</div>
+                {source?<><a className="font-bold text-primary underline" href={"/quick-chat?c="+source} target="_blank" rel="noreferrer">فتح المحادثة الأصلية</a><p>راجع النص قبل الحفظ. سيظهر ضمن سجل المهام للمخوّلين.</p></>:editingTask?ownerName(editingTask):"تُسجّل المهمة باسم حسابك الحالي."}</div>
               <div>
                 <Label>{ui("حالة المهمة")}</Label>
                 <select
@@ -734,7 +751,12 @@ function EmployeeTasksPage() {
             </Card>
           )}
           <section className="space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {activeTasksQuery.isSuccess && !!activeTasks.length && <Preview title="طباعة مهام اليوم">
+                <OperationsPage title="كشف المهام اليومية" date={selectedDate} subject="المهام المعروضة" status="متابعة التنفيذ" metrics={[["المهام",stats.total],["منجزة",stats.completed],["قيد التنفيذ",stats.inProgress],["المدة · دقيقة",stats.minutes]]} signatures={["إعداد الكشف","مسؤول المتابعة"]}>
+                  <Grid title="سجل العمل" columns={["الموظف","المهمة","الحالة","دقيقة"]} widths={[26,42,20,12]} rows={activeTasks.map(t=>[ownerName(t),t.title,t.status==="completed"?"منجزة":"قيد التنفيذ",t.duration_minutes])}/>
+                </OperationsPage>
+              </Preview>}
               <h2 className="text-xl font-semibold">{ui("مهام ")}{selectedDate}</h2>
               <Badge variant="outline">{activeTasks.length}{ui(" مهمة")}</Badge>
             </div>
