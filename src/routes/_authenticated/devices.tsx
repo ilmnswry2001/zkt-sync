@@ -1,3 +1,4 @@
+import { VerificationRegister, type Movement, movementTime, statusLabel } from "@/components/VerificationRegister";
 import { direction, displayLocale, ui } from "@/lib/ui-language";
 import { formatErrorMessage } from "@/lib/error-message";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -515,7 +516,7 @@ function DeviceSyncRecords({ devices, canView, canDelete }: { devices: Device[];
       if (invalidBatch) return [];
       const { data, error } = await buildRequest(false).order("verify_time", { ascending: false })
         .order("id", { ascending: false }).range(page * pageSize, (page + 1) * pageSize)
-        .abortSignal(signal);
+        .abortSignal(signal).overrideTypes<Movement[], { merge: false }>();
       if (error) throw error;
       return data ?? [];
     },
@@ -537,7 +538,6 @@ function DeviceSyncRecords({ devices, canView, canDelete }: { devices: Device[];
   const totalPages = count === undefined ? undefined : Math.max(1, Math.ceil(count / pageSize));
   const hasNextPage = (query.data?.length ?? 0) > pageSize;
   const resetFilters = () => { setStatus("all"); setDeviceId("all"); setSearch(""); setExternalId(""); setPair(""); setExtra({employee:"", file:"", batch:"", error:"", receivedFrom:"", receivedUntil:""}); setDateFrom(""); setDateTo(""); setPage(0); };
-  const statusLabel = (value: string) => ({ inserted: "مسجلة", duplicate: "مكررة", unmatched: "رقم غير معرف", pending: "قيد المعالجة", error: "خطأ" }[value] ?? value);
   const exportMovements = useMutation({
     mutationFn: async () => {
       const XLSX = await import("xlsx");
@@ -577,7 +577,7 @@ function DeviceSyncRecords({ devices, canView, canDelete }: { devices: Device[];
   });
 
   return <Card>
-    <CardHeader className="flex flex-row items-start justify-between gap-4">
+    <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4">
       <div className="space-y-1"><CardTitle>{ui("سجلات التحقق من حركات الأجهزة والملفات")}</CardTitle></div>
       {canView && <Button variant="outline" disabled={exportMovements.isPending} onClick={() => exportMovements.mutate()}>
         <Download className="ml-2 h-4 w-4" />{exportMovements.isPending ? ui("جارٍ تصدير الحركات…") : ui("تصدير جميع الحركات إلى Excel")}
@@ -612,6 +612,7 @@ function DeviceSyncRecords({ devices, canView, canDelete }: { devices: Device[];
           <label>{ui("وقت الحركة من")}<Input type="date" value={dateFrom} onChange={event => {setDateFrom(event.target.value);setPage(0);}} /></label>
           <div className="flex gap-2"><label>{ui("وقت الحركة إلى")}<Input aria-label={ui("إلى تاريخ الحركة")} type="date" value={dateTo} onChange={(event) => { setDateTo(event.target.value); setPage(0); }} /></label><Button variant="outline" onClick={resetFilters}>{ui("مسح")}</Button></div>
         </div>
+        {validPair && query.isSuccess && <VerificationRegister rows={rows} page={page+1} devices={devices} />}
         {query.error && <p role="alert" className="text-sm text-destructive">{ui("تعذر تحميل السجلات. تحقق من تطبيق ترحيل سجلات التحقق.")}</p>}
         {canDelete && <div className="flex flex-wrap items-center gap-2">
           <Button variant="destructive" disabled={!validPair || (!verifyType && !deviceStatus) || !count || query.isError || archive.isPending || reprocess.isPending}
@@ -621,10 +622,10 @@ function DeviceSyncRecords({ devices, canView, canDelete }: { devices: Device[];
           {!verifyType && !deviceStatus && <span className="text-sm text-muted-foreground">{ui("حدد نوع التحقق أو حالة الحركة بالجهاز لتفعيل الحذف.")}</span>}
         </div>}
         <div className="overflow-x-auto rounded-md border">
-          <Table><TableHeader><TableRow><TableHead>{ui("وقت الحركة")}</TableHead><TableHead>{ui("وقت الرفع")}</TableHead><TableHead>{ui("الجهاز")}</TableHead><TableHead>{ui("معرف الجهاز")}</TableHead><TableHead>{ui("الموظف المطابق")}</TableHead><TableHead>{ui("التحقق / الحالة")}</TableHead><TableHead>{ui("معرف الحركة")}</TableHead><TableHead>{ui("حالة المعالجة")}</TableHead><TableHead>{ui("الخطأ")}</TableHead><TableHead>{ui("معرف الدفعة")}</TableHead></TableRow></TableHeader>
+          <Table><TableHeader><TableRow><TableHead>{ui("وقت الحركة · بغداد")}</TableHead><TableHead>{ui("وقت الرفع · بغداد")}</TableHead><TableHead>{ui("الجهاز")}</TableHead><TableHead>{ui("معرّف البصمة")}</TableHead><TableHead>{ui("الموظف المطابق")}</TableHead><TableHead>{ui("التحقق / الحالة")}</TableHead><TableHead>{ui("معرف الحركة")}</TableHead><TableHead>{ui("حالة المعالجة")}</TableHead><TableHead>{ui("الخطأ")}</TableHead><TableHead>{ui("معرف الدفعة")}</TableHead></TableRow></TableHeader>
             <TableBody>{rows.map((row: any) => <TableRow key={row.id}>
-              <TableCell className="whitespace-nowrap">{new Date(row.verify_time).toLocaleString(displayLocale())}</TableCell>
-              <TableCell className="whitespace-nowrap">{row.batch?.received_at ? new Date(row.batch.received_at).toLocaleString(displayLocale()) : "—"}</TableCell>
+              <TableCell className="whitespace-nowrap">{movementTime(row.verify_time)}</TableCell>
+              <TableCell className="whitespace-nowrap">{row.batch?.received_at ? movementTime(row.batch.received_at) : "—"}</TableCell>
               <TableCell>{row.device?.name ?? devices.find((device) => device.id === row.device_id)?.name ?? "—"}{row.upload?.file_name && <div className="text-xs text-muted-foreground break-all">{row.upload.file_name}</div>}</TableCell>
               <TableCell className="font-mono">{row.user_pin}</TableCell>
               <TableCell>{row.employee_id ? <div>{row.employee?.full_name ?? ui("موظف مرتبط")}<div className="text-xs text-muted-foreground">{row.employee_no ?? ""}</div></div> : <span className="text-warning">{ui("غير مرتبط")}</span>}</TableCell>
