@@ -145,7 +145,6 @@ function fields(r: Row) {
     r.punches.map((p) => clock(p.minute % 1440) + (p.minute >= 1440 ? "⁺¹" : "")).join(" · ") ||
       "—",
     r.kind && r.minutes ? clock(r.minutes) : "—",
-    r.status,
     r.approved ? String(shifts[r.decision!.shift].hours) : "—",
     shift === "double" ? "مزدوج" : shift === "extended" ? "مزدوج ممتد" : "",
   ];
@@ -157,7 +156,6 @@ const headers = [
   "الرقم",
   "البصمات بتوقيت بغداد",
   "المدة",
-  "الحالة",
   "الإضافي",
   "الملاحظات",
 ];
@@ -297,7 +295,16 @@ export function ShutdownReport({ uid }: { uid: string }) {
           (i + 1) +
           "</td>" +
           fields(r)
-            .map((v, j) => "<td" + (j === 4 ? ' dir="ltr"' : "") + ">" + esc(v) + "</td>")
+            .map((v, j) =>
+              j === 4
+                ? '<td dir="ltr">' +
+                  v
+                    .split(" · ")
+                    .map((t) => "<span>" + esc(t) + "</span>")
+                    .join("") +
+                  "</td>"
+                : "<td>" + esc(v) + "</td>",
+            )
             .join("") +
           "</tr>",
       )
@@ -308,16 +315,23 @@ export function ShutdownReport({ uid }: { uid: string }) {
         `<section class="ops-report" dir="rtl"><style>
  @page{size:A4 portrait;margin:10mm}
  body:has(.ops-report){padding:0}
- .ops-report .ops-roster :is(td,th){padding:5px 3px;font-size:9.5px;white-space:normal}
- .ops-roster :is(td,th):nth-child(3){width:16%}
- .ops-roster :is(td,th):nth-child(4){width:12%}
- .ops-roster :is(td,th):nth-child(6){width:18%;overflow-wrap:normal;font-variant-numeric:tabular-nums}
- .ops-roster :is(td,th):last-child{width:12%;font-weight:bold}
+ .ops-report .ops-metrics{margin:10px 0}
+ .ops-report .ops-metrics div{padding:6px 10px}
+ .ops-report .ops-metrics strong{font-size:17px}
+ .ops-report .ops-roster{table-layout:fixed;font-variant-numeric:tabular-nums}
+ .ops-report .ops-roster :is(td,th){padding:6px 3px;font-size:9.5px;white-space:normal;text-align:center;vertical-align:middle;line-height:1.5}
+ .ops-report .ops-roster :is(td,th):nth-child(3){text-align:right;padding-right:6px;font-weight:bold}
+ .ops-roster td:nth-child(6) span{display:inline-block;width:50%;white-space:nowrap}
+ .ops-roster td:last-child{font-weight:bold}
+ .shutdown-signoff{break-inside:avoid;font-size:10px;color:var(--report-muted)}
+ .shutdown-signoff p{display:flex;gap:8px;align-items:baseline;color:var(--report-ink);margin:14px 0}
+ .shutdown-signoff p:after{content:"";flex:1;border-bottom:1px dotted var(--report-muted)}
+ .shutdown-signoff p:last-child{width:42%;margin-inline-start:auto}
  tr{break-inside:avoid}tbody tr:nth-child(even){background:#eff7f6}</style>
  <header class="ops-header"><div><span class="ops-kicker">التشغيل الميداني / 05</span><h2>${title}</h2><p>${esc(chosen.map((d) => d.name).join(" · "))}</p></div><div class="ops-document"><b>كشف ورديات استثنائي</b>${from} — ${to}</div></header>
  <div class="ops-metrics"><div>الورديات<strong>${visible.length}</strong></div><div>الحضور المعتمد<strong>${approved.length}</strong></div><div>الإضافي المعتمد<strong>${extra} س</strong></div><div>ممتد للمراجعة<strong>${visible.filter((r) => r.kind === "extended" && !r.approved).length}</strong></div></div>
- <table class="ops-roster"><thead><tr><th>#</th>${headers.map((h) => "<th>" + h + "</th>").join("")}</tr></thead><tbody>${html}</tbody></table>
- <div style="break-inside:avoid">⁺¹ اليوم التالي · المدة بين أول وآخر بصمة · هذا الكشف مستقل عن مسير الرواتب.<p>ملاحظات الإداري ...................................................................................................................................................</p><p style="text-align:left">توقيع إداري المشروع ................................</p></div></section>`,
+ <table class="ops-roster"><colgroup>${[4, 11, 19, 13, 8, 18, 8, 8, 11].map((w) => '<col style="width:' + w + '%">').join("")}</colgroup><thead><tr><th>#</th>${headers.map((h) => "<th>" + h + "</th>").join("")}</tr></thead><tbody>${html}</tbody></table>
+ <div class="shutdown-signoff">⁺¹ اليوم التالي · المدة بين أول وآخر بصمة · هذا الكشف مستقل عن مسير الرواتب.<p>ملاحظات الإداري</p><p>توقيع إداري المشروع</p></div></section>`,
       )
     )
       toast.error("اسمح بالنوافذ المنبثقة للطباعة");
@@ -624,22 +638,15 @@ export function ShutdownReport({ uid }: { uid: string }) {
                         <td
                           key={i}
                           dir={i === 4 ? "ltr" : undefined}
-                          className={
-                            i === 6
-                              ? r.approved
-                                ? "text-emerald-600"
-                                : "text-amber-600"
-                              : i === 8
-                                ? "font-bold text-primary"
-                                : ""
-                          }
+                          className={i === 7 ? "font-bold text-primary" : ""}
                         >
                           {v}
-                          {i === 6 && (
+                          {i === 1 && (
                             <Button
                               size="sm"
                               className="ms-2 text-foreground"
                               variant="outline"
+                              title={r.status}
                               onClick={() => open(r)}
                             >
                               مراجعة

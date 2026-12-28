@@ -431,3 +431,6 @@ Electronic forms register, filters, status timeline and three print layouts insp
 
 ## Shutdown job title
 - Show current employee position after name on screen, Excel and portrait A4 including planned people without scans. TypeScript, ESLint and simulated HTML title/notes checks passed. No live print.
+
+## Shutdown form alignment
+- Removed status from shared table/exports and moved review beside name. Balanced portrait columns, paired times, compact totals and aligned signoff. TypeScript, scoped ESLint and mock HTML header/time checks passed. No physical print.
