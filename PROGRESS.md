@@ -421,3 +421,7 @@ Electronic forms register, filters, status timeline and three print layouts insp
 ## Shutdown ledger - Station 5
 - Independent device/date filtered analysis, planning, append-only HR/admin decisions, matched batch approval, A4 and Excel. Existing attendance remains available. No payroll or punch writes. Apply 20261230190000_shutdown_report.sql manually.
 - Passed TypeScript, scoped ESLint, 8 classifier tests, PGlite permissions/overlap test and isolated overnight print markup fixture. No live SQL, authenticated browser, full build or physical print.
+
+## Automatic shutdown classification
+- Resolve shifts by chronological Baghdad scans, keep midnight and repeated scans, stop at 05:00 before considering 13:30. Show yesterday and today, automatic counts and proposed overtime without prior planning. Keep extended review individual.
+- TypeScript, scoped lint, 11 unit tests and mock no-plan aggregation/print fixture passed. No production data, browser or SQL changes.

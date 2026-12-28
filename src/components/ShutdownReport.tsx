@@ -130,10 +130,10 @@ function fields(r: Row) {
     r.person.full_name,
     r.person.employee_no,
     r.plan ? shifts[r.plan.shift].label : "—",
-    r.kind ? shifts[r.kind].label : "—",
+    r.kind ? shifts[r.kind].label + " · +" + shifts[r.kind].hours + " س" : "قيد التحقق",
     r.punches.map((p) => clock(p.minute % 1440) + (p.minute >= 1440 ? "⁺¹" : "")).join(" · ") ||
       "—",
-    r.minutes ? clock(r.minutes) : "—",
+    r.kind && r.minutes ? clock(r.minutes) : "—",
     r.status,
     r.approved ? shifts[r.decision!.shift].label : "—",
     r.approved ? String(shifts[r.decision!.shift].hours) : "—",
@@ -144,7 +144,7 @@ const headers = [
   "الموظف",
   "الرقم",
   "المخطط",
-  "المكتشف",
+  "الشفت المكتشف · الإضافي المقترح",
   "البصمات بتوقيت بغداد",
   "المدة",
   "الحالة",
@@ -152,8 +152,8 @@ const headers = [
   "الإضافي",
 ];
 export function ShutdownReport({ uid }: { uid: string }) {
-  const [from, setFrom] = useState(todayInBaghdad()),
-    [to, setTo] = useState(from);
+  const [from, setFrom] = useState(offset(todayInBaghdad(), -1)),
+    [to, setTo] = useState(todayInBaghdad());
   const key = "shutdown-devices:" + uid;
   const [ids, setIds] = useState<string[]>(() =>
     typeof window === "undefined"
@@ -188,7 +188,7 @@ export function ShutdownReport({ uid }: { uid: string }) {
         to,
         chosen.map((d) => d.id),
       ),
-    refetchInterval: row ? false : 60000,
+    refetchInterval: row || batch.length ? false : 30000,
     retry: false,
   });
   const people = useQuery({
@@ -224,7 +224,7 @@ export function ShutdownReport({ uid }: { uid: string }) {
     setLookup("");
   }
   const matching = visible.filter(
-    (r) => !r.decision && r.kind && r.kind !== "extended" && r.plan?.shift === r.kind,
+    (r) => !r.decision && r.kind && r.kind !== "extended" && (!r.plan || r.plan.shift === r.kind),
   );
   async function approveBatch() {
     if (!batch.length || !reason.trim() || saving) return;
@@ -354,7 +354,7 @@ export function ShutdownReport({ uid }: { uid: string }) {
             ["الورديات", visible.length],
             ["حضور معتمد", approved.length],
             ["إضافي معتمد", extra + " س"],
-            ["ممتد", visible.filter((r) => r.kind === "extended").length],
+            ["بانتظار التحقق", visible.filter((r) => !r.kind && !r.decision).length],
           ].map(([title, n]) => (
             <div key={title}>
               <div className="text-xs text-teal-100">{title}</div>
@@ -388,6 +388,16 @@ export function ShutdownReport({ uid }: { uid: string }) {
               }}
             />
           </label>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setFrom(offset(todayInBaghdad(), -1));
+              setTo(todayInBaghdad());
+              setPage(0);
+            }}
+          >
+            أمس واليوم
+          </Button>
           <Button variant="outline" disabled={!from} onClick={() => setTo(offset(from, 6))}>
             أسبوع كامل
           </Button>
@@ -445,6 +455,40 @@ export function ShutdownReport({ uid }: { uid: string }) {
       ) : (
         report.isSuccess && (
           <>
+            <p className="text-sm text-muted-foreground">
+              التصنيف تلقائي من بصمات الأجهزة المختارة. تُنسب الوردية لتاريخ بدايتها. يتجدد الكشف كل
+              ٣٠ ثانية أثناء فتح التبويب.
+            </p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+              {kinds.map((k) => (
+                <button
+                  type="button"
+                  key={k}
+                  aria-pressed={filter === k}
+                  onClick={() => {
+                    setFilter(filter === k ? "all" : k);
+                    setPage(0);
+                  }}
+                  className={
+                    "rounded-xl border p-3 text-start transition hover:border-primary " +
+                    (filter === k ? "border-primary bg-primary/10" : "bg-card")
+                  }
+                >
+                  <span className="flex items-center justify-between font-bold">
+                    {shifts[k].label}
+                    <strong className="text-xl tabular-nums">
+                      {rows.filter((r) => r.kind === k).length}
+                    </strong>
+                  </span>
+                  <bdi dir="ltr" className="text-xs text-muted-foreground">
+                    {shifts[k].span}
+                  </bdi>
+                  <span className="mt-1 block text-xs text-primary">
+                    {shifts[k].hours ? "حضور + " + shifts[k].hours + " س إضافي" : "حضور بدون إضافي"}
+                  </span>
+                </button>
+              ))}
+            </div>
             <div className="flex flex-wrap gap-2">
               <Input
                 className="max-w-xs"
@@ -480,7 +524,7 @@ export function ShutdownReport({ uid }: { uid: string }) {
                   setBatch(matching);
                 }}
               >
-                اعتماد المطابق للخطة ({matching.length})
+                مراجعة المكتشف تلقائياً ({matching.length})
               </Button>
             </div>
             <Dialog
@@ -490,8 +534,11 @@ export function ShutdownReport({ uid }: { uid: string }) {
               }}
             >
               <DialogContent dir="rtl">
-                <DialogTitle>مراجعة الورديات المطابقة للخطة</DialogTitle>
-                <p>تشمل كل صفحات النتائج المفلترة وتستثني الممتد والقرارات السابقة.</p>
+                <DialogTitle>اعتماد الورديات المكتشفة تلقائياً</DialogTitle>
+                <p>
+                  تشمل كل صفحات النتائج المفلترة دون اشتراط خطة. تُراجع الحالات الممتدة والمتعارضة
+                  مع الخطة والقرارات السابقة بشكل فردي.
+                </p>
                 <div className="max-h-[40vh] overflow-auto">
                   {batch.map((r) => (
                     <p className="border-b py-2 text-sm" key={r.day + r.person.id}>
@@ -512,7 +559,7 @@ export function ShutdownReport({ uid }: { uid: string }) {
               </DialogContent>
             </Dialog>
             <details className="rounded-lg border p-3">
-              <summary className="cursor-pointer">تحديد موظف مسبقاً ليوم {from}</summary>
+              <summary className="cursor-pointer">تخطيط اختياري ليوم {from}</summary>
               <Input
                 className="mt-2"
                 placeholder="اسم الموظف أو رقمه"
