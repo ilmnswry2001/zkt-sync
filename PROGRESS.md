@@ -425,3 +425,6 @@ Electronic forms register, filters, status timeline and three print layouts insp
 ## Automatic shutdown classification
 - Resolve shifts by chronological Baghdad scans, keep midnight and repeated scans, stop at 05:00 before considering 13:30. Show yesterday and today, automatic counts and proposed overtime without prior planning. Keep extended review individual.
 - TypeScript, scoped lint, 11 unit tests and mock no-plan aggregation/print fixture passed. No production data, browser or SQL changes.
+
+## Shutdown portrait output
+- Replaced plan, detection and approved shift columns with trailing double/extended notes across table, Excel and A4 portrait. Review stays in status cell. Passed TypeScript, scoped ESLint, diff check and simulated HTML print assertions. No physical print.

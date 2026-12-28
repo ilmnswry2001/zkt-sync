@@ -125,31 +125,28 @@ async function collect(from: string, to: string, devices: string[]) {
   );
 }
 function fields(r: Row) {
+  const shift = r.approved ? r.decision!.shift : r.kind;
   return [
     r.day,
     r.person.full_name,
     r.person.employee_no,
-    r.plan ? shifts[r.plan.shift].label : "—",
-    r.kind ? shifts[r.kind].label + " · +" + shifts[r.kind].hours + " س" : "قيد التحقق",
     r.punches.map((p) => clock(p.minute % 1440) + (p.minute >= 1440 ? "⁺¹" : "")).join(" · ") ||
       "—",
     r.kind && r.minutes ? clock(r.minutes) : "—",
     r.status,
-    r.approved ? shifts[r.decision!.shift].label : "—",
     r.approved ? String(shifts[r.decision!.shift].hours) : "—",
+    shift === "double" ? "مزدوج" : shift === "extended" ? "مزدوج ممتد" : "",
   ];
 }
 const headers = [
   "التاريخ",
   "الموظف",
   "الرقم",
-  "المخطط",
-  "الشفت المكتشف · الإضافي المقترح",
   "البصمات بتوقيت بغداد",
   "المدة",
   "الحالة",
-  "المعتمد",
   "الإضافي",
+  "الملاحظات",
 ];
 export function ShutdownReport({ uid }: { uid: string }) {
   const [from, setFrom] = useState(offset(todayInBaghdad(), -1)),
@@ -284,7 +281,7 @@ export function ShutdownReport({ uid }: { uid: string }) {
           (i + 1) +
           "</td>" +
           fields(r)
-            .map((v, j) => "<td" + (j === 5 ? ' dir="ltr"' : "") + ">" + esc(v) + "</td>")
+            .map((v, j) => "<td" + (j === 3 ? ' dir="ltr"' : "") + ">" + esc(v) + "</td>")
             .join("") +
           "</tr>",
       )
@@ -292,7 +289,14 @@ export function ShutdownReport({ uid }: { uid: string }) {
     if (
       !printReport(
         title,
-        `<section class="ops-report" dir="rtl"><style>@page{size:A4 landscape;margin:10mm}.ops-report .ops-roster td{padding:5px;font-size:10px}tr{break-inside:avoid}tbody tr:nth-child(even){background:#eff7f6}</style>
+        `<section class="ops-report" dir="rtl"><style>
+ @page{size:A4 portrait;margin:10mm}
+ body:has(.ops-report){padding:0}
+ .ops-report .ops-roster :is(td,th){padding:5px 3px;font-size:9.5px;white-space:normal}
+ .ops-roster :is(td,th):nth-child(3){width:20%}
+ .ops-roster :is(td,th):nth-child(5){width:19%;overflow-wrap:normal;font-variant-numeric:tabular-nums}
+ .ops-roster :is(td,th):last-child{width:12%;font-weight:bold}
+ tr{break-inside:avoid}tbody tr:nth-child(even){background:#eff7f6}</style>
  <header class="ops-header"><div><span class="ops-kicker">التشغيل الميداني / 05</span><h2>${title}</h2><p>${esc(chosen.map((d) => d.name).join(" · "))}</p></div><div class="ops-document"><b>كشف ورديات استثنائي</b>${from} — ${to}</div></header>
  <div class="ops-metrics"><div>الورديات<strong>${visible.length}</strong></div><div>الحضور المعتمد<strong>${approved.length}</strong></div><div>الإضافي المعتمد<strong>${extra} س</strong></div><div>ممتد للمراجعة<strong>${visible.filter((r) => r.kind === "extended" && !r.approved).length}</strong></div></div>
  <table class="ops-roster"><thead><tr><th>#</th>${headers.map((h) => "<th>" + h + "</th>").join("")}</tr></thead><tbody>${html}</tbody></table>
@@ -337,7 +341,7 @@ export function ShutdownReport({ uid }: { uid: string }) {
               onClick={print}
             >
               <Printer size={16} />
-              طباعة A4
+              طباعة A4 بالطول
             </Button>
             <Button
               variant="secondary"
@@ -594,7 +598,6 @@ export function ShutdownReport({ uid }: { uid: string }) {
                     {headers.map((h) => (
                       <th key={h}>{h}</th>
                     ))}
-                    <th>القرار</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -603,25 +606,30 @@ export function ShutdownReport({ uid }: { uid: string }) {
                       {fields(r).map((v, i) => (
                         <td
                           key={i}
-                          dir={i === 5 ? "ltr" : undefined}
+                          dir={i === 3 ? "ltr" : undefined}
                           className={
-                            i === 7
+                            i === 5
                               ? r.approved
                                 ? "text-emerald-600"
                                 : "text-amber-600"
-                              : i === 4
+                              : i === 7
                                 ? "font-bold text-primary"
                                 : ""
                           }
                         >
                           {v}
+                          {i === 5 && (
+                            <Button
+                              size="sm"
+                              className="ms-2 text-foreground"
+                              variant="outline"
+                              onClick={() => open(r)}
+                            >
+                              مراجعة
+                            </Button>
+                          )}
                         </td>
                       ))}
-                      <td>
-                        <Button size="sm" variant="outline" onClick={() => open(r)}>
-                          مراجعة
-                        </Button>
-                      </td>
                     </tr>
                   ))}
                 </tbody>
