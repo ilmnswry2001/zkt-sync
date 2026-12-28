@@ -434,3 +434,6 @@ Electronic forms register, filters, status timeline and three print layouts insp
 
 ## Shutdown form alignment
 - Removed status from shared table/exports and moved review beside name. Balanced portrait columns, paired times, compact totals and aligned signoff. TypeScript, scoped ESLint and mock HTML header/time checks passed. No physical print.
+
+## Shutdown date and notes
+- Moved dates to header and grouped multiple days in UI, A4 and Excel. Doubled printed notes width to 22%. TypeScript, lint, diff check and simulated print markup passed. No physical print.

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Printer, RefreshCw, FileSpreadsheet, Clock3 } from "lucide-react";
@@ -138,7 +138,6 @@ async function collect(from: string, to: string, devices: string[]) {
 function fields(r: Row) {
   const shift = r.approved ? r.decision!.shift : r.kind;
   return [
-    r.day,
     r.person.full_name,
     r.person.position?.trim() || "—",
     r.person.employee_no,
@@ -150,7 +149,6 @@ function fields(r: Row) {
   ];
 }
 const headers = [
-  "التاريخ",
   "الموظف",
   "المسمى الوظيفي",
   "الرقم",
@@ -287,16 +285,21 @@ export function ShutdownReport({ uid }: { uid: string }) {
     }
   }
   const title = "تقرير الشداون · المحطة الخامسة";
+  const period = from === to ? "التاريخ " + from : "من " + from + " إلى " + to;
+  const startsDay = (i: number) => from !== to && visible[i]?.day !== visible[i - 1]?.day;
   function print() {
     const html = visible
       .map(
         (r, i) =>
+          (startsDay(i)
+            ? '<tr class="day-heading"><th colspan="8">تاريخ الوردية · ' + esc(r.day) + "</th></tr>"
+            : "") +
           "<tr><td>" +
           (i + 1) +
           "</td>" +
           fields(r)
             .map((v, j) =>
-              j === 4
+              j === 3
                 ? '<td dir="ltr">' +
                   v
                     .split(" · ")
@@ -320,17 +323,19 @@ export function ShutdownReport({ uid }: { uid: string }) {
  .ops-report .ops-metrics strong{font-size:17px}
  .ops-report .ops-roster{table-layout:fixed;font-variant-numeric:tabular-nums}
  .ops-report .ops-roster :is(td,th){padding:6px 3px;font-size:9.5px;white-space:normal;text-align:center;vertical-align:middle;line-height:1.5}
- .ops-report .ops-roster :is(td,th):nth-child(3){text-align:right;padding-right:6px;font-weight:bold}
- .ops-roster td:nth-child(6) span{display:inline-block;width:50%;white-space:nowrap}
+ .ops-report .ops-roster :is(td,th):nth-child(2){text-align:right;padding-right:6px;font-weight:bold}
+ .ops-roster td:nth-child(5) span{display:inline-block;width:50%;white-space:nowrap}
+ .ops-roster .day-heading{break-after:avoid}
+ .ops-report .ops-roster .day-heading th{background:#e2efee;color:#164542;text-align:right;padding-inline:8px}
  .ops-roster td:last-child{font-weight:bold}
  .shutdown-signoff{break-inside:avoid;font-size:10px;color:var(--report-muted)}
  .shutdown-signoff p{display:flex;gap:8px;align-items:baseline;color:var(--report-ink);margin:14px 0}
  .shutdown-signoff p:after{content:"";flex:1;border-bottom:1px dotted var(--report-muted)}
  .shutdown-signoff p:last-child{width:42%;margin-inline-start:auto}
  tr{break-inside:avoid}tbody tr:nth-child(even){background:#eff7f6}</style>
- <header class="ops-header"><div><span class="ops-kicker">التشغيل الميداني / 05</span><h2>${title}</h2><p>${esc(chosen.map((d) => d.name).join(" · "))}</p></div><div class="ops-document"><b>كشف ورديات استثنائي</b>${from} — ${to}</div></header>
+ <header class="ops-header"><div><span class="ops-kicker">التشغيل الميداني / 05</span><h2>${title}</h2><p>${esc(chosen.map((d) => d.name).join(" · "))}</p></div><div class="ops-document"><b>كشف ورديات استثنائي</b><span>${esc(period)}</span></div></header>
  <div class="ops-metrics"><div>الورديات<strong>${visible.length}</strong></div><div>الحضور المعتمد<strong>${approved.length}</strong></div><div>الإضافي المعتمد<strong>${extra} س</strong></div><div>ممتد للمراجعة<strong>${visible.filter((r) => r.kind === "extended" && !r.approved).length}</strong></div></div>
- <table class="ops-roster"><colgroup>${[4, 11, 19, 13, 8, 18, 8, 8, 11].map((w) => '<col style="width:' + w + '%">').join("")}</colgroup><thead><tr><th>#</th>${headers.map((h) => "<th>" + h + "</th>").join("")}</tr></thead><tbody>${html}</tbody></table>
+ <table class="ops-roster"><colgroup>${[4, 19, 13, 8, 18, 8, 8, 22].map((w) => '<col style="width:' + w + '%">').join("")}</colgroup><thead><tr><th>#</th>${headers.map((h) => "<th>" + h + "</th>").join("")}</tr></thead><tbody>${html}</tbody></table>
  <div class="shutdown-signoff">⁺¹ اليوم التالي · المدة بين أول وآخر بصمة · هذا الكشف مستقل عن مسير الرواتب.<p>ملاحظات الإداري</p><p>توقيع إداري المشروع</p></div></section>`,
       )
     )
@@ -340,11 +345,13 @@ export function ShutdownReport({ uid }: { uid: string }) {
     try {
       const x = await import("xlsx");
       const book = x.utils.book_new();
-      x.utils.book_append_sheet(
-        book,
-        x.utils.aoa_to_sheet([headers, ...visible.map(fields)]),
-        "الشداون",
-      );
+      const sheet = x.utils.aoa_to_sheet([
+        [period],
+        headers,
+        ...visible.flatMap((r, i) => (startsDay(i) ? [[r.day], fields(r)] : [fields(r)])),
+      ]);
+      sheet["!cols"] = [32, 22, 12, 34, 10, 10, 38].map((wch) => ({ wch }));
+      x.utils.book_append_sheet(book, sheet, "الشداون");
       x.writeFile(book, "shutdown-" + from + ".xlsx");
     } catch {
       toast.error("تعذر التصدير");
@@ -361,6 +368,7 @@ export function ShutdownReport({ uid }: { uid: string }) {
               التشغيل الميداني • المحطة الخامسة
             </div>
             <h2 className="my-2 text-2xl font-bold">تقرير الشداون</h2>
+            {valid && <p className="mb-1 text-sm font-semibold text-teal-100">{period}</p>}
             <p className="text-xs text-slate-200">
               سجل استثنائي مستقل عن الرواتب والحضور الاعتيادي
             </p>
@@ -632,29 +640,36 @@ export function ShutdownReport({ uid }: { uid: string }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {visible.slice(current * 30, current * 30 + 30).map((r) => (
-                    <tr key={r.day + r.person.id} className="border-t hover:bg-muted/40">
-                      {fields(r).map((v, i) => (
-                        <td
-                          key={i}
-                          dir={i === 4 ? "ltr" : undefined}
-                          className={i === 7 ? "font-bold text-primary" : ""}
-                        >
-                          {v}
-                          {i === 1 && (
-                            <Button
-                              size="sm"
-                              className="ms-2 text-foreground"
-                              variant="outline"
-                              title={r.status}
-                              onClick={() => open(r)}
-                            >
-                              مراجعة
-                            </Button>
-                          )}
-                        </td>
-                      ))}
-                    </tr>
+                  {visible.slice(current * 30, current * 30 + 30).map((r, i) => (
+                    <Fragment key={r.day + r.person.id}>
+                      {from !== to && (i === 0 || startsDay(current * 30 + i)) && (
+                        <tr className="bg-muted/60">
+                          <th colSpan={headers.length}>تاريخ الوردية · {r.day}</th>
+                        </tr>
+                      )}
+                      <tr className="border-t hover:bg-muted/40">
+                        {fields(r).map((v, i) => (
+                          <td
+                            key={i}
+                            dir={i === 3 ? "ltr" : undefined}
+                            className={i === 6 ? "min-w-48 w-[22%] font-bold text-primary" : ""}
+                          >
+                            {v}
+                            {i === 0 && (
+                              <Button
+                                size="sm"
+                                className="ms-2 text-foreground"
+                                variant="outline"
+                                title={r.status}
+                                onClick={() => open(r)}
+                              >
+                                مراجعة
+                              </Button>
+                            )}
+                          </td>
+                        ))}
+                      </tr>
+                    </Fragment>
                   ))}
                 </tbody>
               </table>
