@@ -12,6 +12,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { seedReport } from "@/lib/site-report-defaults";
 import { getDailyReport } from "@/lib/attendance.functions";
+import { ShutdownReport } from "@/components/ShutdownReport";
 import { COMPANY_TIME_ZONE, todayInBaghdad } from "@/lib/date-time";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -666,10 +667,11 @@ function AttendancePage() {
       })),
     });
   };
+  const [ordinary, setOrdinary] = useState(false);
   const attendance = useQuery({
     queryKey: ["daily", date],
     queryFn: () => fn({ data: { date } }),
-    enabled: activeTab === "attendance",
+    enabled: activeTab === "attendance" && ordinary,
   });
 
   const publishSummary = useMemo<PublishSummaryItem[]>(() => {
@@ -975,14 +977,14 @@ function AttendancePage() {
           </div>
         </button>
         <button
-          onClick={() => setActiveTab("attendance")}
+          onClick={() => { setActiveTab("attendance"); setOrdinary(false); }}
           className={`rounded-xl border p-4 text-right transition ${activeTab === "attendance" ? "border-primary bg-accent shadow-sm" : "bg-card hover:bg-muted/50"}`}
         >
           <div className="flex items-center gap-3">
             <UsersRound className="w-5 h-5 text-primary" />
             <div>
-              <div className="font-semibold">{ui("الحضور والانصراف")}</div>
-              <div className="text-xs text-muted-foreground">{ui("سجلات البصمة")}</div>
+              <div className="font-semibold">{ui("تقرير الشداون")}</div>
+              <div className="text-xs text-muted-foreground">{ui("المحطة الخامسة · الورديات الممتدة")}</div>
             </div>
           </div>
         </button>
@@ -1514,8 +1516,14 @@ function AttendancePage() {
             </CardContent>
           </Card>
         </>
+      ) : !ordinary ? (
+        <>
+          <Button variant="outline" onClick={() => setOrdinary(true)}>عرض الحضور والانصراف الاعتيادي</Button>
+          {isHR ? <ShutdownReport uid={user?.id ?? ""} /> : <p>تقرير الشداون مخصص للإدارة والموارد البشرية.</p>}
+        </>
       ) : (
         <>
+          <Button variant="outline" onClick={() => setOrdinary(false)}>العودة إلى تقرير الشداون</Button>
           <Card>
             <CardContent className="p-4 flex items-end gap-4">
               <div>

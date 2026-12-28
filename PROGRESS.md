@@ -417,3 +417,7 @@ Electronic forms register, filters, status timeline and three print layouts insp
 - طباعة التشغيل تكرر المرجع وتاريخ الكشف ويطلب القالب ترقيم الورق. طلبات التوظيف وطباعة المؤهلات والربط اليدوي بملف، أسماء منفذي الإجراءات وأثر الإجازة، سائق الوصل وصيانة الشهر، مطابقة وجهة ومدة الفيزة، ومرجع الرسالة الخاص دون نسخ نصها وإصدار الوصف الساري حسب التاريخ.
 - مرّت 12 حالة defaults/CTR/execution وtsc بتهيئة الفحص المحلية مع exceljs وpdfjs-dist خارج المشروع. Chromium مع بيانات وهمية لصفحة التقرير بعرض 375 و1280: 5 ثم 6 نقلت 6 وحدها. كشف 55 مهمة بثلاث صفحات وتاريخ متكرر. اختبرت معاينة الإجازة والسفر ومعالجي نقل المهمة. PGlite بمخطط مصغر وأدوار بديلة: READY/APPLIED، رفض التكرار وعدم تطابق المجموع والخطة والدور، ربط موظف ومنع التكرار، حجب رابط الرسالة بعد خروج العضو وفشل الربط يعيد المهمة، إصدار الوصف الساري. لا إثبات لأدوار الإنتاج أو الطابعة أو دورة رواتب كاملة. لا تطبيق حي.
 - افحص check_shift_observations.sql ثم ترحيل 20261230183000 عند READY وأعد الفحص. كرر مع check_personnel_task_links.sql و20261230184000. توقف عند REVIEW.
+
+## Shutdown ledger - Station 5
+- Independent device/date filtered analysis, planning, append-only HR/admin decisions, matched batch approval, A4 and Excel. Existing attendance remains available. No payroll or punch writes. Apply 20261230190000_shutdown_report.sql manually.
+- Passed TypeScript, scoped ESLint, 8 classifier tests, PGlite permissions/overlap test and isolated overnight print markup fixture. No live SQL, authenticated browser, full build or physical print.
