@@ -437,3 +437,6 @@ Electronic forms register, filters, status timeline and three print layouts insp
 
 ## Shutdown date and notes
 - Moved dates to header and grouped multiple days in UI, A4 and Excel. Doubled printed notes width to 22%. TypeScript, lint, diff check and simulated print markup passed. No physical print.
+
+## Shutdown repeat scans
+- Suppress repeats within 60s of the first scan, retaining audit IDs and separate midnight transitions. Passed 13 tests, TypeScript, ESLint and mock approved print fixture with late repeat. No live data changes.

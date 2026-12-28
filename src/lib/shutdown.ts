@@ -17,10 +17,25 @@ export function classify(day: string, logs: Punch[]) {
   const base = Date.parse(day + "T00:00:00+03:00");
   const times = logs
     .map((p) => ({ ...p, minute: Math.floor((Date.parse(p.verify_time) - base) / 60000) }))
-    .sort((a, b) => a.minute - b.minute || a.id.localeCompare(b.id));
+    .sort(
+      (a, b) => Date.parse(a.verify_time) - Date.parse(b.verify_time) || a.id.localeCompare(b.id),
+    );
   // Baghdad workday. The two midnight scans are administrative, not a break.
   const near = (n: number, target: number) => Math.abs(n - target) <= 60;
-  const window = times.filter((p) => p.minute >= 240 && p.minute <= 2310);
+  // Keep the earliest scan per 60-second group and reserve every ID for audit.
+  const window: ((typeof times)[number] & { ids: string[] })[] = [];
+  for (const p of times) {
+    if (p.minute < 240 || p.minute > 2310) continue;
+    const first = window.at(-1);
+    if (
+      first &&
+      !(first.minute < 1440 && p.minute >= 1440) &&
+      Date.parse(p.verify_time) - Date.parse(first.verify_time) <= 60000
+    ) {
+      first.ids.push(p.id);
+      first.is_suspicious ||= p.is_suspicious;
+    } else window.push({ ...p, ids: [p.id] });
+  }
   const today = window.filter((p) => p.minute < 1440);
   const start = today.find((p) => near(p.minute, 300) || near(p.minute, 1020));
   const night = !!start && near(start.minute, 1020);
@@ -73,7 +88,13 @@ export function classify(day: string, logs: Punch[]) {
           : "خروج غير مسجّل";
     else issue = "تسلسل غير مكتمل أو حركات متعارضة";
   }
-  return { kind, punches, minutes, issue: kind ? "" : issue };
+  return {
+    kind,
+    punches,
+    rawIds: punches.flatMap((p) => p.ids),
+    minutes,
+    issue: kind ? "" : issue,
+  };
 }
 export function clock(minutes: number) {
   return (

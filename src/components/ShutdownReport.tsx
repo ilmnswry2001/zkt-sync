@@ -42,7 +42,11 @@ function build(day: string, person: Person, logs: Log[], history: Review[]) {
   const analysis = classify(day, logs);
   const decision = history.find((r) => r.action !== "plan");
   const plan = history.find((r) => r.action === "plan");
-  const stale = !!decision && decision.punches.join() !== analysis.punches.map((p) => p.id).join();
+  const recorded = new Set(decision?.punches);
+  const stale =
+    !!decision &&
+    (decision.punches.some((id) => !analysis.rawIds.includes(id)) ||
+      analysis.punches.some((p) => !p.ids.some((id) => recorded.has(id))));
   const approved = !stale && decision?.action === "approve";
   const status = stale
     ? "تغيّرت البصمات"
@@ -121,7 +125,7 @@ async function collect(from: string, to: string, devices: string[]) {
       const records = audit.get(day + person.id) ?? [];
       const row = build(day, person, available, records);
       const taken = new Set(row.decision?.action === "approve" ? row.decision.punches : []);
-      if (row.kind) row.punches.forEach((p) => taken.add(p.id));
+      if (row.kind) row.rawIds.forEach((id) => taken.add(id));
       available = available.filter((p) => !taken.has(p.id));
       if (
         day >= from &&
@@ -247,7 +251,7 @@ export function ShutdownReport({ uid }: { uid: string }) {
           action: "approve",
           reason: reason.trim(),
           devices: chosen.map((d) => d.id),
-          punches: r.punches.map((p) => p.id),
+          punches: r.rawIds,
         })),
       );
       if (error) throw error;
@@ -271,7 +275,7 @@ export function ShutdownReport({ uid }: { uid: string }) {
         shift,
         devices: chosen.map((d) => d.id),
         reason: reason.trim(),
-        punches: action === "plan" ? [] : row.punches.map((p) => p.id),
+        punches: action === "plan" ? [] : row.rawIds,
         previous_id: (action === "plan" ? row.plan : row.decision)?.id ?? null,
       });
       if (error) throw error;

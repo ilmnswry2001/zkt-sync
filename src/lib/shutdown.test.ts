@@ -46,7 +46,23 @@ test("05:00 ends the double even with all-zero status and another 13:30 scan", (
 test("repeat scans retained without obscuring extended shift", () => {
   const result = analyze([299, 300, 1409, 1410, 1472, 2249], true);
   assert.equal(result.kind, "extended");
-  assert.equal(result.punches.length, 6);
+  assert.equal(result.punches.length, 4);
+  assert.equal(result.rawIds.length, 6);
+});
+test("suppress through 60 seconds, keep 61 and ignore repeated checkout in duration", () => {
+  const r = analyze([300, 300 + 12 / 60, 301, 810, 811], true);
+  assert.deepEqual(
+    r.punches.map((p) => p.id),
+    ["0", "3"],
+  );
+  assert.equal(r.minutes, 510);
+  assert.equal(analyze([300, 301 + 1 / 60, 810], true).punches.length, 3);
+});
+test("preserve midnight boundary, consume repeated morning checkout", () => {
+  const r = analyze([300, 1439.5, 1440.25, 1740, 1740.5], true);
+  assert.equal(r.kind, "double");
+  assert.equal(r.punches.length, 4);
+  assert.equal(r.rawIds.length, 5);
 });
 test("midnight pair alone never grants overtime", () => {
   assert.equal(analyze([300, 1410, 1470], true).kind, null);
