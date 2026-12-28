@@ -440,3 +440,6 @@ Electronic forms register, filters, status timeline and three print layouts insp
 
 ## Shutdown repeat scans
 - Suppress repeats within 60s of the first scan, retaining audit IDs and separate midnight transitions. Passed 13 tests, TypeScript, ESLint and mock approved print fixture with late repeat. No live data changes.
+
+## Shutdown shift column
+- Replaced row overtime with approved or detected shift in the shared UI/print/Excel fields. Preserved totals. TypeScript, isolated print markup and diff checks passed.

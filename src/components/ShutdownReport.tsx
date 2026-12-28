@@ -148,7 +148,7 @@ function fields(r: Row) {
     r.punches.map((p) => clock(p.minute % 1440) + (p.minute >= 1440 ? "⁺¹" : "")).join(" · ") ||
       "—",
     r.kind && r.minutes ? clock(r.minutes) : "—",
-    r.approved ? String(shifts[r.decision!.shift].hours) : "—",
+    shift ? shifts[shift].label : "—",
     shift === "double" ? "مزدوج" : shift === "extended" ? "مزدوج ممتد" : "",
   ];
 }
@@ -158,7 +158,7 @@ const headers = [
   "الرقم",
   "البصمات بتوقيت بغداد",
   "المدة",
-  "الإضافي",
+  "الشفت",
   "الملاحظات",
 ];
 export function ShutdownReport({ uid }: { uid: string }) {
