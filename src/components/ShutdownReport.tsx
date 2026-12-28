@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
-type Person = { id: string; full_name: string; employee_no: string };
+type Person = { id: string; full_name: string; employee_no: string; position: string | null };
 type Log = Punch & { employee_id: string; employees: Person | null };
 type Review = {
   id: string;
@@ -73,7 +73,7 @@ async function collect(from: string, to: string, devices: string[]) {
     db
       .from("attendance_logs")
       .select(
-        "id,employee_id,device_id,verify_time,status,is_suspicious,employees(id,full_name,employee_no)",
+        "id,employee_id,device_id,verify_time,status,is_suspicious,employees(id,full_name,employee_no,position)",
       )
       .in("device_id", devices)
       .not("employee_id", "is", null)
@@ -95,6 +95,7 @@ async function collect(from: string, to: string, devices: string[]) {
         id: h.employee_id,
         full_name: h.employee_name,
         employee_no: h.employee_no,
+        position: null,
       });
   }
   for (const p of logs) {
@@ -102,6 +103,16 @@ async function collect(from: string, to: string, devices: string[]) {
     people.set(p.employee_id, p.employees);
     if (!groups.has(p.employee_id)) groups.set(p.employee_id, []);
     groups.get(p.employee_id)!.push(p);
+  }
+  // Planned employees without punches have no embedded employee record.
+  const missing = [...people.keys()].filter((id) => !groups.has(id));
+  for (let i = 0; i < missing.length; i += 80) {
+    const { data, error } = await supabase
+      .from("employees")
+      .select("id,position")
+      .in("id", missing.slice(i, i + 80));
+    if (error) throw error;
+    for (const employee of data) people.get(employee.id)!.position = employee.position;
   }
   const result: Row[] = [];
   for (const person of people.values()) {
@@ -129,6 +140,7 @@ function fields(r: Row) {
   return [
     r.day,
     r.person.full_name,
+    r.person.position?.trim() || "—",
     r.person.employee_no,
     r.punches.map((p) => clock(p.minute % 1440) + (p.minute >= 1440 ? "⁺¹" : "")).join(" · ") ||
       "—",
@@ -141,6 +153,7 @@ function fields(r: Row) {
 const headers = [
   "التاريخ",
   "الموظف",
+  "المسمى الوظيفي",
   "الرقم",
   "البصمات بتوقيت بغداد",
   "المدة",
@@ -193,7 +206,10 @@ export function ShutdownReport({ uid }: { uid: string }) {
     enabled: lookup.trim().length >= 2 && report.isSuccess,
     queryFn: async () => {
       const term = lookup.trim();
-      let q = supabase.from("employees").select("id,full_name,employee_no").eq("status", "active");
+      let q = supabase
+        .from("employees")
+        .select("id,full_name,employee_no,position")
+        .eq("status", "active");
       q = /^\d+$/.test(term) ? q.eq("employee_no", term) : q.ilike("full_name", "%" + term + "%");
       const { data, error } = await q.limit(12);
       if (error) throw error;
@@ -281,7 +297,7 @@ export function ShutdownReport({ uid }: { uid: string }) {
           (i + 1) +
           "</td>" +
           fields(r)
-            .map((v, j) => "<td" + (j === 3 ? ' dir="ltr"' : "") + ">" + esc(v) + "</td>")
+            .map((v, j) => "<td" + (j === 4 ? ' dir="ltr"' : "") + ">" + esc(v) + "</td>")
             .join("") +
           "</tr>",
       )
@@ -293,8 +309,9 @@ export function ShutdownReport({ uid }: { uid: string }) {
  @page{size:A4 portrait;margin:10mm}
  body:has(.ops-report){padding:0}
  .ops-report .ops-roster :is(td,th){padding:5px 3px;font-size:9.5px;white-space:normal}
- .ops-roster :is(td,th):nth-child(3){width:20%}
- .ops-roster :is(td,th):nth-child(5){width:19%;overflow-wrap:normal;font-variant-numeric:tabular-nums}
+ .ops-roster :is(td,th):nth-child(3){width:16%}
+ .ops-roster :is(td,th):nth-child(4){width:12%}
+ .ops-roster :is(td,th):nth-child(6){width:18%;overflow-wrap:normal;font-variant-numeric:tabular-nums}
  .ops-roster :is(td,th):last-child{width:12%;font-weight:bold}
  tr{break-inside:avoid}tbody tr:nth-child(even){background:#eff7f6}</style>
  <header class="ops-header"><div><span class="ops-kicker">التشغيل الميداني / 05</span><h2>${title}</h2><p>${esc(chosen.map((d) => d.name).join(" · "))}</p></div><div class="ops-document"><b>كشف ورديات استثنائي</b>${from} — ${to}</div></header>
@@ -606,19 +623,19 @@ export function ShutdownReport({ uid }: { uid: string }) {
                       {fields(r).map((v, i) => (
                         <td
                           key={i}
-                          dir={i === 3 ? "ltr" : undefined}
+                          dir={i === 4 ? "ltr" : undefined}
                           className={
-                            i === 5
+                            i === 6
                               ? r.approved
                                 ? "text-emerald-600"
                                 : "text-amber-600"
-                              : i === 7
+                              : i === 8
                                 ? "font-bold text-primary"
                                 : ""
                           }
                         >
                           {v}
-                          {i === 5 && (
+                          {i === 6 && (
                             <Button
                               size="sm"
                               className="ms-2 text-foreground"

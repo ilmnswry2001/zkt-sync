@@ -428,3 +428,6 @@ Electronic forms register, filters, status timeline and three print layouts insp
 
 ## Shutdown portrait output
 - Replaced plan, detection and approved shift columns with trailing double/extended notes across table, Excel and A4 portrait. Review stays in status cell. Passed TypeScript, scoped ESLint, diff check and simulated HTML print assertions. No physical print.
+
+## Shutdown job title
+- Show current employee position after name on screen, Excel and portrait A4 including planned people without scans. TypeScript, ESLint and simulated HTML title/notes checks passed. No live print.
