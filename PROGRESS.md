@@ -462,3 +462,8 @@ Electronic forms register, filters, status timeline and three print layouts insp
 - Daily punches and applicable schedules load separately from seven-day attendance and monthly overtime, with identical role checks. Cached Baghdad formatters. Synthetic 7,500-punch full summary 1578 → 160 ms locally, not live network latency.
 - Bell supports swipe, individual and bulk hide, undo, additional cards and a scoped count. Dismissals are per account/device/Baghdad day and alert version. No business records changed.
 - 18 focused tests passed including split-summary parity. TypeScript (.review config), targeted ESLint and isolated Chromium component checks at 375/1366 with mocked services passed. No production run or SQL.
+
+## 2026-12-29 — Glassmorphic Floating Sidebar Redesign
+- Redesigned the system sidebar in `src/components/AppLayout.tsx` and `src/styles.css` with a floating emerald-pine frosted-glass dock (`.app-sidebar-glass`, `backdrop-filter: blur(28px) saturate(185%)`), circular brand emblem and collapse button, frosted search capsule (`Ctrl+K`), luminous white active navigation pill with smooth spring transitions, frosted bottom utility pod, user profile footer, and matching frosted top header.
+- Verified `npm test` (64/64 passed) and `git diff --check` (passed).
+- `npx tsc --noEmit` reported zero errors in `src/components/AppLayout.tsx` and `src/styles.css`; failed only on missing local `node_modules` packages (`exceljs`, `pdfjs-dist`) in unrelated files (`src/components/EmployeeDocumentPdf.tsx`, `src/lib/penalties-export.ts`, `src/lib/project-financials-export.ts`) after pulling `origin/main`, and `npm run build` failed to resolve `exceljs` locally (`npm install` blocked by Windows `EPERM` symlink on `@zxing/library`).
