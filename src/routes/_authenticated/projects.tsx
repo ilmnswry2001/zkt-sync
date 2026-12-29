@@ -1,3 +1,4 @@
+import {inventoryRpc} from "@/lib/daily-inventory";
 import {RequiredCourses} from "@/components/RequiredCourses";
 import { useErpOwner } from "@/hooks/use-erp-owner";
 import { DailyInventoryBoard } from "@/components/DailyInventoryBoard";
@@ -5,12 +6,8 @@ import { direction, displayLocale, ui } from "@/lib/ui-language";
 import { normalizeWageTitle } from "@/lib/employee-pay-type";
 import { useProjectExecution } from "@/lib/use-project-execution";
 import {
-  approvedBiometricCosts,
   isBiometricApprovedReport,
   projectCostVariancePercent,
-  verifiedSpecialtyCosts,
-  projectDailyRate,
-  projectCostCrew,
 } from "@/lib/project-execution-costs";
 import { loadAllRows } from "@/lib/monthly-report";
 import { ProjectFinancialsPanel } from "@/components/ProjectFinancialsPanel";
@@ -99,7 +96,6 @@ type ProjectLine = {
   total_count: number;
   working_count: number | null;
 };
-type WageRate = { title: string; daily_rate: number; monthly_rate: number; currency: string };
 type PlanSpecialty = { specialty: string; quantity: number };
 type ProjectPlan = {
   id: string;
@@ -143,7 +139,7 @@ function ProjectsPage() {
     queryKey: ["projects-dashboard", reportDate],
     refetchInterval: 30_000,
     queryFn: async () => {
-      const [projectsResult, reportsResult, wagesResult, plansResult, workshopAttendance] =
+      const [projectsResult, reportsResult, approved, plansResult] =
         await Promise.all([
           loadAllRows((a, b) =>
             supabase.from("sites").select("id, name, ctr_code").order("id").range(a, b),
@@ -157,40 +153,23 @@ function ProjectsPage() {
               .order("id")
               .range(a, b),
           ).then((data) => ({ data, error: null })),
-          loadAllRows((a, b) =>
-            supabase
-              .from("wage_rates")
-              .select("title, daily_rate, monthly_rate, currency")
-              .order("title")
-              .order("id")
-              .range(a, b),
-          ).then((data) => ({ data, error: null })),
+          inventoryRpc("approved_project_labor",{p_day:reportDate}),
           loadAllRows((a, b) =>
             supabase
               .from("site_work_plans")
               .select("id, site_id, status, specialties, final_plan, request_date")
               .eq("status", "finalized")
-              .lte("request_date", reportDate)
+              .eq("request_date", reportDate)
               .order("request_date", { ascending: false })
               .order("created_at", { ascending: false })
               .order("id", { ascending: false })
               .range(a, b),
           ).then((data) => ({ data, error: null })),
-          loadAllRows((a, b) =>
-            supabase
-              .from("daily_workshop_report_lines")
-              .select(
-                "employee_id,site_id,role_label,daily_workshop_reports!inner(report_date,work_site_id)",
-              )
-              .eq("attended", true)
-              .eq("daily_workshop_reports.report_date", reportDate)
-              .order("id")
-              .range(a, b),
-          ),
+
         ]);
       if (projectsResult.error) throw projectsResult.error;
       if (reportsResult.error) throw reportsResult.error;
-      if (wagesResult.error) throw wagesResult.error;
+
       if (plansResult.error) throw plansResult.error;
 
       const reports = (reportsResult.data ?? []) as ProjectReport[];
@@ -212,22 +191,20 @@ function ProjectsPage() {
       }
 
       return {
-        workshopAttendance,
         projects: (projectsResult.data ?? []) as Project[],
         reports,
         lines,
-        wages: (wagesResult.data ?? []) as WageRate[],
+        approved,
         plans: (plansResult.data ?? []) as ProjectPlan[],
       };
     },
   });
 
   const data = query.data ?? {
-    workshopAttendance: [],
     projects: [],
     reports: [],
     lines: [],
-    wages: [] as WageRate[],
+    approved: [],
     plans: [] as ProjectPlan[],
   };
   const reportByProject = useMemo(
@@ -257,10 +234,7 @@ function ProjectsPage() {
         : data.projects.filter((project) => project.id === selectedProjectId),
     [data.projects, selectedProjectId],
   );
-  const costCrew = useMemo(
-    () => projectCostCrew(execution.data ?? [], data.workshopAttendance),
-    [execution.data, data.workshopAttendance],
-  );
+
   const projectCards = useMemo(
     () =>
       visibleProjects.map((project) => {
@@ -269,20 +243,17 @@ function ProjectsPage() {
         const equipmentTotal = lines
           .filter((line) => line.kind === "equipment_type")
           .reduce((sum, line) => sum + Number(line.total_count || 0), 0);
-        const siteCrewAssignments = costCrew.filter(
-          (person) => person.site_id === project.id && !person.conflicting,
-        );
+
         const biometricApproved = isBiometricApprovedReport(report?.notes);
-        const specialtyCosts = biometricApproved
-          ? approvedBiometricCosts(lines, data.wages)
-          : verifiedSpecialtyCosts(siteCrewAssignments, data.wages);
-        const siteDailyCost = specialtyCosts.reduce((sum, item) => sum + item.cost, 0);
-        const plan = finalPlanByProject.get(project.id);
-        const plannedSpecialties = plan?.final_plan?.specialties?.length
-          ? plan.final_plan.specialties
-          : (plan?.specialties ?? []);
+        const fixed=data.approved.find(d=>d.site===project.id);
+        const specialtyCosts=fixed?.items??[];
+        const siteDailyCost=fixed?.amount??0;
+        const plan=finalPlanByProject.get(project.id);
+        const plannedSpecialties = fixed?.final && fixed.final===plan?.id ? fixed.items.filter(i=>i.planned!=null).map(i=>({specialty:i.name,quantity:i.planned})) :
+          plan?.final_plan?.specialties?.length ? plan.final_plan.specialties : plan?.specialties??[];
+        const comparable=!!fixed?.final && fixed.final===plan?.id && plannedSpecialties.length>0;
         const plannedSpecialtyCosts = plannedSpecialties.map((item) => {
-          const dailyRate = projectDailyRate(item.specialty, data.wages);
+          const dailyRate=fixed?.items.find(i=>i.name===item.specialty)?.dailyRate??0;
           return {
             name: item.specialty,
             count: Number(item.quantity || 0),
@@ -305,14 +276,14 @@ function ProjectsPage() {
         return {
           project,
           report,
-          biometricApproved,
-          actualAvailable: biometricApproved || execution.isSuccess,
+          biometricApproved,fixed,comparable,
+          actualAvailable: !!fixed,
           lines,
-          workerTotal: specialtyCosts.reduce((sum, item) => sum + item.count, 0),
+          workerTotal: fixed ? specialtyCosts.reduce((sum, item) => sum + item.count, 0) : 0,
           reportedWorkerTotal: lines
             .filter((l) => l.kind === "worker_specialty")
             .reduce((s, l) => s + Number(l.total_count || 0), 0),
-          actualWorkerTotal: specialtyCosts.reduce((sum, item) => sum + item.count, 0),
+          actualWorkerTotal: fixed ? specialtyCosts.reduce((sum, item) => sum + item.count, 0) : 0,
           equipmentTotal,
           specialtyCosts,
           siteDailyCost,
@@ -323,9 +294,8 @@ function ProjectsPage() {
         };
       }),
     [
-      costCrew,
-      execution.isSuccess,
-      data.wages,
+
+      data.approved,
       finalPlanByProject,
       linesByReport,
       reportByProject,
@@ -354,15 +324,11 @@ function ProjectsPage() {
   );
   const reportedCount = projectCards.filter((card) => card.report).length;
   const missingCount = projectCards.length - reportedCount;
-  const workerTotal = projectCards.reduce((sum, card) => sum + card.workerTotal, 0);
+  const workerTotal = projectCards.filter(c=>c.fixed).reduce((sum, card) => sum + card.workerTotal, 0);
   const equipmentTotal = projectCards.reduce((sum, card) => sum + card.equipmentTotal, 0);
   const companyDailyCost = projectCards.reduce((sum, card) => sum + card.siteDailyCost, 0);
-  const missingWageCount = projectCards.reduce(
-    (sum, card) =>
-      sum + card.specialtyCosts.filter((item) => item.count > 0 && !item.hasRate).length,
-    0,
-  );
-  const comparableProjects = projectCards.filter((card) => card.plan && card.biometricApproved);
+  const hasApproval=projectCards.some(c=>c.fixed);
+  const comparableProjects = projectCards.filter((card) => card.comparable);
   const plannedDailyCost = comparableProjects.reduce((sum, card) => sum + card.plannedDailyCost, 0);
   const comparableDailyCost = comparableProjects.reduce((sum, card) => sum + card.siteDailyCost, 0);
   const dailyCostVariance = comparableDailyCost - plannedDailyCost;
@@ -397,7 +363,7 @@ function ProjectsPage() {
         <div>
           <p className="mb-2 text-xs text-muted-foreground">{ui("التخطيط / التنفيذ / مراكز التكلفة")}</p>
           <h1 className="text-3xl font-bold">{ui("المشاريع والتكلفة الفعلية")}</h1>
-          <p className="mt-3 max-w-2xl text-sm leading-7 text-muted-foreground">{ui("تُحمّل أجور الحاضرين على موقع العمل حسب جرد الورش المحفوظ أو الحضور المتحقق بالبصمة. تقارير الموقع مرجع للمقارنة ولا تُجمع مرة ثانية مع الأفراد.")}</p>
+          <p className="mt-3 max-w-2xl text-sm leading-7 text-muted-foreground">{ui("يُحتسب آخر اعتماد تخطيط لكل موقع ويوم. تبقى البصمة وكشوف الورديات للمطابقة ولا تضاف إلى المبلغ.")}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline">
@@ -446,8 +412,6 @@ function ProjectsPage() {
             key={selectedProjectId + reportDate}
             project={visibleProjects[0]}
             end={reportDate}
-            wages={data.wages}
-            refreshWages={async () => (await query.refetch()).isSuccess}
           />
         )
       )}
@@ -476,29 +440,29 @@ function ProjectsPage() {
           icon={TriangleAlert}
           tone="bg-amber-600"
         />
-        <StatCard title={ui("الحاضرون المسندون")} value={workerTotal} icon={Users} tone="bg-indigo-600" />
+        <StatCard title={ui("أفراد الجرد المعتمد")} value={hasApproval?workerTotal:"—"} icon={Users} tone="bg-indigo-600" />
       </div>
-      <p className="rounded-lg border border-warning/30 bg-warning/5 p-4 text-xs leading-6">{ui("التكلفة المعتمدة تُحسب من العاملين في التقرير الميداني وفق أجور التخصصات بالدينار العراقي. المواقع بانتظار الاعتماد تعرض تقديراً أولياً عند توفر بيانات الحضور.")}</p>
-      {execution.isError && <p role="alert" className="text-sm text-destructive">{ui("تعذر تحميل التقدير المباشر للحضور. التقارير المعتمدة متاحة.")}</p>}
+      <p className="rounded-lg border border-warning/30 bg-warning/5 p-4 text-xs leading-6">{ui("المبالغ بالدينار العراقي من الأجور المثبتة عند الاعتماد. تقارير البصمة وحدها خارج الإجمالي.")}</p>
+      {execution.isError && <p role="alert" className="text-sm text-destructive">{ui("تعذر تحميل مطابقة البصمات. التقارير المعتمدة متاحة.")}</p>}
       <Card className="border-primary/20">
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-base">
             <WalletCards className="h-5 w-5 text-primary" />{ui(" مقارنة التكلفة المخططة والمنفذة —")}{" "}
             {reportDate}
           </CardTitle>
-          <p className="text-xs text-muted-foreground">{ui("تقارن أحدث خطة معتمدة لا تتجاوز التاريخ المحدد بالتقارير المعتمدة من البصمة (")}{comparableProjects.length}{ui("). تتوفر خطة نهائية لـ ")}{sitesWithFinalPlan}{ui(" من أصل")}{" "}
+          <p className="text-xs text-muted-foreground">{ui("تقارن خطة يوم العمل بمبلغ التخطيط المثبت لنفس الخطة (")}{comparableProjects.length}{ui("). تتوفر خطة نهائية لـ ")}{sitesWithFinalPlan}{ui(" من أصل")}{" "}
             {projectCards.length}{ui(" مشاريع.")}</p>
         </CardHeader>
         <CardContent className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-3">
           <StatCard
             title={ui("التكلفة المخططة للعمالة")}
-            value={`${plannedDailyCost.toLocaleString(displayLocale())} ${ui("د.ع")}`}
+            value={!comparableProjects.length?"—":`${plannedDailyCost.toLocaleString(displayLocale())} ${ui("د.ع")}`}
             icon={ClipboardList}
             tone="bg-sky-700"
           />
           <StatCard
             title={ui("الفعلية في المشاريع المقارنة")}
-            value={`${comparableDailyCost.toLocaleString(displayLocale())} ${ui("د.ع")}`}
+            value={!comparableProjects.length?"—":`${comparableDailyCost.toLocaleString(displayLocale())} ${ui("د.ع")}`}
             icon={WalletCards}
             tone="bg-rose-600"
           />
@@ -534,11 +498,7 @@ function ProjectsPage() {
           tone="bg-teal-600"
         />
       </div>
-      {missingWageCount > 0 && (
-        <Card className="border-amber-400/50 bg-amber-50/50 dark:bg-amber-950/20">
-          <CardContent className="p-4 text-sm text-amber-900 dark:text-amber-200">{ui("توجد ")}{missingWageCount}{ui(" تخصصات بلا أجر مسجل؛ احتُسبت تكلفتها بالسعر الافتراضي عند توفره. حدّث قيمتها من قسم الأجور لتحسين دقة المقارنة.")}</CardContent>
-        </Card>
-      )}
+
 
       <section
         aria-label={ui("مراكز التكلفة وتنفيذ المشاريع")}
@@ -554,7 +514,7 @@ function ProjectsPage() {
                 </p>
                 <CardTitle className="pt-2 text-lg leading-7">{card.project.name}</CardTitle>
                 <div className="flex flex-wrap gap-2 pt-2">
-                  <Badge variant="outline">{card.biometricApproved ? ui("معتمد من البصمة") : ui("بانتظار اعتماد البصمة")}</Badge>
+                  <Badge variant="outline">{card.fixed ? (card.fixed.verified?"معتمد · مطابقة أفراد":"معتمد سابقاً · دون مطابقة أسماء")+" #"+card.fixed.decision : card.biometricApproved?"بصمة فقط · خارج الإجمالي":"بانتظار التخطيط"}</Badge>
                   <Badge variant="secondary">{ui("تقرير الموقع: ")}{card.report ? card.reportedWorkerTotal : ui("غير مرفوع")}
                   </Badge>
                 </div>
@@ -564,23 +524,23 @@ function ProjectsPage() {
                   <div>
                     <p className="text-xs text-muted-foreground">{ui("الخطة المعتمدة")}</p>
                     <p className="mt-2 font-semibold">
-                      {card.plan
+                      {card.comparable
                         ? `${card.plannedDailyCost.toLocaleString(displayLocale())} ${ui("د.ع")}`
-                        : ui("لا توجد خطة سارية")}
+                        : ui("لا مقارنة مثبتة")}
                     </p>
                   </div>
                   <div>
-                    <p className="text-xs text-muted-foreground">{card.biometricApproved ? ui("تكلفة العمالة الفعلية") : ui("تكلفة العمالة التقديرية")}</p>
+                    <p className="text-xs text-muted-foreground">{ui("كلفة الأفراد المثبتة")}</p>
                     <p className="mt-2 font-bold text-primary">
                       {card.actualAvailable ? `${card.siteDailyCost.toLocaleString(displayLocale())} ${ui("د.ع")}` : "—"}
                     </p>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs">
-                  <span className="text-muted-foreground">{ui("المطلوب: ")}{card.plan ? card.plannedWorkerTotal : "—"}{ui(" · الحضور المسند:")}{" "}
-                    {card.actualWorkerTotal}
+                  <span className="text-muted-foreground">{ui("المطلوب: ")}{card.plan ? card.plannedWorkerTotal : "—"}{ui(" · الجرد المعتمد:")}{" "}
+                    {card.fixed?card.actualWorkerTotal:"—"}
                   </span>
-                  {card.plan && card.biometricApproved && (
+                  {card.comparable && (
                     <span
                       className={
                         variance > 0
@@ -595,9 +555,7 @@ function ProjectsPage() {
                     </span>
                   )}
                 </div>
-                {card.specialtyCosts.some((item) => item.usedDefault) && (
-                  <p className="text-xs text-warning">{ui("يشمل أجوراً افتراضية؛ راجع جدول الأجور قبل الاعتماد المالي.")}</p>
-                )}
+
                 <Button
                   variant="outline"
                   className="w-full"
@@ -636,7 +594,7 @@ function ProjectsPage() {
                           <th className="px-4 py-3 text-center font-semibold">{ui("العمالة الفعلية")}</th>
                           <th className="px-4 py-3 text-center font-semibold">{ui("تغطية التخصصات")}</th>
                           <th className="px-4 py-3 text-center font-semibold">{ui("الفرق")}</th>
-                          <th className="px-4 py-3 text-center font-semibold">{ui("الحضور المسند والتكلفة")}</th>
+                          <th className="px-4 py-3 text-center font-semibold">{ui("الأفراد والكلفة المثبتة")}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -665,7 +623,7 @@ function ProjectsPage() {
                                   <>
                                     <b>{card.plannedWorkerTotal}</b>
                                     <span className="block text-xs text-muted-foreground">
-                                      {card.plannedDailyCost.toLocaleString(displayLocale())}{ui(" د.ع/يوم")}</span>
+                                      {card.comparable?card.plannedDailyCost.toLocaleString(displayLocale())+" د.ع/يوم":"—"}</span>
                                   </>
                                 ) : (
                                   "—"
@@ -676,18 +634,18 @@ function ProjectsPage() {
                                   <>
                                     <b>{card.actualWorkerTotal}</b>
                                     <span className="block text-xs text-muted-foreground">
-                                      {card.biometricApproved ? ui("معتمد من البصمة: ") : ui("تقدير أولي · التقرير: ")}
+                                      {ui("التقرير: ")}
                                       {card.report ? card.reportedWorkerTotal : ui("غير مرفوع")}
                                     </span>
                                     <span className="block text-xs text-muted-foreground">
                                       {card.siteDailyCost.toLocaleString(displayLocale())}{ui(" د.ع/يوم")}</span>
                                   </>
                                 ) : (
-                                  <span className="text-muted-foreground">{ui("لا يوجد حضور مسجل")}</span>
+                                  <span className="text-muted-foreground">{ui("لا اعتماد مالي")}</span>
                                 )}
                               </td>
                               <td className="px-4 py-3 text-center">
-                                {card.plan && card.actualAvailable ? (
+                                {card.comparable ? (
                                   <div className="flex min-w-36 flex-col gap-1">
                                     {card.plannedSpecialtyCosts.map((item) => (
                                       <div
@@ -715,7 +673,7 @@ function ProjectsPage() {
                               <td
                                 className={`px-4 py-3 text-center font-semibold tabular-nums ${variance > 0 ? "text-destructive" : "text-emerald-700 dark:text-emerald-300"}`}
                               >
-                                {card.plan && card.biometricApproved
+                                {card.comparable
                                   ? `${variance.toLocaleString(displayLocale(), { signDisplay: "exceptZero" })} ${ui("د.ع")}${percentLabel(projectCostVariancePercent(card.siteDailyCost, card.plannedDailyCost))}`
                                   : "—"}
                               </td>
@@ -779,19 +737,7 @@ function ProjectsPage() {
                                     <div className="text-lg font-bold text-indigo-700 dark:text-indigo-300">
                                       {item.count}
                                     </div>
-                                    <div
-                                      className={
-                                        item.hasRate
-                                          ? "text-[11px] text-emerald-700 dark:text-emerald-300"
-                                          : "text-[11px] text-amber-700 dark:text-amber-300"
-                                      }
-                                    >
-                                      {item.hasRate
-                                        ? ((item.cost.toLocaleString()) + ui(" د.ع"))
-                                        : item.usedDefault
-                                          ? ((item.cost.toLocaleString()) + ui(" د.ع (افتراضي)"))
-                                          : ui("لا يوجد أجر")}
-                                    </div>
+                                    <div className="text-xs text-emerald-700 dark:text-emerald-300">{item.cost.toLocaleString()} د.ع</div>
                                   </>
                                 ) : (
                                   <span className="text-muted-foreground">—</span>
@@ -817,11 +763,11 @@ function ProjectsPage() {
                             key={card.project.id}
                             className="px-4 py-3 text-center text-indigo-700 dark:text-indigo-300"
                           >
-                            {card.workerTotal}
+                            {card.fixed?card.workerTotal:"—"}
                           </td>
                         ))}
                         <td className="px-4 py-3 text-center text-indigo-700 dark:text-indigo-300">
-                          {workerTotal}
+                          {hasApproval?workerTotal:"—"}
                         </td>
                       </tr>
                       <tr className="bg-rose-50/60 font-bold dark:bg-rose-950/20">
@@ -831,10 +777,10 @@ function ProjectsPage() {
                             key={card.project.id}
                             className="px-4 py-3 text-center text-rose-700 dark:text-rose-300"
                           >
-                            {card.siteDailyCost.toLocaleString()}{ui(" د.ع")}</td>
+                            {card.fixed?card.siteDailyCost.toLocaleString()+" د.ع":"—"}</td>
                         ))}
                         <td className="px-4 py-3 text-center text-rose-700 dark:text-rose-300">
-                          {companyDailyCost.toLocaleString()}{ui(" د.ع")}</td>
+                          {hasApproval?companyDailyCost.toLocaleString()+" د.ع":"—"}</td>
                       </tr>
                     </tbody>
                   </table>

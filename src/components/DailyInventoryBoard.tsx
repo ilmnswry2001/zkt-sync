@@ -1,3 +1,4 @@
+import {employeeNumbers,reconcileRoster} from "@/lib/day-roster";
 import { InventoryPrint } from "@/components/OperationsSheet";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -732,7 +733,7 @@ function ReviewDetail({
           data={data}
           site={site}
           busy={detail.isFetching}
-          refresh={() => qc.invalidateQueries({ queryKey: ["daily-inventory"] })}
+          refresh={async()=>{await qc.invalidateQueries({queryKey:["daily-inventory"]});await qc.invalidateQueries({queryKey:["projects-dashboard"]})}}
         />
       )}
       {!cost && data.state === "returned" && data.return_reason && (
@@ -760,13 +761,32 @@ function Decision({
   busy: boolean;
   refresh: () => Promise<void>;
 }) {
+  const [numbers,setNumbers]=useState<Record<string,string>>({});
+  const roster=reconcileRoster(data.items,numbers);
+  const candidates=useMutation({
+    mutationFn:()=>inventoryRpc("inventory_candidate_numbers",{p_day:data.day,p_site:site}),
+    onSuccess:rows=>{
+      const next={...numbers};
+      let skipped=0;
+      for(const row of rows){
+        const line=data.items.find(i=>i.specialty===row.specialty);
+        if(!line?.cid || !line.actual){skipped++;continue;}
+        next[line.cid]=employeeNumbers((next[line.cid]??"")+" "+row.number).join(" ");
+      }
+      setNumbers(next);
+      if(skipped) toast.warning("تحتاج مطابقة يدوية · "+skipped);
+      else if(!rows.length) toast.info("لا توجد أرقام مطابقة متاحة. يمكنك إدخالها يدويًا.");
+    },
+    onError:()=>toast.error("تعذرت المطابقة التلقائية. راجع الأرقام يدويًا.")
+  });
   const reasonField = useRef<HTMLTextAreaElement>(null);
   const [reasonRequired, setReasonRequired] = useState(false);
   const [checked, setChecked] = useState(false);
   const [reason, setReason] = useState("");
   const action = useMutation({
     mutationFn: (outcome: "approved" | "returned") =>
-      inventoryRpc("decide_daily_inventory", {
+      inventoryRpc("decide_rostered_inventory", {
+        p_people: outcome==="approved" ? roster.people : [],
         p_day: data.day,
         p_site: site,
         p_token: data.token,
@@ -786,7 +806,7 @@ function Decision({
     },
   });
   if (data.state === "missing" || data.state === "approved" || data.state === "returned") return null;
-  const blocked = busy || action.isPending;
+  const blocked = busy || action.isPending || candidates.isPending;
   const ready = data.state === "pending" && data.amount != null;
   const problems = data.items.flatMap((line) =>
     line.issue ? [`${line.specialty} · ${ui(issues[line.issue])}`] : [],
@@ -796,7 +816,7 @@ function Decision({
   }
   if (!data.items.length) problems.push(ui("أضف جرد التخصصات إلى التقرير اليومي."));
   function submit(outcome: "approved" | "returned") {
-    if (blocked || (outcome === "approved" && !ready)) return;
+    if (blocked || (outcome === "approved" && (!ready || roster.errors.length))) return;
     if ((outcome === "returned" || data.overrun) && !reason.trim()) {
       setReasonRequired(true);
       reasonField.current?.focus();
@@ -809,6 +829,18 @@ function Decision({
       <h3 className="font-bold">
         {ui("قرار التخطيط")} · <bdi>{data.version?.slice(0, 10)}</bdi>
       </h3>
+      {ready && <fieldset className="space-y-3 rounded-xl border bg-card p-3" disabled={blocked}>
+        <legend className="px-2 font-bold">مطابقة الأفراد · يوم العمل</legend>
+        <div className="flex flex-wrap items-center justify-between gap-2"><strong className="rounded-full border bg-primary/10 px-3 py-1 text-primary">{roster.count} فرد فريد</strong>
+        <Button type="button" variant="outline" onClick={()=>candidates.mutate()}>{candidates.isPending?"جارٍ الربط…":"اقتراح من البصمة والورش"}</Button></div>
+        <p className="text-xs leading-6">راجع الأرقام الوظيفية الفعلية لكل تخصص، وافصلها بمسافة أو فاصلة. يُحتسب الرقم مرة واحدة مهما تعددت الورديات. الاقتراح لا يثبت حضور الوردية الليلية وحده.</p>
+        {data.items.filter(l=>l.actual && l.cid).map(l=><label key={l.cid} className="grid gap-2 border-t pt-2 sm:grid-cols-[1fr_2fr_auto] sm:items-center">
+          <span className="break-words">{l.specialty}</span>
+          <textarea className="min-w-0 rounded-lg border bg-background p-2 font-mono focus-visible:ring-2 focus-visible:ring-primary" dir="ltr" rows={2} placeholder="1001, 1002" value={numbers[l.cid!]??""} onChange={e=>setNumbers({...numbers,[l.cid!]:e.target.value})}/>
+          <bdi className="tabular-nums">{employeeNumbers(numbers[l.cid!]??"").length} / {l.actual}</bdi>
+        </label>)}
+        <p role="status" className={roster.errors.length?"text-destructive":"text-primary"}>{roster.errors.length?roster.errors.slice(0,3).join(" | "):"العدد مطابق · يتحقق الخادم من الأرقام والتكرار عند الاعتماد"}</p>
+      </fieldset>}
       {!ready ? (
         <div role="status" className="space-y-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
           <p className="font-semibold">
@@ -850,7 +882,7 @@ function Decision({
       )}
       <div className="flex flex-wrap gap-2">
         {ready ? (
-          <Button type="button" disabled={blocked} onClick={() => submit("approved")}>
+          <Button type="button" disabled={blocked || roster.errors.length>0} onClick={() => submit("approved")}>
             {action.isPending && action.variables === "approved" ? ui("جارٍ الاعتماد…") : ui("اعتماد جرد اليوم وكلفته")}
           </Button>
         ) : (
