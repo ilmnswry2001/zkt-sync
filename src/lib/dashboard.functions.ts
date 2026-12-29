@@ -1,8 +1,11 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { todayInBaghdad } from "./date-time.ts";
 import {
   buildDashboardWindow,
+  computeDashboardHistory,
   computeExecutiveDashboardSummary,
   type DashboardDayOverride,
   type DashboardDeviceRow,
@@ -19,50 +22,84 @@ import {
 } from "./monthly-report.ts";
 import type { WageRateCostRow } from "./site-costs.ts";
 
+async function dashboardContext(supabase: SupabaseClient<Database>, userId: string) {
+  const [rolesResult, formRoleResult] = await Promise.all([
+    supabase.from("user_roles").select("role").eq("user_id", userId),
+    supabase.from("form_role_assignments").select("role").eq("user_id", userId).eq("role", "ceo"),
+  ]);
+  if (rolesResult.error) throw new Error(rolesResult.error.message);
+  if (formRoleResult.error) throw new Error(formRoleResult.error.message);
+
+  const isAdmin = (rolesResult.data ?? []).some((item) => item.role === "admin");
+  const isCompanyManager = (formRoleResult.data ?? []).some((item) => item.role === "ceo");
+  if (!isAdmin && !isCompanyManager) {
+    throw new Error("غير مصرح بالوصول إلى لوحة التحكم التنفيذية");
+  }
+
+  const today = todayInBaghdad();
+  const window = buildDashboardWindow(today);
+  const warnings: string[] = [];
+
+  const safe = async <T>(label: string, fallback: T, fn: () => Promise<T>): Promise<T> => {
+    try {
+      return await fn();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      warnings.push(`${label}: ${message}`);
+      return fallback;
+    }
+  };
+  const logsFor = (start: string, end: string) =>
+    loadAllRows((from, to) =>
+      supabase
+        .from("attendance_logs")
+        .select("employee_no, verify_time, status, source, self_event_type, is_suspicious")
+        .gte("verify_time", start)
+        .lt("verify_time", end)
+        .order("verify_time")
+        .order("id")
+        .range(from, to),
+    ) as Promise<DashboardLogRow[]>;
+  const schedules = (daily = false) =>
+    safe<WeeklyShiftSchedule[]>(
+      "جداول الورديات",
+      [],
+      () =>
+        loadAllRows((from, to) => {
+          const query = (supabase as any)
+            .from("employee_weekly_schedules")
+            .select(
+              "employee_id, weekday, start_time, end_time, grace_minutes, effective_from, effective_until",
+            )
+
+            .or(
+              `effective_until.is.null,effective_until.gte.${daily ? today : window.windowStartDate}`,
+            )
+            .order("effective_from", { ascending: false })
+            .range(from, to);
+          return daily
+            ? query
+                .lte("effective_from", today)
+                .eq("weekday", new Date(today + "T00:00:00Z").getUTCDay())
+            : query.lt("effective_from", window.windowEndDate);
+        }) as Promise<WeeklyShiftSchedule[]>,
+    );
+  return { today, window, warnings, safe, logsFor, schedules };
+}
+
 export const getExecutiveDashboard = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
-
-    const [rolesResult, formRoleResult] = await Promise.all([
-      supabase.from("user_roles").select("role").eq("user_id", userId),
-      supabase
-        .from("form_role_assignments")
-        .select("role")
-        .eq("user_id", userId)
-        .eq("role", "ceo"),
-    ]);
-    if (rolesResult.error) throw new Error(rolesResult.error.message);
-    if (formRoleResult.error) throw new Error(formRoleResult.error.message);
-
-    const isAdmin = (rolesResult.data ?? []).some((item) => item.role === "admin");
-    const isCompanyManager = (formRoleResult.data ?? []).some((item) => item.role === "ceo");
-    if (!isAdmin && !isCompanyManager) {
-      throw new Error("غير مصرح بالوصول إلى لوحة التحكم التنفيذية");
-    }
-
-    const today = todayInBaghdad();
-    const window = buildDashboardWindow(today);
-    const warnings: string[] = [];
-
-    const safe = async <T>(label: string, fallback: T, fn: () => Promise<T>): Promise<T> => {
-      try {
-        return await fn();
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        warnings.push(`${label}: ${message}`);
-        return fallback;
-      }
-    };
-
+    const { today, window, warnings, safe, logsFor, schedules } = await dashboardContext(
+      supabase,
+      userId,
+    );
     const [
       employees,
       wageRates,
       logs,
-      dayStatuses,
       weeklySchedules,
-      storedOvertime,
-      leaveForms,
       suspiciousAttemptsToday,
       sites,
       reportedSiteIdsToday,
@@ -91,74 +128,8 @@ export const getExecutiveDashboard = createServerFn({ method: "GET" })
         if (error) throw new Error(error.message);
         return (data ?? []) as WageRateCostRow[];
       }),
-      loadAllRows((from, to) =>
-        supabase
-          .from("attendance_logs")
-          .select("employee_no, verify_time, status, source, self_event_type, is_suspicious")
-          .gte("verify_time", window.logStart)
-          .lt("verify_time", window.logEnd)
-          .order("verify_time")
-          .order("id")
-          .range(from, to),
-      ) as Promise<DashboardLogRow[]>,
-      safe<DashboardDayOverride[]>("اعتمادات الحضور", [], () =>
-        loadAllRows((from, to) =>
-          supabase
-            .from("attendance_day_status")
-            .select("employee_id, work_date, status, notes, overtime_hours")
-            .gte("work_date", window.windowStartDate)
-            .lt("work_date", window.windowEndDate)
-            .order("employee_id")
-            .order("work_date")
-            .range(from, to),
-        ) as Promise<DashboardDayOverride[]>,
-      ),
-      safe<WeeklyShiftSchedule[]>("جداول الورديات", [], () =>
-        loadAllRows((from, to) =>
-          (supabase as any)
-            .from("employee_weekly_schedules")
-            .select(
-              "employee_id, weekday, start_time, end_time, grace_minutes, effective_from, effective_until",
-            )
-            .lt("effective_from", window.windowEndDate)
-            .or(`effective_until.is.null,effective_until.gte.${window.windowStartDate}`)
-            .order("effective_from", { ascending: false })
-            .range(from, to),
-        ) as Promise<WeeklyShiftSchedule[]>,
-      ),
-      safe<AttendanceDailyOvertime[]>("الإضافي اليومي", [], () =>
-        loadAllRows((from, to) =>
-          (supabase as any)
-            .from("attendance_daily_overtime")
-            .select("employee_id, work_date, overtime_hours")
-            .gte("work_date", window.monthStartDate)
-            .lt("work_date", window.monthEndDate)
-            .range(from, to),
-        ) as Promise<AttendanceDailyOvertime[]>,
-      ),
-      safe<
-        {
-          employee_id: string;
-          work_date: string;
-          leave_end_date: string | null;
-          reason: string | null;
-          leave_type_id: string | null;
-        }[]
-      >("إجازات الموظفين", [], () =>
-        loadAllRows((from, to) =>
-          supabase
-            .from("forms")
-            .select("employee_id, work_date, leave_end_date, reason, leave_type_id")
-            .eq("kind", "leave")
-            .in("status", ["pending_execution", "executed"])
-            .lt("work_date", window.windowEndDate)
-            .or(
-              `leave_end_date.gte.${window.windowStartDate},and(leave_end_date.is.null,work_date.gte.${window.windowStartDate})`,
-            )
-            .order("id")
-            .range(from, to),
-        ),
-      ),
+      logsFor(window.todayStart, window.todayEnd),
+      schedules(true),
       safe<number>("المحاولات المشبوهة", 0, async () => {
         const { count, error } = await supabase
           .from("attendance_suspicious_attempts")
@@ -201,24 +172,28 @@ export const getExecutiveDashboard = createServerFn({ method: "GET" })
         if (error) throw new Error(error.message);
         return count ?? 0;
       }),
-      safe<{ total: number; completed: number }>("مهام الفريق", { total: 0, completed: 0 }, async () => {
-        const [totalRes, completedRes] = await Promise.all([
-          supabase
-            .from("employee_tasks")
-            .select("id", { count: "exact", head: true })
-            .eq("task_date", today)
-            .is("archived_at", null),
-          supabase
-            .from("employee_tasks")
-            .select("id", { count: "exact", head: true })
-            .eq("task_date", today)
-            .is("archived_at", null)
-            .eq("status", "completed"),
-        ]);
-        if (totalRes.error) throw new Error(totalRes.error.message);
-        if (completedRes.error) throw new Error(completedRes.error.message);
-        return { total: totalRes.count ?? 0, completed: completedRes.count ?? 0 };
-      }),
+      safe<{ total: number; completed: number }>(
+        "مهام الفريق",
+        { total: 0, completed: 0 },
+        async () => {
+          const [totalRes, completedRes] = await Promise.all([
+            supabase
+              .from("employee_tasks")
+              .select("id", { count: "exact", head: true })
+              .eq("task_date", today)
+              .is("archived_at", null),
+            supabase
+              .from("employee_tasks")
+              .select("id", { count: "exact", head: true })
+              .eq("task_date", today)
+              .is("archived_at", null)
+              .eq("status", "completed"),
+          ]);
+          if (totalRes.error) throw new Error(totalRes.error.message);
+          if (completedRes.error) throw new Error(completedRes.error.message);
+          return { total: totalRes.count ?? 0, completed: completedRes.count ?? 0 };
+        },
+      ),
       safe<DashboardPenaltyRow[]>("العقوبات", [], async () => {
         const { data, error } = await (supabase as any)
           .from("employee_penalties")
@@ -271,6 +246,105 @@ export const getExecutiveDashboard = createServerFn({ method: "GET" })
         ),
       ),
     ]);
+    return computeExecutiveDashboardSummary({
+      today,
+      nowMs: Date.now(),
+      employees,
+      wageRates,
+      logs,
+      deferHistory: true,
+      dayStatuses: [],
+      leaveOverrides: [],
+      weeklySchedules,
+      storedOvertime: [],
+      suspiciousAttemptsToday,
+      sites,
+      reportedSiteIdsToday,
+      devices,
+      formsPendingCount,
+      tasksToday,
+      penaltiesMonth,
+      workshops,
+      workshopMembers,
+      workshopReportsToday,
+      workshopAttendedLinesToday,
+      warnings,
+    });
+  });
+
+export const getDashboardHistory = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabase, userId } = context;
+    const { today, window, warnings, safe, logsFor, schedules } = await dashboardContext(
+      supabase,
+      userId,
+    );
+    const [employees, logs, weeklySchedules, dayStatuses, storedOvertime, leaveForms] =
+      await Promise.all([
+        loadAllRows((from, to) =>
+          supabase
+            .from("employees")
+            .select(
+              "id, employee_no, status, pay_type, salary_type, position, shifts(start_time, end_time, grace_minutes)",
+            )
+            .order("id")
+            .range(from, to),
+        ) as Promise<Parameters<typeof computeDashboardHistory>[0]["employees"]>,
+        logsFor(window.logStart, window.logEnd),
+        schedules(),
+        safe<DashboardDayOverride[]>(
+          "اعتمادات الحضور",
+          [],
+          () =>
+            loadAllRows((from, to) =>
+              supabase
+                .from("attendance_day_status")
+                .select("employee_id, work_date, status, notes, overtime_hours")
+                .gte("work_date", window.windowStartDate)
+                .lt("work_date", window.windowEndDate)
+                .order("employee_id")
+                .order("work_date")
+                .range(from, to),
+            ) as Promise<DashboardDayOverride[]>,
+        ),
+        safe<AttendanceDailyOvertime[]>(
+          "الإضافي اليومي",
+          [],
+          () =>
+            loadAllRows((from, to) =>
+              (supabase as any)
+                .from("attendance_daily_overtime")
+                .select("employee_id, work_date, overtime_hours")
+                .gte("work_date", window.monthStartDate)
+                .lt("work_date", window.monthEndDate)
+                .range(from, to),
+            ) as Promise<AttendanceDailyOvertime[]>,
+        ),
+        safe<
+          {
+            employee_id: string;
+            work_date: string;
+            leave_end_date: string | null;
+            reason: string | null;
+            leave_type_id: string | null;
+          }[]
+        >("إجازات الموظفين", [], () =>
+          loadAllRows((from, to) =>
+            supabase
+              .from("forms")
+              .select("employee_id, work_date, leave_end_date, reason, leave_type_id")
+              .eq("kind", "leave")
+              .in("status", ["pending_execution", "executed"])
+              .lt("work_date", window.windowEndDate)
+              .or(
+                `leave_end_date.gte.${window.windowStartDate},and(leave_end_date.is.null,work_date.gte.${window.windowStartDate})`,
+              )
+              .order("id")
+              .range(from, to),
+          ),
+        ),
+      ]);
 
     const leaveTypeIds = [...new Set(leaveForms.flatMap((form) => form.leave_type_id ?? []))];
     const leaveTypesById = new Map<string, { is_paid: boolean; count_non_working_days: boolean }>();
@@ -306,28 +380,17 @@ export const getExecutiveDashboard = createServerFn({ method: "GET" })
         });
       }
     }
-
-    return computeExecutiveDashboardSummary({
+    if (warnings.length) throw new Error(warnings.join(" · "));
+    return {
       today,
-      nowMs: Date.now(),
-      employees,
-      wageRates,
-      logs,
-      dayStatuses,
-      leaveOverrides,
-      weeklySchedules,
-      storedOvertime,
-      suspiciousAttemptsToday,
-      sites,
-      reportedSiteIdsToday,
-      devices,
-      formsPendingCount,
-      tasksToday,
-      penaltiesMonth,
-      workshops,
-      workshopMembers,
-      workshopReportsToday,
-      workshopAttendedLinesToday,
-      warnings,
-    });
+      ...computeDashboardHistory({
+        today,
+        employees,
+        logs,
+        weeklySchedules,
+        dayStatuses,
+        storedOvertime,
+        leaveOverrides,
+      }),
+    };
   });

@@ -457,3 +457,8 @@ Electronic forms register, filters, status timeline and three print layouts insp
 - لوحة المشروع وExcel وكشف A4 تعتمد آخر مبلغ تخطيط مثبّت لليوم دون إعادة تسعير. تعرض الأيام المعتمدة من البصمة فقط خارج الإجمالي، مع بيان المواد غير المسعرة. لا تغيير للرواتب أو القيود. شغّل check_rostered_finance.sql، وعند READY فقط ترحيل 20261230200000_rostered_finance.sql ثم تحقق من APPLIED. لا تطبيق إنتاجي.
 - مرّت 14 حالة للمطابقة والمالية والمواد والتنفيذ. اختبر PGlite محرك القرار الأصلي مع مصدر جرد وأدوار بديلة وفحص READY ثم APPLIED ومنع التكرار والتراجع عن فشل الاعتماد وحفظ المبلغ السابق بعد الإعادة. Chromium ببيانات تركيبية للمكوّنين اختبر المطابقة ومعاينة الطباعة وExcel وفحص عرض 375. ظهرت التواقيع وحدها أولاً فجمعت مع المرجع وجرى فحص 24 يوماً بصفحتين A4. لم تختبر حسابات حية أو سباق بجلسات فعلية أو طابعة.
 - بعد جلب 66bdb00 لم تتداخل ملفات المنطق؛ تعارض توقيت الترحيل مع الشداون فاستُخدم توقيت لاحق. نجح فحص الفرق وESLint وTypeScript بتهيئة .review المعزولة.
+
+## Dashboard and notification center
+- Daily punches and applicable schedules load separately from seven-day attendance and monthly overtime, with identical role checks. Cached Baghdad formatters. Synthetic 7,500-punch full summary 1578 → 160 ms locally, not live network latency.
+- Bell supports swipe, individual and bulk hide, undo, additional cards and a scoped count. Dismissals are per account/device/Baghdad day and alert version. No business records changed.
+- 18 focused tests passed including split-summary parity. TypeScript (.review config), targeted ESLint and isolated Chromium component checks at 375/1366 with mocked services passed. No production run or SQL.

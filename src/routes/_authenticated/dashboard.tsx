@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
-import { getExecutiveDashboard } from "@/lib/dashboard.functions";
+import { todayInBaghdad } from "@/lib/date-time";
+import { getExecutiveDashboard, getDashboardHistory } from "@/lib/dashboard.functions";
 import { direction, ui } from "@/lib/ui-language";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
@@ -34,16 +35,27 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 const refreshInterval = 120_000;
 
 function Dashboard() {
-  const { isAdmin, isCompanyManager, permissionsLoading } = useAuth();
+  const { user, isAdmin, isCompanyManager, permissionsLoading } = useAuth();
   const canView = isAdmin || isCompanyManager;
   const fetchDashboard = useServerFn(getExecutiveDashboard);
 
+  const day = todayInBaghdad();
+  const fetchHistory = useServerFn(getDashboardHistory);
   const dashboardQuery = useQuery({
-    queryKey: ["executive-dashboard", "summary"],
+    queryKey: ["executive-dashboard", "summary", user?.id, day],
     queryFn: () => fetchDashboard(),
     enabled: canView,
     staleTime: 60_000,
     refetchInterval: refreshInterval,
+  });
+
+  const history = useQuery({
+    queryKey: ["executive-dashboard", "history", user?.id, dashboardQuery.data?.today],
+    queryFn: () => fetchHistory(),
+    enabled: canView && !!dashboardQuery.data,
+    staleTime: 60_000,
+    refetchInterval: refreshInterval,
+    retry: 1,
   });
 
   if (permissionsLoading || (canView && dashboardQuery.isLoading)) {
@@ -106,7 +118,8 @@ function Dashboard() {
     );
   }
 
-  const summary = dashboardQuery.data;
+  const ready = history.data?.today === dashboardQuery.data.today;
+  const summary = ready ? { ...dashboardQuery.data, ...history.data } : dashboardQuery.data;
 
   return (
     <div dir={direction()} className="space-y-4">
@@ -122,10 +135,22 @@ function Dashboard() {
         </Card>
       )}
 
+      {history.isError && (
+        <div role="alert" className="text-sm text-destructive">
+          {ui("تعذر تحديث اتجاه الحضور والإضافي الشهري")}{" "}
+          <Button variant="outline" onClick={() => void history.refetch()}>
+            {ui("إعادة المحاولة")}
+          </Button>
+        </div>
+      )}
       <OperationsOverview
+        historyMessage={ready ? undefined : history.isError ? ui("غير متاح") : ui("جارٍ التحميل…")}
         summary={summary}
-        refresh={() => void dashboardQuery.refetch()}
-        fetching={dashboardQuery.isFetching}
+        refresh={() => {
+          void dashboardQuery.refetch();
+          void history.refetch();
+        }}
+        fetching={dashboardQuery.isFetching || history.isFetching}
       />
     </div>
   );

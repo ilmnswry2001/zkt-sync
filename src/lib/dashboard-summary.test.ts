@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  buildDashboardWindow,
+  buildDashboardWindow, computeDashboardHistory,
   computeExecutiveDashboardSummary,
   type DashboardEmployeeRow,
 } from "./dashboard-summary.ts";
@@ -56,7 +56,7 @@ test("computeExecutiveDashboardSummary aggregates attendance, trend across month
   ];
 
   const nowMs = Date.parse("2026-10-03T18:00:00+03:00");
-  const summary = computeExecutiveDashboardSummary({
+  const input: Parameters<typeof computeExecutiveDashboardSummary>[0] = {
     today: "2026-10-03",
     nowMs,
     employees,
@@ -100,7 +100,10 @@ test("computeExecutiveDashboardSummary aggregates attendance, trend across month
     workshopMembers: [{ workshop_id: "w1" }, { workshop_id: "w1" }, { workshop_id: "w2" }],
     workshopReportsToday: [{ id: "r1", workshop_id: "w1" }],
     workshopAttendedLinesToday: [{ report_id: "r1" }, { report_id: "r1" }],
-  });
+  };
+  const summary = computeExecutiveDashboardSummary(input);
+  const daily = computeExecutiveDashboardSummary({...input, deferHistory:true, logs:input.logs.filter(log=>log.verify_time.startsWith(input.today)),dayStatuses:[],leaveOverrides:[],storedOvertime:[]});
+  assert.deepEqual({...daily,...computeDashboardHistory(input)},summary);
 
   assert.equal(summary.workforce.totalActive, 2);
   assert.equal(summary.workforce.monthlyCount, 1);

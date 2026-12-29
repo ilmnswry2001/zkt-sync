@@ -1,12 +1,30 @@
 export const COMPANY_TIME_ZONE = "Asia/Baghdad";
 
-function dateParts(date: Date, timeZone = COMPANY_TIME_ZONE) {
-  const parts = new Intl.DateTimeFormat("en-US", {
+const dayFormatter = (timeZone: string) =>
+  new Intl.DateTimeFormat("en-US", {
     timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).formatToParts(date);
+  });
+const clockFormatter = (timeZone: string) =>
+  new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  });
+const companyDay = dayFormatter(COMPANY_TIME_ZONE);
+const companyClock = clockFormatter(COMPANY_TIME_ZONE);
+
+function dateParts(date: Date, timeZone = COMPANY_TIME_ZONE) {
+  const parts = (
+    timeZone === COMPANY_TIME_ZONE ? companyDay : dayFormatter(timeZone)
+  ).formatToParts(date);
   return Object.fromEntries(parts.map((part) => [part.type, part.value]));
 }
 
@@ -48,25 +66,27 @@ export function instantAtTimeInTimeZone(date: string, time: string, timeZone = C
   if (!match || Number(match[1]) > 23 || Number(match[2]) > 59 || Number(match[3] ?? 0) > 59) {
     throw new Error("وقت غير صالح");
   }
-  const localAsUtc = Date.UTC(year, month - 1, day, Number(match[1]), Number(match[2]), Number(match[3] ?? 0));
+  const localAsUtc = Date.UTC(
+    year,
+    month - 1,
+    day,
+    Number(match[1]),
+    Number(match[2]),
+    Number(match[3] ?? 0),
+  );
   let guess = localAsUtc;
-  const formatter = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  });
+  const formatter = timeZone === COMPANY_TIME_ZONE ? companyClock : clockFormatter(timeZone);
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const parts = Object.fromEntries(
       formatter.formatToParts(new Date(guess)).map((part) => [part.type, part.value]),
     );
     const renderedAsUtc = Date.UTC(
-      Number(parts.year), Number(parts.month) - 1, Number(parts.day),
-      Number(parts.hour), Number(parts.minute), Number(parts.second),
+      Number(parts.year),
+      Number(parts.month) - 1,
+      Number(parts.day),
+      Number(parts.hour),
+      Number(parts.minute),
+      Number(parts.second),
     );
     guess = localAsUtc - (renderedAsUtc - guess);
   }

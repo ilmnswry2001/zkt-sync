@@ -210,39 +210,17 @@ function groupBy<T, K>(items: T[], getKey: (item: T) => K) {
   return map;
 }
 
-export function computeExecutiveDashboardSummary(input: {
+export function computeDashboardHistory(input: {
   today: string;
-  nowMs: number;
-  employees: DashboardEmployeeRow[];
-  wageRates: WageRateCostRow[];
+  employees: Pick<DashboardEmployeeRow, "id" | "employee_no" | "status" | "pay_type" | "salary_type" | "position" | "shifts">[];
   logs: DashboardLogRow[];
   dayStatuses: DashboardDayOverride[];
   leaveOverrides: DashboardDayOverride[];
   weeklySchedules: WeeklyShiftSchedule[];
   storedOvertime: AttendanceDailyOvertime[];
-  suspiciousAttemptsToday: number;
-  sites: DashboardSiteRow[];
-  reportedSiteIdsToday: string[];
-  devices: DashboardDeviceRow[];
-  formsPendingCount: number;
-  tasksToday: { total: number; completed: number };
-  penaltiesMonth: DashboardPenaltyRow[];
-  workshops: { id: string; name: string }[];
-  workshopMembers: { workshop_id: string }[];
-  workshopReportsToday: { id: string; workshop_id: string }[];
-  workshopAttendedLinesToday: { report_id: string }[];
-  warnings?: string[];
-}): ExecutiveDashboardSummary {
+}) {
   const window = buildDashboardWindow(input.today);
-  const wageMap = createWageRateTitleMap(input.wageRates);
-
   const activeEmployees = input.employees.filter((employee) => employee.status === "active");
-  const monthlyCount = activeEmployees.filter((employee) => employee.pay_type !== "daily").length;
-  const dailyCount = activeEmployees.length - monthlyCount;
-  const monthlySiteCost = activeEmployees
-    .filter((employee) => employee.site_id)
-    .reduce((sum, employee) => sum + getEmployeeSiteCost(employee, wageMap).monthly, 0);
-
   const logsByEmployeeNo = groupBy(input.logs, (log) => log.employee_no);
   const overridesByEmployeeId = groupBy(
     [...input.dayStatuses, ...input.leaveOverrides],
@@ -250,70 +228,6 @@ export function computeExecutiveDashboardSummary(input: {
   );
   const schedulesByEmployeeId = groupBy(input.weeklySchedules, (item) => item.employee_id);
   const storedOvertimeByEmployeeId = groupBy(input.storedOvertime, (item) => item.employee_id);
-
-  // Today's attendance breakdown (active employees only, matching getDailyReport filter)
-  const todayStartMs = Date.parse(window.todayStart);
-  const todayEndMs = Date.parse(window.todayEnd);
-  const todayLogs = input.logs.filter((log) => {
-    const ms = Date.parse(log.verify_time);
-    return ms >= todayStartMs && ms < todayEndMs;
-  });
-  const todayLogsByPin = groupBy(todayLogs, (log) => log.employee_no);
-  const todayWeekday = new Date(`${input.today}T00:00:00Z`).getUTCDay();
-
-  let presentToday = 0;
-  let absentToday = 0;
-  let incompleteToday = 0;
-  let lateToday = 0;
-
-  for (const employee of activeEmployees) {
-    const empLogs = todayLogsByPin.get(employee.employee_no) ?? [];
-    const weekly = (schedulesByEmployeeId.get(employee.id) ?? [])
-      .filter(
-        (item) =>
-          item.weekday === todayWeekday &&
-          item.effective_from <= input.today &&
-          (item.effective_until == null || item.effective_until >= input.today),
-      )
-      .sort((a, b) => b.effective_from.localeCompare(a.effective_from))[0];
-    const shift = weekly ?? employee.shifts;
-    const summary = summarizeAttendancePunches(
-      empLogs,
-      shift?.end_time,
-      shift?.grace_minutes ?? 0,
-    );
-    if (summary.complete) {
-      presentToday++;
-    } else if (summary.has_punch) {
-      incompleteToday++;
-    } else {
-      absentToday++;
-    }
-    if (
-      summary.check_in &&
-      shift?.start_time &&
-      isLateArrival(
-        input.today,
-        summary.check_in,
-        shift.start_time,
-        shift.end_time,
-        shift.grace_minutes ?? 0,
-      )
-    ) {
-      lateToday++;
-    }
-  }
-
-  const sourceCounts = { device: 0, mobile_self: 0, zk_agent: 0, manual: 0 };
-  let suspiciousTodayLogs = 0;
-  for (const log of todayLogs) {
-    if (log.is_suspicious) suspiciousTodayLogs++;
-    if (log.source === "mobile_self") sourceCounts.mobile_self++;
-    else if (log.source === "zk_agent" || log.source === "zkteco_auto_agent") sourceCounts.zk_agent++;
-    else if (log.source === "manual") sourceCounts.manual++;
-    else sourceCounts.device++;
-  }
-
   // 7-day trend across active employees
   const trendPresent = new Array<number>(window.trendDates.length).fill(0);
   const trendHasData = new Array<boolean>(window.trendDates.length).fill(false);
@@ -384,6 +298,111 @@ export function computeExecutiveDashboardSummary(input: {
     overtimeThisMonth += empOvertime;
   }
   overtimeThisMonth = Math.round(overtimeThisMonth * 100) / 100;
+  return { trend, overtimeThisMonth };
+}
+
+export function computeExecutiveDashboardSummary(input: {
+  today: string;
+  nowMs: number;
+  employees: DashboardEmployeeRow[];
+  wageRates: WageRateCostRow[];
+  logs: DashboardLogRow[];
+  dayStatuses: DashboardDayOverride[];
+  leaveOverrides: DashboardDayOverride[];
+  weeklySchedules: WeeklyShiftSchedule[];
+  storedOvertime: AttendanceDailyOvertime[];
+  suspiciousAttemptsToday: number;
+  sites: DashboardSiteRow[];
+  reportedSiteIdsToday: string[];
+  devices: DashboardDeviceRow[];
+  formsPendingCount: number;
+  tasksToday: { total: number; completed: number };
+  penaltiesMonth: DashboardPenaltyRow[];
+  workshops: { id: string; name: string }[];
+  workshopMembers: { workshop_id: string }[];
+  workshopReportsToday: { id: string; workshop_id: string }[];
+  workshopAttendedLinesToday: { report_id: string }[];
+  warnings?: string[];
+  deferHistory?: boolean;
+}): ExecutiveDashboardSummary {
+  const window = buildDashboardWindow(input.today);
+  const wageMap = createWageRateTitleMap(input.wageRates);
+
+  const activeEmployees = input.employees.filter((employee) => employee.status === "active");
+  const monthlyCount = activeEmployees.filter((employee) => employee.pay_type !== "daily").length;
+  const dailyCount = activeEmployees.length - monthlyCount;
+  const monthlySiteCost = activeEmployees
+    .filter((employee) => employee.site_id)
+    .reduce((sum, employee) => sum + getEmployeeSiteCost(employee, wageMap).monthly, 0);
+
+  const schedulesByEmployeeId = groupBy(input.weeklySchedules, (item) => item.employee_id);
+
+  // Today's attendance breakdown (active employees only, matching getDailyReport filter)
+  const todayStartMs = Date.parse(window.todayStart);
+  const todayEndMs = Date.parse(window.todayEnd);
+  const todayLogs = input.logs.filter((log) => {
+    const ms = Date.parse(log.verify_time);
+    return ms >= todayStartMs && ms < todayEndMs;
+  });
+  const todayLogsByPin = groupBy(todayLogs, (log) => log.employee_no);
+  const todayWeekday = new Date(`${input.today}T00:00:00Z`).getUTCDay();
+
+  let presentToday = 0;
+  let absentToday = 0;
+  let incompleteToday = 0;
+  let lateToday = 0;
+
+  for (const employee of activeEmployees) {
+    const empLogs = todayLogsByPin.get(employee.employee_no) ?? [];
+    const weekly = (schedulesByEmployeeId.get(employee.id) ?? [])
+      .filter(
+        (item) =>
+          item.weekday === todayWeekday &&
+          item.effective_from <= input.today &&
+          (item.effective_until == null || item.effective_until >= input.today),
+      )
+      .sort((a, b) => b.effective_from.localeCompare(a.effective_from))[0];
+    const shift = weekly ?? employee.shifts;
+    const summary = summarizeAttendancePunches(
+      empLogs,
+      shift?.end_time,
+      shift?.grace_minutes ?? 0,
+    );
+    if (summary.complete) {
+      presentToday++;
+    } else if (summary.has_punch) {
+      incompleteToday++;
+    } else {
+      absentToday++;
+    }
+    if (
+      summary.check_in &&
+      shift?.start_time &&
+      isLateArrival(
+        input.today,
+        summary.check_in,
+        shift.start_time,
+        shift.end_time,
+        shift.grace_minutes ?? 0,
+      )
+    ) {
+      lateToday++;
+    }
+  }
+
+  const sourceCounts = { device: 0, mobile_self: 0, zk_agent: 0, manual: 0 };
+  let suspiciousTodayLogs = 0;
+  for (const log of todayLogs) {
+    if (log.is_suspicious) suspiciousTodayLogs++;
+    if (log.source === "mobile_self") sourceCounts.mobile_self++;
+    else if (log.source === "zk_agent" || log.source === "zkteco_auto_agent") sourceCounts.zk_agent++;
+    else if (log.source === "manual") sourceCounts.manual++;
+    else sourceCounts.device++;
+  }
+
+  const { trend, overtimeThisMonth } = input.deferHistory
+    ? { trend: [], overtimeThisMonth: 0 }
+    : computeDashboardHistory(input);
 
   // Sites summary
   const activeSites = input.sites.filter((site) => site.status === "active");
