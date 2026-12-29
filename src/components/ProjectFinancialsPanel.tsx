@@ -1,3 +1,4 @@
+import {FinancialClose} from "./FinancialClose";
 import { direction, localizedDateFormat, localizedNumberFormat, ui } from "@/lib/ui-language";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -41,6 +42,7 @@ const time = localizedDateFormat({
   timeStyle: "medium",
 });
 const statusStyles: Record<string, { title: string; tone: MetricTone }> = {
+  review:{title:"يحتاج مراجعة",tone:"warning"},
   unbudgeted: { title: "موازنة غير محددة", tone: "info" },
   safe: { title: "ضمن الموازنة", tone: "success" },
   warning: { title: "تحذير موازنة", tone: "warning" },
@@ -51,13 +53,9 @@ const pageSize = 20;
 export function ProjectFinancialsPanel({
   project,
   end,
-  wages,
-  refreshWages,
 }: {
   project: { id: string; name: string; ctr_code: string };
   end: string;
-  wages: Parameters<typeof calculateProjectFinancials>[1];
-  refreshWages: () => Promise<boolean>;
 }) {
   const queryClient = useQueryClient();
   const [period, setPeriod] = useState("day");
@@ -113,23 +111,23 @@ export function ProjectFinancialsPanel({
           syncedAt: snapshot.syncedAt,
           unpriced: snapshot.materials.cumulative_unpriced,
         },
-        calculateProjectFinancials(snapshot, wages),
+        calculateProjectFinancials(snapshot),
         issues,
       );
     },
     onError: (error) => toast.error(ui(formatErrorMessage(error, "تعذر تصدير كشف التكلفة"))),
   });
   const refresh = async () => {
-    const [costs, rates, movements] = await Promise.all([
+    const [costs, movements] = await Promise.all([
       summary.refetch(),
-      refreshWages(),
+
       tab === "materials" ? details.refetch() : undefined,
     ]);
-    if (costs.isSuccess && rates && (!movements || movements.isSuccess))
+    if (costs.isSuccess && (!movements || movements.isSuccess))
       toast.success(ui("تم تحديث التكلفة المالية"));
   };
   const snapshot = summary.data;
-  const finance = snapshot && calculateProjectFinancials(snapshot, wages);
+  const finance = snapshot && calculateProjectFinancials(snapshot);
   const materialRows = calculateSiteMaterialCosts((details.data ?? []).slice(0, pageSize)).items;
   const usage = finance?.budget ? finance.cumulativeActual / finance.budget : null;
 
@@ -215,7 +213,7 @@ export function ProjectFinancialsPanel({
               />
               <MetricCard
                 title={ui("العمالة المعتمدة للفترة")}
-                value={money.format(finance.labor)}
+                value={snapshot.approvedReports?money.format(finance.labor):"لا اعتماد"}
                 icon={Users}
                 tone="info"
               />
@@ -226,7 +224,7 @@ export function ProjectFinancialsPanel({
                 tone="info"
               />
               <MetricCard
-                title={ui("التكلفة الفعلية للفترة")}
+                title={ui("إجمالي البنود المحتسبة")}
                 value={money.format(finance.actual)}
                 icon={Coins}
                 tone={statusStyles[finance.status].tone}
@@ -237,6 +235,7 @@ export function ProjectFinancialsPanel({
                 }
               />
             </div>
+            <FinancialClose snapshot={snapshot} project={project} from={from} end={end}/>
             {snapshot.materials.cumulative_unpriced > 0 && (
               <p
                 role="status"
@@ -246,7 +245,7 @@ export function ProjectFinancialsPanel({
             <Tabs dir={direction()} value={tab} onValueChange={setTab}>
               <TabsList className="grid h-auto w-full grid-cols-3">
                 <TabsTrigger className="whitespace-normal" value="summary">{ui("الملخص والموازنة")}</TabsTrigger>
-                <TabsTrigger className="whitespace-normal" value="crew">{ui("كادر البصمة المعتمد")}</TabsTrigger>
+                <TabsTrigger className="whitespace-normal" value="crew">{ui("الأجور المثبتة")}</TabsTrigger>
                 <TabsTrigger className="whitespace-normal" value="materials">{ui("المواد والمستهلكات")}</TabsTrigger>
               </TabsList>
               <TabsContent value="summary" className="space-y-4 rounded-xl border p-4">
@@ -294,7 +293,7 @@ export function ProjectFinancialsPanel({
                   );
                 })}
                 <p className="text-xs leading-6 text-muted-foreground">{ui("الأشرطة تقيس نسبة كل بند إلى")}{" "}
-                  {finance.budget ? ui("موازنة العقد") : ui("التكلفة التراكمية")}{ui(". التسعير يعتمد أجور التخصصات وأسعار الوحدات الحالية.")}</p>
+                  {finance.budget ? ui("موازنة العقد") : ui("التكلفة التراكمية")}{ui(". أجور الأفراد مثبتة وقت اعتماد التخطيط. المواد من حركات الصرف المسعّرة.")}</p>
                 {snapshot.canEditBudget &&
                   (budgetInput === null ? (
                     <Button
@@ -366,12 +365,12 @@ export function ProjectFinancialsPanel({
                     </TableHeader>
                     <TableBody>
                       {finance.crew.map((item) => (
-                        <TableRow key={item.name}>
+                        <TableRow key={item.name+":"+item.dailyRate}>
                           <TableCell>{item.name}</TableCell>
                           <TableCell>{numbers.format(item.count)}</TableCell>
                           <TableCell>
                             {money.format(item.dailyRate)}{" "}
-                            {item.usedDefault && <Badge variant="outline">{ui("افتراضي")}</Badge>}
+
                           </TableCell>
                           <TableCell>{money.format(item.cost)}</TableCell>
                         </TableRow>
@@ -382,7 +381,7 @@ export function ProjectFinancialsPanel({
                   <p className="p-4 text-sm text-muted-foreground">
                     {snapshot.approvedReports
                       ? ui("لا يوجد كادر حاضر في التقارير المعتمدة للفترة.")
-                      : ui("لا توجد تقارير بصمة معتمدة للفترة.")}
+                      : ui("لا توجد قرارات تخطيط معتمدة للفترة.")}
                   </p>
                 )}
               </TabsContent>

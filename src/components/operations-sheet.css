@@ -344,3 +344,11 @@
 }
 
 .ops-paper .sheet-ref {display:flex;gap:3mm;justify-content:space-between;align-items:center;overflow-wrap:anywhere;background:#edf4f7;color:#13364a;border-inline-start:1.2mm solid #15847d;padding:1.2mm 2mm;margin-bottom:1mm;font-size:9pt;white-space:normal}
+
+.ops-paper .close-band{display:flex;flex-wrap:wrap;gap:3mm;justify-content:space-between;align-items:center;color:white;background:#103649;border-inline-start:2mm solid #10a196;font-size:11pt;padding:3mm 4mm;margin-block:3mm;break-inside:avoid;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.ops-paper .close-band strong{font:700 17pt Arial;letter-spacing:.4px}
+.ops-paper .register td{font-variant-numeric:tabular-nums}
+
+.ops-paper .close-sign{break-inside:avoid;page-break-inside:avoid;margin-top:3mm}
+.ops-paper .close-ref{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2mm;padding:2mm;border-block:1px solid #64828d;color:#103649;font-weight:bold;background:#edf4f7}
+.ops-paper .close-sign .endorse{margin-top:0}

@@ -7,7 +7,7 @@ type Scope = { p_site_id: string; p_start: string | null; p_end: string };
 
 export async function readProjectFinancials(scope: Scope, signal: AbortSignal) {
   const { data, error } = await supabase
-    .rpc("read_project_financials" as never, scope as never)
+    .rpc("read_approved_project_financials" as never, scope as never)
     .abortSignal(signal);
   if (error) throw error;
   return data as FinancialSnapshot;

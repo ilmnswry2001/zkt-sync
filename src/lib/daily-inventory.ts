@@ -15,6 +15,7 @@ export interface InventoryRow {
   overrun: boolean | null;
 }
 export interface InventoryLine {
+  cid?:string;
   specialty: string;
   on_site: number | null;
   workshop: number | null;
@@ -71,7 +72,9 @@ type Results = {
   };
   daily_inventory_board: { counts: Record<Filter, number>; total: number; rows: InventoryRow[] };
   daily_inventory_detail: InventoryDetail;
-  decide_daily_inventory: number;
+  decide_rostered_inventory: number;
+  inventory_candidate_numbers: {specialty:string|null;number:string}[];
+  approved_project_labor:{site:string;decision:string;final:string|null;verified:boolean;amount:number;items:{name:string;count:number;dailyRate:number;planned:number|null;cost:number}[]}[];
   daily_inventory_materials: {
     item_id: string;
     item_name: string;

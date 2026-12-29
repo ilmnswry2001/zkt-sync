@@ -75,8 +75,13 @@ export async function downloadProjectFinancials(
     }).format(new Date(scope.syncedAt)),
   ]);
 
+  summary.addRow(["سلامة الإجمالي",financials.incomplete?"يحتاج مراجعة":"لا نواقص مسجلة"]);
+  const approvals=addSheet("قرارات التخطيط",["يوم العمل","القرار","المبلغ د.ع","الهوية","المصدر"],[19,18,24,26,24]);
+  for(const d of financials.days) approvals.addRow([d.day,d.id,d.amount,d.verified?"مطابقة":"اعتماد قديم",d.changed?"تغيّر التقرير":"محفوظ"]);
+  const review=addSheet("خارج الإجمالي",["يوم العمل","المصدر","الحالة"],[20,30,35]);
+  for(const d of financials.pending) review.addRow([d.day,d.biometric?"بصمة فقط":"تقرير موقع","بانتظار اعتماد التخطيط"]);
   const crew = addSheet(
-    "البصمة المعتمدة",
+    "الأجور المثبتة",
     ["التخصص", "أيام عمل الأفراد", "الأجر اليومي", "الإجمالي"],
     [32, 26, 24, 24],
   );
