@@ -64,10 +64,10 @@ const formatShortDay = (date: string) =>
 type Props = {
   summary: ExecutiveDashboardSummary;
   refresh: () => void;
-  fetching: boolean;
+  fetching: boolean; historyMessage?: string;
 };
 
-export function OperationsOverview({ summary, refresh, fetching }: Props) {
+export function OperationsOverview({ summary, refresh, fetching, historyMessage }: Props) {
   const { canAccessSection } = useAuth();
   const [selectedDay, setSelectedDay] = useState<string>("");
   const [workshopQuery, setWorkshopQuery] = useState("");
@@ -284,7 +284,7 @@ export function OperationsOverview({ summary, refresh, fetching }: Props) {
               <p>
                 {ui("إضافي الشهر: ")}
                 <span className="font-semibold text-foreground tabular-nums">
-                  {summary.overtimeThisMonth.toLocaleString(displayLocale())} {ui("ساعة")}
+                  {historyMessage ?? <>{summary.overtimeThisMonth.toLocaleString(displayLocale())} {ui("ساعة")}</>}
                 </span>
               </p>
               <p>
@@ -377,7 +377,7 @@ export function OperationsOverview({ summary, refresh, fetching }: Props) {
                 </div>
               ) : (
                 <div className="flex h-48 items-center justify-center rounded-xl border border-dashed text-sm text-muted-foreground">
-                  {fetching ? ui("جارٍ تحميل الحضور…") : ui("لا توجد بيانات حضور مسجلة خلال آخر 7 أيام.")}
+                  {historyMessage ?? (fetching ? ui("جارٍ تحميل الحضور…") : ui("لا توجد بيانات حضور مسجلة خلال آخر 7 أيام."))}
                 </div>
               )}
 
@@ -610,10 +610,7 @@ export function OperationsOverview({ summary, refresh, fetching }: Props) {
                         <CalendarClock className="h-4 w-4 text-primary" />
                       </div>
                       <p className="mt-2 text-2xl font-bold tabular-nums">
-                        {summary.overtimeThisMonth.toLocaleString(displayLocale())}{" "}
-                        <span className="text-sm font-medium text-muted-foreground">
-                          {ui("ساعة")}
-                        </span>
+                        {historyMessage ?? <>{summary.overtimeThisMonth.toLocaleString(displayLocale())} {ui("ساعة")}</>}
                       </p>
                       {canAccessSection("/monthly") && (
                         <Link

@@ -108,9 +108,13 @@ async function fetchOperationalAlerts(
   });
 }
 
-export const getOperationalAlerts = createServerFn({ method: "GET" })
+export const getOperationalAlerts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context: { supabase, userId } }) => {
+  .inputValidator((input: { take: number }) => {
+    if (!Number.isSafeInteger(input.take) || input.take < 1) throw new Error("Invalid page");
+    return input;
+  })
+  .handler(async ({ data, context: { supabase, userId } }) => {
     const [roles, ceo] = await Promise.all([
       supabase.from("user_roles").select("role").eq("user_id", userId),
       supabase.from("form_role_assignments").select("role").eq("role", "ceo").eq("user_id", userId),
@@ -120,12 +124,21 @@ export const getOperationalAlerts = createServerFn({ method: "GET" })
     const global =
       ceo.data.length > 0 || roles.data.some(({ role }) => role === "admin" || role === "hr");
     if (!global && !roles.data.some(({ role }) => role === "department_manager"))
-      return { count: 0, recent: [] };
+      return { index: [], recent: [] };
     const alerts = await fetchOperationalAlerts(
       supabase,
       dateKeyInTimeZone(new Date()),
       userId,
       !global,
     );
-    return { count: alerts.length, recent: alerts.slice(0, 6) };
+    // A compact version per alert keeps the badge accurate even beyond the visible cards.
+    const index = alerts.map(({ id, severity, date, detail, href }) => {
+      let version = 0;
+      for (const ch of detail) version = (Math.imul(version, 31) + ch.codePointAt(0)!) | 0;
+      return { key: [id, severity, date, version].join("|"), href };
+    });
+    return {
+      index,
+      recent: alerts.slice(0, data.take).map((alert, i) => ({ ...alert, key: index[i].key })),
+    };
   });

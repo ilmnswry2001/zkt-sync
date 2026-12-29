@@ -42,7 +42,6 @@ import {
   CalendarCheck2,
   Moon,
   Sun,
-  Bell,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -59,8 +58,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { useOperationalAlerts } from "@/hooks/use-operational-alerts";
+import { NotificationCenter } from "@/components/NotificationCenter";
 import { supabase } from "@/integrations/supabase/client";
 import { NavigationCustomizer } from "@/components/NavigationCustomizer";
 import {
@@ -219,8 +217,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       return data === true;
     },
   });
-  const operationalAlertsQuery = useOperationalAlerts();
-  const [alertsOpen, setAlertsOpen] = useState(false);
+
   const [hasLinkedEmployee, setHasLinkedEmployee] = useState<boolean>();
   useEffect(() => {
     let current = true;
@@ -261,10 +258,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     }))));
   const blocked = !checkingScope && !isOwner && allowedSections !== null && pathname !== "/profile" &&
     !visibleNav.some(item => matchesPage(item.to, pathname));
-  const operationalAlerts = (operationalAlertsQuery.data?.recent ?? []).filter(alert =>
-    !allowedSections || visibleNav.some(item => matchesPage(item.to, alert.href.split("?")[0])),
-  );
-  const alertCount = allowedSections ? operationalAlerts.length : operationalAlertsQuery.data?.count ?? 0;
+
   const firstPage = visibleNav[0]?.to;
   const chatUnread = useChatSignals(
     visibleNav.some(item => item.to === "/quick-chat") ? user?.id ?? "" : "",
@@ -906,56 +900,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 </DropdownMenuContent>
               </DropdownMenu>
               {canViewOperationalAlerts && (
-                <Popover open={alertsOpen} onOpenChange={setAlertsOpen}>
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className="relative h-9 w-9 rounded-xl"
-                      aria-label={(ui("مركز التنبيهات: ") + (alertCount) + ui(" تنبيه"))}
-                      title={ui("مركز التنبيهات")}
-                    >
-                      <Bell className="h-4 w-4" />
-                      {alertCount > 0 && (
-                        <span className="absolute -left-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">
-                          {alertCount > 99 ? "99+" : alertCount}
-                        </span>
-                      )}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent
-                    dir={dir}
-                    align="end"
-                    className="w-[min(22rem,calc(100vw-2rem))] p-0"
-                  >
-                    <div className="border-b px-4 py-3">
-                      <p className="text-sm font-bold">{ui("التنبيهات التشغيلية")}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {alertCount}{ui(" تنبيه حالي")}</p>
-                    </div>
-                    <div className="max-h-[min(65vh,28rem)] overflow-y-auto p-2">
-                      {operationalAlertsQuery.isLoading ? (
-                        <p className="p-3 text-sm text-muted-foreground">{ui("جارٍ فحص المؤشرات...")}</p>
-                      ) : operationalAlertsQuery.error ? (
-                        <p className="p-3 text-sm text-destructive">{ui("تعذر تحميل التنبيهات.")}</p>
-                      ) : alertCount ? (
-                        operationalAlerts.slice(0, 6).map((alert) => (
-                          <Link
-                            key={alert.id}
-                            to={alert.href as any}
-                            onClick={() => setAlertsOpen(false)}
-                            className="block rounded-md border-r-4 border-r-amber-500 px-3 py-2.5 hover:bg-muted/60"
-                          >
-                            <p className="text-xs font-semibold">{alert.title}</p>
-                            <p className="mt-1 text-[11px] text-muted-foreground">{alert.detail}</p>
-                          </Link>
-                        ))
-                      ) : (
-                        <p className="p-3 text-sm text-muted-foreground">{ui("لا توجد تنبيهات حالية.")}</p>
-                      )}
-                    </div>
-                  </PopoverContent>
-                </Popover>
+                <NotificationCenter key={user?.id} userId={user?.id ?? ""} dir={dir} allowed={href=>!allowedSections || visibleNav.some(item=>matchesPage(item.to,href.split("?")[0]))} />
               )}
             </div>
           </header>
