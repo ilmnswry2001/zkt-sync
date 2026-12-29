@@ -443,3 +443,7 @@ Electronic forms register, filters, status timeline and three print layouts insp
 
 ## Shutdown shift column
 - Replaced row overtime with approved or detected shift in the shared UI/print/Excel fields. Preserved totals. TypeScript, isolated print markup and diff checks passed.
+
+## الجرد اليومي للورش | سجل وتقارير اليوم
+- أعدت طباعة التقرير من DailyWorkshopInventory وقالب الورش والملخص في operational-report-markup إلى ما قبل 03f3bcc دون الشعار. بقيت الخطط وتقارير المواقع مستقلة.
+- نجح ESLint وفحص الفرق. اختبرت دالة الطباعة ببيانات وهمية في Chrome بعرض A4 لورشتين إحداهما بلا حضور، صفحتان دون الملخص وثلاث معه، بلا صور أو تجاوز أفقي. لم أختبر جلسة مصادقاً عليها.
