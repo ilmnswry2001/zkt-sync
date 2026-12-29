@@ -14,7 +14,7 @@ import {
 import { ChevronsUpDown, Check } from "lucide-react";
 import { normalizeStaffSearch } from "@/lib/planning-staff";
 
-import { workshopSiteLabel, type WorkshopSiteOption } from "@/lib/workshop-management";
+import { workshopDisplayRole, workshopSiteLabel, type WorkshopSiteOption } from "@/lib/workshop-management";
 
 export function WorkshopSitePicker({
   sites,
@@ -179,7 +179,7 @@ export function WorkshopRoster({
                 <td className="p-3">
                   <p className="font-medium">{row.employee?.full_name ?? ui("موظف غير متاح")}</p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {row.employee?.employee_no} · {row.role_label || ui("بدون تخصص")}
+                    {row.employee?.employee_no} · {workshopDisplayRole(row.role_label) || ui("بدون تخصص")}
                   </p>
                   {onTransfer && (
                     <Button

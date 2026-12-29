@@ -3,9 +3,18 @@ import assert from "node:assert/strict";
 import {
   matchWorkshopPunches,
   reorderWorkshopIds,
+  workshopDisplayRole,
   workshopPeriodDays,
   workshopSiteLabel,
 } from "./workshop-management.ts";
+
+test("shows one workshop role from the current position, membership or saved report", () => {
+  assert.equal(workshopDisplayRole("عامل", "عامل / مدني"), "عامل");
+  assert.equal(workshopDisplayRole("عامل / عامل / مدني"), "عامل");
+  assert.equal(workshopDisplayRole(" ", "مهندس مدني / مشرف", "قديم"), "مهندس مدني");
+  assert.equal(workshopDisplayRole(null, undefined, " / لحام / فني"), "لحام");
+  assert.equal(workshopDisplayRole(null, " / "), null);
+});
 
 test("marks matching employees across workshops, using employee numbers for older punches", () => {
   const member = (workshop_id: string, employee_id: string, employee_no: string) => ({

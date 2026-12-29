@@ -1,4 +1,5 @@
 import { direction, displayLocale, language, ui } from "@/lib/ui-language";
+import { workshopDisplayRole } from "@/lib/workshop-management";
 import { EmployeeDocumentsTab } from "@/components/EmployeeDocumentsTab";
 import { formatErrorMessage } from "@/lib/error-message";
 import { Link } from "@tanstack/react-router";
@@ -728,7 +729,7 @@ export function EmployeeProfileContent({
       <section className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4" dir={direction()}>
         <h3 className="flex items-center gap-2 font-semibold"><Wrench className="size-4"/>{ui("تنسيب الورش")}</h3>
         {assignment.isLoading ? ui("جارٍ تحميل التنسيب…") : assignment.isError ? ui("تعذر تحميل التنسيب") : assignment.data?.length ?
-          assignment.data.map(m=><Badge key={m.workshop_id} variant="secondary" className="whitespace-normal">{[m.daily_workshops.name,m.daily_workshops.specialty,m.role_label].filter(Boolean).join(" · ")}</Badge>) :
+          assignment.data.map(m=><Badge key={m.workshop_id} variant="secondary" className="whitespace-normal">{[m.daily_workshops.name, workshopDisplayRole(m.role_label, m.daily_workshops.specialty)].filter(Boolean).join(" · ")}</Badge>) :
           <Badge variant="outline">{ui("غير منسّب لأي ورشة")}</Badge>}
         {canAssignWorkshop && assignment.isSuccess && <>
           <Button variant="outline" onClick={()=>{setTargetWorkshop("keep");setWorkshopRole("");setAssignmentOpen(true);}}>{currentWorkshops?ui("تغيير الورشة"):ui("+ تنسيب إلى ورشة")}</Button>

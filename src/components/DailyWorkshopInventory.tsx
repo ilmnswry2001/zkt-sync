@@ -11,7 +11,7 @@ import { printReport } from "@/lib/report-print";
 import { workshopReportMarkup, workshopSummaryMarkup } from "@/lib/operational-report-markup";
 import { formatErrorMessage } from "@/lib/error-message";
 import { getDefaultWage } from "@/lib/wage-defaults";
-import { matchWorkshopPunches } from "@/lib/workshop-management";
+import { matchWorkshopPunches, workshopDisplayRole } from "@/lib/workshop-management";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -928,8 +928,7 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
       if (!workshop) return [];
       const current = printRoles.data.get(line.employee_id);
       const role = current?.memberships.get(workshop);
-      const label = [...new Set([current?.position, role].filter(Boolean))].join(" / ");
-      return [{ ...line, role_label: label || (role === undefined ? line.role_label : null) }];
+      return [{ ...line, role_label: workshopDisplayRole(current?.position, role, line.role_label) }];
     });
     const summary = includePrintSummary ? workshopSummaryMarkup(date, selectedLines) : "";
     const content = savedReports
@@ -1180,7 +1179,7 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
                         </div>
                       </div>
                       <Badge variant="secondary">
-                        {role_label?.trim() || employee!.position || ui("بدون صفة")}
+                        {workshopDisplayRole(employee!.position, role_label) || ui("بدون صفة")}
                       </Badge>
                     </label>
                   ))}
@@ -1282,7 +1281,7 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
                           <div className="min-w-0">
                             <p className="font-medium">{employee.full_name}</p>
                             <p className="text-xs text-muted-foreground">
-                              {employee.employee_no} · {employee.position || ui("بدون مسمى")}
+                              {employee.employee_no} · {workshopDisplayRole(employee.position) || ui("بدون مسمى")}
                             </p>
                             <p className="mt-1 text-xs text-muted-foreground">
                               {new Date(punch.verify_time).toLocaleTimeString(displayLocale(), {
@@ -1505,7 +1504,7 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
                         <p className="font-medium">{member.employee?.full_name}</p>
                         <p className="text-xs text-muted-foreground">
                           {member.employee?.employee_no} ·{" "}
-                          {member.role_label || member.employee?.position || ui("بدون صفة")}
+                          {workshopDisplayRole(member.employee?.position, member.role_label) || ui("بدون صفة")}
                         </p>
                       </div>
                       <Button
@@ -1668,7 +1667,7 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
                         const checkIn = checkInDetails(line);
                         return (
                           <div key={line.id} className="min-w-0 max-w-full rounded-lg border bg-muted/40 px-3 py-2 text-sm">
-                            <p className="break-words font-medium">{line.employee_name_snapshot} · {line.role_label || ui("بدون صفة")}</p>
+                            <p className="break-words font-medium">{line.employee_name_snapshot} · {workshopDisplayRole(line.role_label) || ui("بدون صفة")}</p>
                             {!detailsLoading && !detailsError && (
                               <p className="break-words text-xs text-muted-foreground">
                                 {checkIn ? <>{checkIn.deviceName} · <bdi>{checkIn.time}</bdi></> : ui("لا توجد بصمة دخول")}
@@ -1721,7 +1720,7 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
                       <div>
                         <p className="font-medium">{line.employee_name_snapshot}</p>
                         <p className="text-xs text-muted-foreground">
-                          {line.role_label || ui("بدون صفة")}
+                          {workshopDisplayRole(line.role_label) || ui("بدون صفة")}
                         </p>
                       </div>
                       <select

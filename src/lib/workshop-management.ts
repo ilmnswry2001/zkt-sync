@@ -1,3 +1,12 @@
+/** Display only. Keep the complete stored role for wage lookups and editing. */
+export function workshopDisplayRole(...sources: (string | null | undefined)[]): string | null {
+  for (const source of sources) {
+    const role = source?.split("/").map(part => part.trim()).find(Boolean);
+    if (role) return role;
+  }
+  return null;
+}
+
 /** Move a workshop without losing entries hidden by a site/search filter. */
 export function reorderWorkshopIds(
   ids: readonly string[],

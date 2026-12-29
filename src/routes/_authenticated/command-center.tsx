@@ -1,4 +1,5 @@
 import { direction, displayLocale, ui } from "@/lib/ui-language";
+import { workshopDisplayRole } from "@/lib/workshop-management";
 import { createFileRoute, redirect, Link } from "@tanstack/react-router";
 import { inventoryRpc } from "@/lib/daily-inventory";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -633,7 +634,7 @@ function CommandCenter() {
                 const complete = roster.length > 0 && progress >= 100;
                 const specialties = new Map<string, number>();
                 for (const member of roster) {
-                  const role = member.role_label?.trim() || "غير محدد";
+                  const role = workshopDisplayRole(member.role_label) || "غير محدد";
                   specialties.set(role, (specialties.get(role) ?? 0) + 1);
                 }
                 const latestAttendance = logs.find((log) =>
