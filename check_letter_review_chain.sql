@@ -1,0 +1,4 @@
+with f as (select md5(btrim(replace(prosrc,chr(13),''), E' \n\t')) digest from pg_proc where oid=to_regprocedure('public.official_letters(jsonb)') and prosecdef),
+ checks as (select (select digest from f) digest,to_regprocedure('public.letter_routing(jsonb)') rpc)
+select case when digest='d2204d5474369fde90eec5fc1f61230b' and rpc is null and to_regclass('erp_letters.routing') is null and exists(select from information_schema.columns where table_schema='public' and table_name='profiles' and column_name='employee_id') then 'READY'
+ when digest='bf96e49b084d208c504494b8ed8e71b5' and has_function_privilege('authenticated',rpc,'EXECUTE') and not has_function_privilege('anon',rpc,'EXECUTE') and to_regclass('erp_letters.routing_history') is not null and not has_schema_privilege('authenticated',to_regnamespace('erp_letters'),'usage') then 'APPLIED' else 'REVIEW' end as chain_status from checks;

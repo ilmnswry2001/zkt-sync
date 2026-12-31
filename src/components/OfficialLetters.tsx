@@ -1,3 +1,4 @@
+import { LetterReviewChain } from "./LetterReviewChain";
 import { readWorkspaceName } from "@/lib/workspace-name";
 import { useState, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -17,7 +18,7 @@ import {
 } from "@/components/ui/table";
 import { MetricCard } from "./MetricCard";
 import { LetterEditor, selectClass } from "./LetterEditor";
-import {printPaper} from "@/lib/official-print";
+import { printPaper } from "@/lib/official-print";
 import { Paper, Register } from "./OfficialPaper";
 import {
   letters,
@@ -134,6 +135,40 @@ function Review({
           </Button>
         </div>
       </div>
+      {(b.stage === "manager" || b.stage === "ceo") && (info.own || info.beneficiary) && (
+        <p className="rounded-xl border bg-muted p-3 text-sm">
+          يتطلب هذا الكتاب توقيع مراجع مستقل لأنك {info.own ? "قدّمت الكتاب" : "أحد المستفيدين"}.
+        </p>
+      )}
+      {!!info.routing?.length && (
+        <section className="space-y-3 rounded-xl border bg-card p-4 text-sm">
+          <h3 className="font-bold">من يستطيع الاعتماد الآن؟</h3>
+          {info.routing.map((step, n) => (
+            <div key={n} className="space-y-2 border-t pt-2">
+              <b>{step.department}</b>
+              {step.reviewers.map((reviewer, i) => (
+                <div key={i} className="flex flex-wrap items-center justify-between gap-2">
+                  <span>{reviewer.name}</span>
+                  <span
+                    className={
+                      reviewer.reason
+                        ? "text-xs text-muted-foreground"
+                        : "rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary"
+                    }
+                  >
+                    {reviewer.reason || "مخوّل بالاعتماد"}
+                  </span>
+                </div>
+              ))}
+              {!step.reviewers.some((x) => !x.reason) && (
+                <p className="text-destructive">
+                  لا يوجد مراجع مستقل متاح. عيّن مفوّضاً من تبويب سلسلة الموافقات.
+                </p>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
       {info.legacy && (
         <div
           role="alert"
@@ -191,7 +226,7 @@ function Review({
             </p>
           )}
           {b.stage === "ceo" && (
-            <p className="text-sm text-primary">الإجراء التالي · مدير الشركة</p>
+            <p className="text-sm text-primary">الإجراء التالي · مدير الشركة أو المراجع المخوّل</p>
           )}
         </div>
       </section>
@@ -311,7 +346,7 @@ export function OfficialLetters({
     ...filters,
     month: filters.month ? filters.month + "-01" : null,
     employee,
-    tab,
+    tab: tab === "settings" ? "pending" : tab,
     payroll,
     page,
     q: useDebouncedValue(filters.q),
@@ -436,10 +471,12 @@ export function OfficialLetters({
             </h1>
           </div>
         </div>
-        <Button onClick={start} disabled={!data}>
-          <Plus />
-          {payroll ? "إنشاء ملحق" : "إنشاء كتاب"}
-        </Button>
+        {data?.canCreate && (
+          <Button onClick={start}>
+            <Plus />
+            {payroll ? "إنشاء ملحق" : "إنشاء كتاب"}
+          </Button>
+        )}
       </header>
       {payroll ? (
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -469,14 +506,22 @@ export function OfficialLetters({
         </div>
       ) : (
         <nav aria-label="صناديق الكتب" className="flex gap-1 overflow-auto rounded-xl bg-muted p-1">
-          {Object.entries(tabs).map(([k, v]) => (
+          {Object.entries(
+            data?.admin
+              ? { ...tabs, tracking: "متابعة المعلّق", settings: "سلسلة الموافقات" }
+              : tabs,
+          ).map(([k, v]) => (
             <Button
               aria-pressed={tab === k}
               key={k}
               variant={tab === k ? "default" : "ghost"}
               onClick={() => {
                 choose(k);
-                update({ stage: "" });
+                update(
+                  k === "tracking"
+                    ? { stage: "", q: "", department: "", month: "", kind: "" }
+                    : { stage: "" },
+                );
               }}
             >
               {k === "pending" && <Inbox />}
@@ -485,204 +530,220 @@ export function OfficialLetters({
           ))}
         </nav>
       )}
-      <div className="space-y-4 rounded-xl border bg-card p-4 shadow-sm">
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_1fr_1fr]">
-          <div className="relative">
-            <Search className="absolute right-3 top-3 size-4 text-muted-foreground" />
+      {tab === "settings" ? (
+        data?.admin ? (
+          <LetterReviewChain />
+        ) : (
+          <p>{list.error?.message ?? "جارٍ التحقق من الصلاحيات…"}</p>
+        )
+      ) : (
+        <div className="space-y-4 rounded-xl border bg-card p-4 shadow-sm">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_1fr_1fr]">
+            <div className="relative">
+              <Search className="absolute right-3 top-3 size-4 text-muted-foreground" />
+              <Input
+                className="pr-9"
+                placeholder="اسم الموظف، رقمه أو عنوان الكتاب"
+                value={filters.q}
+                onChange={(e) => update({ q: e.target.value })}
+              />
+            </div>
             <Input
-              className="pr-9"
-              placeholder="اسم الموظف، رقمه أو عنوان الكتاب"
-              value={filters.q}
-              onChange={(e) => update({ q: e.target.value })}
+              placeholder="القسم"
+              value={filters.department}
+              onChange={(e) => update({ department: e.target.value })}
             />
-          </div>
-          <Input
-            placeholder="القسم"
-            value={filters.department}
-            onChange={(e) => update({ department: e.target.value })}
-          />
-          <Input
-            aria-label="شهر الاستحقاق"
-            type="month"
-            value={filters.month}
-            onChange={(e) => update({ month: e.target.value })}
-          />
-          <select
-            aria-label="نوع الكتاب"
-            className={selectClass}
-            value={filters.kind}
-            onChange={(e) => update({ kind: e.target.value })}
-          >
-            <option value="">كل الأنواع</option>
-            {Object.keys(kinds)
-              .filter((k) => !payroll || k !== "memo")
-              .map((k) => (
-                <option key={k} value={k}>
-                  {kinds[k]}
-                </option>
-              ))}
-          </select>
-          <select
-            aria-label="الحالة"
-            className={selectClass}
-            value={filters.stage}
-            onChange={(e) => update({ stage: e.target.value })}
-          >
-            <option value="">كل الحالات</option>
-            <option value="manager,ceo">قيد الموافقة</option>
-            {["draft", "manager", "ceo", "approved", "posted", "paid", "returned", "rejected"].map(
-              (k) => (
+            <Input
+              aria-label="شهر الاستحقاق"
+              type="month"
+              value={filters.month}
+              onChange={(e) => update({ month: e.target.value })}
+            />
+            <select
+              aria-label="نوع الكتاب"
+              className={selectClass}
+              value={filters.kind}
+              onChange={(e) => update({ kind: e.target.value })}
+            >
+              <option value="">كل الأنواع</option>
+              {Object.keys(kinds)
+                .filter((k) => !payroll || k !== "memo")
+                .map((k) => (
+                  <option key={k} value={k}>
+                    {kinds[k]}
+                  </option>
+                ))}
+            </select>
+            <select
+              aria-label="الحالة"
+              className={selectClass}
+              value={filters.stage}
+              onChange={(e) => update({ stage: e.target.value })}
+            >
+              <option value="">كل الحالات</option>
+              <option value="manager,ceo">قيد الموافقة</option>
+              {[
+                "draft",
+                "manager",
+                "ceo",
+                "approved",
+                "posted",
+                "paid",
+                "returned",
+                "rejected",
+              ].map((k) => (
                 <option key={k} value={k}>
                   {labels[k]}
                 </option>
-              ),
-            )}
-          </select>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-bold">
-            {data ? data.count + " كتاب" : "سجل الكتب"}{" "}
-            {payroll && data && (
-              <span className="text-primary"> · {money(data.total ?? 0)} د.ع</span>
-            )}
-          </h2>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => update({ q: "", department: "", kind: "", stage: "", month: "" })}
-            >
-              مسح الفلاتر
-            </Button>
-            {payroll && (
-              <>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={!data?.count || output.isPending}
-                  onClick={() => output.mutate(false)}
-                >
-                  <FileSpreadsheet />
-                  Excel
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!data?.count || output.isPending}
-                  onClick={() => output.mutate(true)}
-                >
-                  <Printer />
-                  الكشف
-                </Button>
-                {data?.finance && (
-                  <Button variant="outline" size="sm" onClick={() => imported([])}>
-                    <Upload />
-                    تسويات قديمة
-                  </Button>
-                )}
-              </>
-            )}
-          </div>
-        </div>
-
-        {list.isLoading ? (
-          <div role="status" className="animate-pulse rounded-xl bg-muted p-8">
-            جارٍ تحميل الكتب…
-          </div>
-        ) : list.error ? (
-          <p role="alert" className="text-destructive">
-            {list.error.message}{" "}
-            <Button variant="outline" onClick={() => list.refetch()}>
-              إعادة المحاولة
-            </Button>
-          </p>
-        ) : !data?.rows.length ? (
-          <div className="grid justify-items-center gap-2 py-12 text-sm text-muted-foreground">
-            <Inbox size={32} />
-            {tab === "pending" ? "لا توجد كتب تنتظر إجراءك ضمن التصفية" : "لا توجد كتب مطابقة"}
-          </div>
-        ) : (
-          <>
-            <div className="hidden md:block">
-              <Table>
-                <TableHeader className="bg-muted/50">
-                  <TableRow>
-                    {[
-                      "الكتاب والمرجع",
-                      "المستفيدون",
-                      "النوع",
-                      "الاستحقاق",
-                      "المبلغ د.ع",
-                      "الحالة",
-                      "الإجراء",
-                    ].map((t) => (
-                      <TableHead key={t} className="text-start">
-                        {t}
-                      </TableHead>
-                    ))}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.rows.map((x) => (
-                    <TableRow key={x.id} className="cursor-pointer" onClick={() => open(x.id)}>
-                      <TableCell className="max-w-52 whitespace-normal break-words">
-                        <strong>{x.title}</strong>
-                        <small className="block text-muted-foreground">#{x.serial}</small>
-                      </TableCell>
-                      <TableCell>{x.qty === 1 ? x.name : x.qty + " موظف"}</TableCell>
-                      <TableCell>{kinds[x.kind]}</TableCell>
-                      <TableCell>{x.due.slice(0, 7)}</TableCell>
-                      <TableCell className="font-bold tabular-nums">
-                        {x.kind === "memo" ? "—" : money(x.amount)}
-                      </TableCell>
-                      <TableCell>
-                        <Status stage={x.stage} />
-                      </TableCell>
-                      <TableCell>
-                        <Button size="sm" variant="outline">
-                          {x.pending ? "مراجعة" : "عرض"}
-                          <ChevronLeft />
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-            <div className="space-y-2 md:hidden">
-              {data.rows.map((x) => (
-                <button
-                  key={x.id}
-                  className="grid w-full gap-2 break-words rounded-xl border p-3 text-start text-sm"
-                  onClick={() => open(x.id)}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Status stage={x.stage} />
-                    <strong>{x.kind !== "memo" && money(x.amount) + " د.ع"}</strong>
-                  </div>
-                  <b>
-                    #{x.serial} · {x.title}
-                  </b>
-                  <div className="text-muted-foreground">
-                    {x.qty === 1 ? x.name : x.qty + " موظف"} · {kinds[x.kind]} · {x.due.slice(0, 7)}
-                  </div>
-                </button>
               ))}
-            </div>
-          </>
-        )}
-        {data && data.count > 20 && (
-          <div className="flex justify-between">
-            <Button disabled={!page} onClick={() => go(page - 1)}>
-              السابق
-            </Button>
-            {page + 1} / {Math.ceil(data.count / 20)}
-            <Button disabled={(page + 1) * 20 >= data.count} onClick={() => go(page + 1)}>
-              التالي
-            </Button>
+            </select>
           </div>
-        )}
-      </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-bold">
+              {data ? data.count + " كتاب" : "سجل الكتب"}{" "}
+              {payroll && data && (
+                <span className="text-primary"> · {money(data.total ?? 0)} د.ع</span>
+              )}
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => update({ q: "", department: "", kind: "", stage: "", month: "" })}
+              >
+                مسح الفلاتر
+              </Button>
+              {payroll && (
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!data?.count || output.isPending}
+                    onClick={() => output.mutate(false)}
+                  >
+                    <FileSpreadsheet />
+                    Excel
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!data?.count || output.isPending}
+                    onClick={() => output.mutate(true)}
+                  >
+                    <Printer />
+                    الكشف
+                  </Button>
+                  {data?.finance && (
+                    <Button variant="outline" size="sm" onClick={() => imported([])}>
+                      <Upload />
+                      تسويات قديمة
+                    </Button>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+
+          {list.isLoading ? (
+            <div role="status" className="animate-pulse rounded-xl bg-muted p-8">
+              جارٍ تحميل الكتب…
+            </div>
+          ) : list.error ? (
+            <p role="alert" className="text-destructive">
+              {list.error.message}{" "}
+              <Button variant="outline" onClick={() => list.refetch()}>
+                إعادة المحاولة
+              </Button>
+            </p>
+          ) : !data?.rows.length ? (
+            <div className="grid justify-items-center gap-2 py-12 text-sm text-muted-foreground">
+              <Inbox size={32} />
+              {tab === "pending" ? "لا توجد كتب تنتظر إجراءك ضمن التصفية" : "لا توجد كتب مطابقة"}
+            </div>
+          ) : (
+            <>
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader className="bg-muted/50">
+                    <TableRow>
+                      {[
+                        "الكتاب والمرجع",
+                        "المستفيدون",
+                        "النوع",
+                        "الاستحقاق",
+                        "المبلغ د.ع",
+                        "الحالة",
+                        "الإجراء",
+                      ].map((t) => (
+                        <TableHead key={t} className="text-start">
+                          {t}
+                        </TableHead>
+                      ))}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {data.rows.map((x) => (
+                      <TableRow key={x.id} className="cursor-pointer" onClick={() => open(x.id)}>
+                        <TableCell className="max-w-52 whitespace-normal break-words">
+                          <strong>{x.title}</strong>
+                          <small className="block text-muted-foreground">#{x.serial}</small>
+                        </TableCell>
+                        <TableCell>{x.qty === 1 ? x.name : x.qty + " موظف"}</TableCell>
+                        <TableCell>{kinds[x.kind]}</TableCell>
+                        <TableCell>{x.due.slice(0, 7)}</TableCell>
+                        <TableCell className="font-bold tabular-nums">
+                          {x.kind === "memo" ? "—" : money(x.amount)}
+                        </TableCell>
+                        <TableCell>
+                          <Status stage={x.stage} />
+                        </TableCell>
+                        <TableCell>
+                          <Button size="sm" variant="outline">
+                            {x.pending ? "مراجعة" : "عرض"}
+                            <ChevronLeft />
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              <div className="space-y-2 md:hidden">
+                {data.rows.map((x) => (
+                  <button
+                    key={x.id}
+                    className="grid w-full gap-2 break-words rounded-xl border p-3 text-start text-sm"
+                    onClick={() => open(x.id)}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Status stage={x.stage} />
+                      <strong>{x.kind !== "memo" && money(x.amount) + " د.ع"}</strong>
+                    </div>
+                    <b>
+                      #{x.serial} · {x.title}
+                    </b>
+                    <div className="text-muted-foreground">
+                      {x.qty === 1 ? x.name : x.qty + " موظف"} · {kinds[x.kind]} ·{" "}
+                      {x.due.slice(0, 7)}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          {data && data.count > 20 && (
+            <div className="flex justify-between">
+              <Button disabled={!page} onClick={() => go(page - 1)}>
+                السابق
+              </Button>
+              {page + 1} / {Math.ceil(data.count / 20)}
+              <Button disabled={(page + 1) * 20 >= data.count} onClick={() => go(page + 1)}>
+                التالي
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
       <Sheet
         open={!!(id || draft || register || legacy)}
         onOpenChange={(v) => {

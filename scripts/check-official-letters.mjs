@@ -68,6 +68,18 @@ const book = await rpc({
   ...base,
   files: [{ filename: "demo.pdf", mime: "application/pdf", data: "JVBERi0=" }],
 });
+await db.exec(
+  "reset role; alter table profiles add primary key(id), add column email text, add column employee_id uuid; update profiles set employee_id=id; create table auth.users(id uuid,banned_until timestamptz,deleted_at timestamptz); insert into auth.users select id,null,null from profiles; alter table departments add primary key(id);",
+);
+await db.exec(
+  `create or replace function public.has_role(uuid,text) returns boolean language sql as $$select ($2='admin' and right($1::text,1)='4') or ($2='hr' and right($1::text,1) in ('1','6')) or ($2='department_manager' and right($1::text,1)='5')$$;`,
+);
+const chainState = async () =>
+  (await db.query(readFileSync("check_letter_review_chain.sql", "utf8"))).rows[0].chain_status;
+assert.equal(await chainState(), "READY");
+await db.exec(readFileSync("supabase/migrations/20270101120000_letter_review_chain.sql", "utf8"));
+assert.equal(await chainState(), "APPLIED");
+await db.exec("set role authenticated");
 assert.equal((await rpc({ action: "list", export: true })).rows.length, 2);
 const file = (await rpc({ action: "detail", id: book })).doc.files[0].id;
 assert.equal((await rpc({ action: "file", id: book, file })).data, "JVBERi0=");
@@ -148,8 +160,79 @@ await settle("pay");
 await assert.rejects(settle("pay"));
 assert.equal((await settle("detail")).doc.stage, "paid");
 await user(9);
-const memo = await rpc({ ...base, kind: "memo", items: [{ employee: id(9) }], request: id(90) });
-assert.equal((await rpc({ action: "detail", id: memo })).doc.items[0].amount, 0);
+const memo = { ...base, kind: "memo", items: [{ employee: id(7) }], request: id(90) };
+const config = async (action, params = {}) =>
+  (
+    await db.query("select public.letter_routing($1) result", [
+      { action, reason: "اعتماد إداري", ...params },
+    ])
+  ).rows[0].result;
+await assert.rejects(rpc(memo));
+await assert.rejects(rpc({ ...memo, action: "draft" }));
+await assert.rejects(config("list"));
+await assert.rejects(config("add", { kind: "all", account: id(9) }));
+await user(1);
+const letter = await rpc(memo);
+const decide = (action, dept = id(20)) => rpc({ action, id: letter, version: 1, dept });
+await assert.rejects(decide("sign"));
+await user(6);
+await assert.rejects(decide("sign"));
+await user(4);
+assert((await decide("detail")).routing.length);
+assert((await config("accounts", { q: "شخص" })).length);
+assert((await config("departments", { q: "" })).length);
+await config("add", { kind: "hr_head", account: id(6) });
+await config("add", { kind: "department", department: id(20), account: id(9) });
+await user(2);
+await assert.rejects(decide("sign"));
+await user(9);
+assert((await decide("detail")).departments.length);
+await assert.rejects(rpc({ ...memo, request: id(91) }));
+await user(4);
+const rules = await config("list");
+await config("remove", { id: rules.rules.find((x) => x.kind === "department").id });
+await user(9);
+await assert.rejects(decide("sign"));
+await user(6);
+assert((await rpc({ action: "list", tab: "pending" })).rows.some((x) => x.id === letter));
+await decide("sign");
+assert((await decide("detail")).approve);
+await decide("approve");
+await user(1);
+const next = await rpc({ ...memo, request: id(92) });
+await user(4);
+assert((await rpc({ action: "alerts" })).count);
+await rpc({ id: next, action: "sign", version: 1, dept: id(20) });
+await rpc({ id: next, action: "approve", version: 1 });
+await config("add", { kind: "all", account: id(7) });
+await user(7);
+await assert.rejects(rpc({ ...memo, request: id(93) }));
+
+await user(1);
+const waiting = await rpc({ ...memo, request: id(95) });
+await user(7);
+await assert.rejects(rpc({ action: "sign", id: waiting, version: 1, dept: id(20) }));
+await user(4);
+assert((await rpc({ action: "list", tab: "tracking" })).rows.some((x) => x.id === waiting));
+await config("add", { kind: "director", account: id(9) });
+await user(2);
+await rpc({ action: "sign", id: waiting, version: 1, dept: id(20) });
+await user(3);
+await assert.rejects(rpc({ action: "approve", id: waiting, version: 1 }));
+await user(9);
+await rpc({ action: "approve", id: waiting, version: 1 });
+await assert.rejects(rpc({ action: "detail", id: waiting }));
+await user(4);
+await config("add", { kind: "creator", account: id(9) });
+await user(9);
+assert((await rpc({ action: "list" })).canCreate);
+await rpc({ ...memo, request: id(96), action: "draft" });
+await db.exec(
+  "reset role;update auth.users set banned_until=now()+interval '1 day' where id='" +
+    id(9) +
+    "';set role authenticated",
+);
+await assert.rejects(rpc({ action: "list" }));
 console.log(
   "PASS: migration, scoped decisions, immutable versions, duplicate and legacy guards, payroll reconciliation",
 );
