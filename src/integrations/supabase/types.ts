@@ -2085,6 +2085,73 @@ export type Database = {
         }
         Relationships: []
       }
+      employee_job_profiles: {
+        Row: {
+          authority: string
+          created_at: string
+          created_by: string
+          department: string | null
+          duties: string
+          effective: string
+          employee_id: string
+          employee_name: string
+          employee_number: string | null
+          position: string
+          purpose: string
+          requirements: string
+          supervisor: string
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          authority?: string
+          created_at?: string
+          created_by?: string
+          department?: string | null
+          duties: string
+          effective: string
+          employee_id: string
+          employee_name: string
+          employee_number?: string | null
+          position: string
+          purpose: string
+          requirements?: string
+          supervisor?: string
+          version: number
+        }
+        Update: {
+          authority?: string
+          created_at?: string
+          created_by?: string
+          department?: string | null
+          duties?: string
+          effective?: string
+          employee_id?: string
+          employee_name?: string
+          employee_number?: string | null
+          position?: string
+          purpose?: string
+          requirements?: string
+          supervisor?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "employee_job_profiles_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_job_profiles_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       employee_monthly_evaluations: {
         Row: {
           created_at: string
@@ -2348,6 +2415,13 @@ export type Database = {
             referencedRelation: "employee_tasks"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "employee_task_events_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "task_effective_profiles"
+            referencedColumns: ["task_id"]
+          },
         ]
       }
       employee_tasks: {
@@ -2504,6 +2578,76 @@ export type Database = {
             columns: ["template_id"]
             isOneToOne: false
             referencedRelation: "team_task_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      employee_travel: {
+        Row: {
+          cancelled: boolean
+          created_at: string
+          created_by: string
+          destination: string
+          employee_id: string
+          ends: string | null
+          id: string
+          kind: string
+          notes: string
+          origin: string
+          reference: string
+          revision: number
+          starts: string | null
+          updated_at: string
+          updated_by: string
+        }
+        ComputedFields: never
+        Insert: {
+          cancelled?: boolean
+          created_at?: string
+          created_by?: string
+          destination?: string
+          employee_id: string
+          ends?: string | null
+          id?: string
+          kind: string
+          notes?: string
+          origin?: string
+          reference?: string
+          revision?: number
+          starts?: string | null
+          updated_at?: string
+          updated_by?: string
+        }
+        Update: {
+          cancelled?: boolean
+          created_at?: string
+          created_by?: string
+          destination?: string
+          employee_id?: string
+          ends?: string | null
+          id?: string
+          kind?: string
+          notes?: string
+          origin?: string
+          reference?: string
+          revision?: number
+          starts?: string | null
+          updated_at?: string
+          updated_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "employee_travel_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_travel_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "personnel_register"
             referencedColumns: ["id"]
           },
         ]
@@ -3397,6 +3541,50 @@ export type Database = {
           },
         ]
       }
+      hired_employee_links: {
+        Row: {
+          employee_id: string
+          linked_at: string
+          linked_by: string
+          request_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          employee_id: string
+          linked_at?: string
+          linked_by?: string
+          request_id: string
+        }
+        Update: {
+          employee_id?: string
+          linked_at?: string
+          linked_by?: string
+          request_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "hired_employee_links_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: true
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "hired_employee_links_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: true
+            referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "hired_employee_links_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: true
+            referencedRelation: "hiring_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       hiring_requests: {
         Row: {
           candidate_name: string
@@ -3823,6 +4011,69 @@ export type Database = {
             columns: ["employee_id"]
             isOneToOne: false
             referencedRelation: "personnel_register"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      inventory_day_people: {
+        Row: {
+          current_entry: boolean
+          decision_id: number
+          employee_id: string
+          operating_day: string
+          site_id: string
+          specialty_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          current_entry?: boolean
+          decision_id: number
+          employee_id: string
+          operating_day: string
+          site_id: string
+          specialty_id: string
+        }
+        Update: {
+          current_entry?: boolean
+          decision_id?: number
+          employee_id?: string
+          operating_day?: string
+          site_id?: string
+          specialty_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inventory_day_people_decision_id_operating_day_site_id_fkey"
+            columns: ["decision_id", "operating_day", "site_id"]
+            isOneToOne: false
+            referencedRelation: "inventory_roster_decisions"
+            referencedColumns: ["decision_id", "operating_day", "site_id"]
+          },
+        ]
+      }
+      inventory_roster_decisions: {
+        Row: {
+          decision_id: number
+          operating_day: string
+          site_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          decision_id: number
+          operating_day: string
+          site_id: string
+        }
+        Update: {
+          decision_id?: number
+          operating_day?: string
+          site_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inventory_roster_decisions_decision_id_fkey"
+            columns: ["decision_id"]
+            isOneToOne: true
+            referencedRelation: "daily_inventory_decisions"
             referencedColumns: ["id"]
           },
         ]
@@ -5983,6 +6234,69 @@ export type Database = {
         }
         Relationships: []
       }
+      shutdown_reviews: {
+        Row: {
+          action: string
+          actor: string
+          actor_name: string
+          created_at: string
+          devices: string[]
+          employee_id: string
+          employee_name: string
+          employee_no: string
+          extra_hours: number | null
+          id: string
+          previous_id: string | null
+          punches: string[]
+          reason: string
+          shift: string
+          work_day: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor?: string
+          actor_name: string
+          created_at?: string
+          devices: string[]
+          employee_id: string
+          employee_name: string
+          employee_no: string
+          extra_hours?: never
+          id?: string
+          previous_id?: string | null
+          punches: string[]
+          reason: string
+          shift: string
+          work_day: string
+        }
+        Update: {
+          action?: string
+          actor?: string
+          actor_name?: string
+          created_at?: string
+          devices?: string[]
+          employee_id?: string
+          employee_name?: string
+          employee_no?: string
+          extra_hours?: never
+          id?: string
+          previous_id?: string | null
+          punches?: string[]
+          reason?: string
+          shift?: string
+          work_day?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shutdown_reviews_previous_id_fkey"
+            columns: ["previous_id"]
+            isOneToOne: false
+            referencedRelation: "shutdown_reviews"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       site_ctr_budgets: {
         Row: {
           budget_iqd: number
@@ -6149,6 +6463,64 @@ export type Database = {
           logo_url?: string | null
         }
         Relationships: []
+      }
+      site_shift_observations: {
+        Row: {
+          id: string
+          lines: NonNullable<Json>
+          notes: string | null
+          period: string
+          plan_id: string | null
+          plan_version: string | null
+          report_date: string
+          shift_id: string
+          site_id: string
+          updated_at: string
+          updated_by: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          lines: NonNullable<Json>
+          notes?: string | null
+          period: string
+          plan_id?: string | null
+          plan_version?: string | null
+          report_date: string
+          shift_id: string
+          site_id: string
+          updated_at?: string
+          updated_by?: string
+        }
+        Update: {
+          id?: string
+          lines?: NonNullable<Json>
+          notes?: string | null
+          period?: string
+          plan_id?: string | null
+          plan_version?: string | null
+          report_date?: string
+          shift_id?: string
+          site_id?: string
+          updated_at?: string
+          updated_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "site_shift_observations_shift_id_fkey"
+            columns: ["shift_id"]
+            isOneToOne: false
+            referencedRelation: "shifts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "site_shift_observations_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: false
+            referencedRelation: "sites"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       site_work_plan_decisions: {
         Row: {
@@ -6755,6 +7127,53 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "employee_tasks"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_checklist_items_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "task_effective_profiles"
+            referencedColumns: ["task_id"]
+          },
+        ]
+      }
+      task_message_links: {
+        Row: {
+          author: string
+          linked_at: string
+          message_id: number
+          room_id: string
+          task_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          author?: string
+          linked_at?: string
+          message_id: number
+          room_id: string
+          task_id: string
+        }
+        Update: {
+          author?: string
+          linked_at?: string
+          message_id?: number
+          room_id?: string
+          task_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_message_links_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: true
+            referencedRelation: "employee_tasks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_message_links_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: true
+            referencedRelation: "task_effective_profiles"
+            referencedColumns: ["task_id"]
           },
         ]
       }
@@ -7896,6 +8315,35 @@ export type Database = {
           },
         ]
       }
+      employee_travel_register: {
+        Row: {
+          cancelled: boolean | null
+          created_at: string | null
+          created_by: string | null
+          deadline: string | null
+          destination: string | null
+          employee_id: string | null
+          employee_no: string | null
+          ends: string | null
+          full_name: string | null
+          id: string | null
+          kind: string | null
+          nationality: string | null
+          notes: string | null
+          origin: string | null
+          passport_expiry: string | null
+          reference: string | null
+          residency_expiry: string | null
+          revision: number | null
+          starts: string | null
+          state: string | null
+          updated_at: string | null
+          updated_by: string | null
+          visa_expiry: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       personnel_books: {
         Row: {
           category: string | null
@@ -8063,6 +8511,16 @@ export type Database = {
           },
         ]
       }
+      task_effective_profiles: {
+        Row: {
+          effective: string | null
+          position: string | null
+          task_id: string | null
+          version: number | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
     }
     Functions: {
       add_erp_quality_wage: {
@@ -8091,6 +8549,7 @@ export type Database = {
         Args: { p_day: string; p_id: string; p_values: Json; p_version: string }
         Returns: string
       }
+      approved_project_labor: { Args: { p_day: string }; Returns: Json }
       archive_device_verification_records: {
         Args: {
           p_device: string
@@ -8139,6 +8598,10 @@ export type Database = {
         Args: { _user_id: string }
         Returns: boolean
       }
+      can_link_task_message: {
+        Args: { p_message: number; p_room: string }
+        Returns: boolean
+      }
       can_manage_employee_documents: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -8156,6 +8619,10 @@ export type Database = {
       }
       can_read_self_attendance_employee: {
         Args: { p_employee_id: string }
+        Returns: boolean
+      }
+      can_review_inventory_roster: {
+        Args: Record<PropertyKey, never>
         Returns: boolean
       }
       can_staff_site_work_plans: {
@@ -8208,6 +8675,10 @@ export type Database = {
       configure_movement_archive: {
         Args: { _enabled: boolean; _retention_days: number }
         Returns: undefined
+      }
+      create_chat_task: {
+        Args: { p_message: number; p_room: string; p_task: Json }
+        Returns: string
       }
       create_employee_goal_task: {
         Args: {
@@ -8312,6 +8783,17 @@ export type Database = {
       decide_plan_punch: {
         Args: { p_approve: boolean; p_id: string; p_reason: string }
         Returns: undefined
+      }
+      decide_rostered_inventory: {
+        Args: {
+          p_day: string
+          p_outcome: string
+          p_people: Json
+          p_reason: string
+          p_site: string
+          p_token: string
+        }
+        Returns: number
       }
       delete_payroll_slips: { Args: { p_revision: string }; Returns: undefined }
       employee_user_id: { Args: { _employee_id: string }; Returns: string }
@@ -8444,6 +8926,10 @@ export type Database = {
           inserted_count: number
           unmatched_count: number
         }[]
+      }
+      inventory_candidate_numbers: {
+        Args: { p_day: string; p_site: string }
+        Returns: Json
       }
       inventory_cost_context: {
         Args: { p_day: string; p_site: string }
@@ -8816,6 +9302,10 @@ export type Database = {
       read_account_access: { Args: { p_user_id: string }; Returns: Json }
       read_account_directory: {
         Args: { p_page?: number; p_role?: string; p_search?: string }
+        Returns: Json
+      }
+      read_approved_project_financials: {
+        Args: { p_end: string; p_site_id: string; p_start: string }
         Returns: Json
       }
       read_employee_certificate_changes: {
