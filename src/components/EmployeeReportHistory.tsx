@@ -54,6 +54,7 @@ export function EmployeeReportHistory({
   });
   return (
     <section dir={direction()} className="space-y-3 rounded-xl border bg-card p-4">
+      {employeeId&&<Button asChild variant="outline"><a href={"/official-letters?employee="+employeeId}>الكتب والمستحقات المرتبطة</a></Button>}
       <h3 className="font-semibold">{ui("سجل التغييرات")}</h3>
       {history.isLoading
         ? ui("جارٍ تحميل السجل…")

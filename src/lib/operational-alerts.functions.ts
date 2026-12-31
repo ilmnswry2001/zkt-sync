@@ -123,14 +123,23 @@ export const getOperationalAlerts = createServerFn({ method: "POST" })
     if (ceo.error) throw ceo.error;
     const global =
       ceo.data.length > 0 || roles.data.some(({ role }) => role === "admin" || role === "hr");
-    if (!global && !roles.data.some(({ role }) => role === "department_manager"))
-      return { index: [], recent: [] };
-    const alerts = await fetchOperationalAlerts(
-      supabase,
-      dateKeyInTimeZone(new Date()),
-      userId,
-      !global,
-    );
+    const alerts =
+      global || roles.data.some(({ role }) => role === "department_manager")
+        ? await fetchOperationalAlerts(supabase, dateKeyInTimeZone(new Date()), userId, !global)
+        : [];
+    const { data: inbox } = await (supabase as any).rpc("official_letters", {
+      p: { action: "alerts" },
+    });
+    if (inbox?.count)
+      alerts.unshift({
+        id: "letters:" + inbox.rows[0].id + ":" + inbox.count,
+        kind: "task",
+        severity: "follow_up",
+        title: "كتب بانتظار إجرائك",
+        detail: inbox.count + " · افتح وارد الموافقات",
+        href: "/official-letters",
+        date: dateKeyInTimeZone(new Date(inbox.rows[0].changed)),
+      });
     // A compact version per alert keeps the badge accurate even beyond the visible cards.
     const index = alerts.map(({ id, severity, date, detail, href }) => {
       let version = 0;

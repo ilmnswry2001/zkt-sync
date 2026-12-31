@@ -27,5 +27,5 @@ test("site admin preview and protected role checks", () => {
   assert.ok(!eligiblePage({ to: "/accounts", access: "admin" }, context));
   assert.ok(!eligiblePage({ to: "/payroll", access: "finance" }, { roles: [] }));
   assert.ok(eligiblePage({ to: "/tasks" }, { roles: [] }));
-  assert.deepEqual(pageScope(["security_guard"], null), ["/vehicle-tracking"]);
+  assert.deepEqual(pageScope(["security_guard"], null), ["/vehicle-tracking","/official-letters"]);
 });

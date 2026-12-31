@@ -1,3 +1,4 @@
+import {OfficialLetters} from "@/components/OfficialLetters";
 import { sanitizeSpreadsheetRows } from "@/lib/spreadsheet-export";
 import { direction, displayLocale, language, ui } from "@/lib/ui-language";
 import { payrollSlipReportsDb, type PayrollSlipRow } from "@/lib/payroll-slip-reports-client";
@@ -67,7 +68,7 @@ type Employee = {
   } | null;
   shifts: { end_time: string | null; grace_minutes: number | null } | null;
 };
-type Addition = { employee_id: string; amount: number; kind: string };
+type Addition = { letter_id?: string; employee_id: string; amount: number; kind: string };
 type Penalty = {
   id: string;
   employee_id: string | null;
@@ -117,7 +118,7 @@ function buildPayrollSlipHtml(row: PayrollSlipRow, month: string) {
     .join("");
   return `<!doctype html><html lang="${language()}" dir="${direction()}"><head><meta charset="utf-8"><title>${ui("قصاصة راتب — ")}${escapeHtml(row.employee.full_name)}</title><style>
     @page{size:100mm 150mm;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;width:100mm;height:150mm;font-family:Arial,Tahoma,sans-serif;color:#17202a;background:#fff}body{direction:rtl;-webkit-print-color-adjust:exact;print-color-adjust:exact}.slip{width:100mm;height:150mm;padding:5mm;overflow:hidden;border:1px solid #dce5eb;display:flex;flex-direction:column}.hero{height:25mm;flex:none;border-radius:3mm;padding:3mm 4mm;background:linear-gradient(120deg,#07858a,#144b67);color:#fff;display:flex;align-items:center;justify-content:space-between}.hero-label{font-size:8pt}.hero-amount{font-size:18pt;font-weight:700;direction:ltr;text-align:start;margin-top:1mm}.hero-month{text-align:left;font-size:8pt;align-self:flex-end;padding-bottom:1mm}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:1.5mm;margin-top:2mm}.stat{height:16mm;background:#f0f6f6;border-radius:2mm;padding:2mm;text-align:start}.stat span{display:block;color:#718096;font-size:7pt}.stat b{display:block;font-size:9pt;margin-top:1mm;white-space:nowrap}.identity{height:28mm;flex:none;display:grid;grid-template-columns:1fr 1fr;gap:1.5mm;margin-top:3mm;padding:2.5mm;border:1px solid #e0e7ed;border-radius:2mm}.identity span{display:block;color:#718096;font-size:7pt}.identity b{display:block;font-size:8pt;margin-top:.5mm;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.heading{height:9mm;flex:none;display:flex;align-items:center;justify-content:space-between;margin-top:3mm;padding:0 2mm;background:#f0f2f4;font-weight:bold;font-size:8pt}.table-wrap{flex:1;min-height:0;overflow:hidden}.slip table{width:100%;border-collapse:collapse;font-size:7.5pt}.slip td{height:8mm;padding:1.5mm 2mm;border-bottom:1px solid #e6eaee}.amount{direction:ltr;text-align:left;font-weight:bold;white-space:nowrap}.net{height:13mm;flex:none;margin-top:2mm;background:#edf5f4;border-radius:2mm;padding:2mm 3mm;display:flex;align-items:center;justify-content:space-between;font-weight:bold;font-size:8pt}.net b{font-size:12pt;direction:ltr}.footer{height:7mm;flex:none;margin-top:2mm;padding-top:1.5mm;border-top:1px solid #e6eaee;color:#758195;display:flex;justify-content:space-between;font-size:6.5pt}.screen-print{display:none}@media screen{body{width:100mm;height:150mm;margin:0}.slip{box-shadow:0 2px 18px #2030402b}.screen-print{display:block;position:fixed;top:5px;right:calc(50% - 50mm);transform:translateY(-100%);background:#173d58;color:#fff;border:0;border-radius:5px;padding:7px 12px;cursor:pointer;font-size:13px}}@media print{.screen-print{display:none}}
-    </style></head><body><main class="slip"><section class="hero"><div><div class="hero-label">${ui("صافي الراتب")}</div><div class="hero-amount">${money(row.total)}</div></div><div class="hero-month">${ui("د.ع")}<br>${escapeHtml(month)}</div></section><section class="stats"><div class="stat"><span>${ui("الأساسي")}</span><b>${money(row.payroll.basePay)}</b></div><div class="stat"><span>${ui("الإضافي")}</span><b>${money(row.payroll.overtimePay + row.additions)}</b></div><div class="stat"><span>${ui("الاستقطاع")}</span><b>${money(row.deductions)}</b></div></section><section class="identity"><div><span>${ui("الموظف")}</span><b>${escapeHtml(row.employee.full_name)}</b></div><div><span>${ui("الرقم")}</span><b>${escapeHtml(row.employee.employee_no)}</b></div><div><span>${ui("القسم")}</span><b>${escapeHtml(row.employee.departments?.name || "—")}</b></div><div><span>${ui("أيام العمل")}</span><b>${row.summary.presentDays} يوم</b></div></section><div class="heading"><span>${ui("تفاصيل الراتب")}</span><span>${ui("د.ع")}</span></div><div class="table-wrap"><table><tbody><tr><td>${ui("الراتب الأساسي")}</td><td class="amount">${money(row.payroll.basePay)}</td></tr><tr><td>${ui("بدل الساعات الإضافية (")}${roundMoney(row.payroll.overtimeHours)} ساعة)</td><td class="amount">${money(row.payroll.overtimePay)}</td></tr><tr><td>${ui("الإضافات والمكافآت")}</td><td class="amount">${money(row.additions)}</td></tr>${deductionRows}<tr><td>${ui("إجمالي الاستقطاعات")}</td><td class="amount">−${money(row.deductions)}</td></tr></tbody></table></div><section class="net"><span>${ui("صافي الراتب")}</span><b>${money(row.total)}</b></section><footer class="footer"><span>${ui("صادرة إلكترونيًا من نظام الموارد البشرية")}</span><span>${ui("١ من ١")}</span></footer></main></body></html>`;
+    </style></head><body><main class="slip"><section class="hero"><div><div class="hero-label">${ui("صافي الراتب")}</div><div class="hero-amount">${money(row.total)}</div></div><div class="hero-month">${ui("د.ع")}<br>${escapeHtml(month)}</div></section><section class="stats"><div class="stat"><span>${ui("الأساسي")}</span><b>${money(row.payroll.basePay)}</b></div><div class="stat"><span>${ui("الإضافي")}</span><b>${money(row.payroll.overtimePay + row.additions)}</b></div><div class="stat"><span>${ui("الاستقطاع")}</span><b>${money(row.deductions)}</b></div></section><section class="identity"><div><span>${ui("الموظف")}</span><b>${escapeHtml(row.employee.full_name)}</b></div><div><span>${ui("الرقم")}</span><b>${escapeHtml(row.employee.employee_no)}</b></div><div><span>${ui("القسم")}</span><b>${escapeHtml(row.employee.departments?.name || "—")}</b></div><div><span>${ui("أيام العمل")}</span><b>${row.summary.presentDays} يوم</b></div></section><div class="heading"><span>${ui("تفاصيل الراتب")}</span><span>${ui("د.ع")}</span></div><div class="table-wrap"><table><tbody><tr><td>${ui("الراتب الأساسي")}</td><td class="amount">${money(row.payroll.basePay)}</td></tr><tr><td>${ui("بدل الساعات الإضافية (")}${roundMoney(row.payroll.overtimeHours)} ساعة)</td><td class="amount">${money(row.payroll.overtimePay)}</td></tr><tr><td>${ui("الإضافات والمكافآت")}</td><td class="amount">${money(row.additions)}</td></tr>${deductionRows}<tr><td>${ui("إجمالي الاستقطاعات")}</td><td class="amount">−${money(row.deductions)}</td></tr>${row.advanceDeduction!=null?"<tr><td>قسط السلفة</td><td>−"+money(row.advanceDeduction)+"</td></tr>":""}</tbody></table></div><section class="net"><span>${ui("صافي الراتب")}</span><b>${money(row.total)}</b></section><footer class="footer"><span>${ui("صادرة إلكترونيًا من نظام الموارد البشرية")}</span><span>${ui("١ من ١")}</span></footer></main></body></html>`;
 }
 
 function PayrollSlipPreview({ row, month }: { row: PayrollSlipRow; month: string }) {
@@ -146,6 +147,8 @@ function PayrollSlipPreview({ row, month }: { row: PayrollSlipRow; month: string
         <div className="flex justify-between border-b border-slate-100 py-2"><span>{ui("الراتب الأساسي")}</span><b>{money(row.payroll.basePay)}</b></div>
         <div className="flex justify-between border-b border-slate-100 py-2"><span>{ui("الساعات الإضافية (")}{roundMoney(row.payroll.overtimeHours)}{ui(" ساعة)")}</span><b>{money(row.payroll.overtimePay)}</b></div>
         <div className="flex justify-between border-b border-slate-100 py-2"><span>{ui("الإضافات والمكافآت")}</span><b>{money(row.additions)}</b></div>
+        {row.letters?.map(a=><a key={a.letter_id} className="block text-xs underline text-primary" href={"/official-letters#"+a.letter_id}>{a.kind==="bonus"?"مكافأة معتمدة":a.kind==="difference"?"فرق راتب":"مستحق"} · {money(a.amount)} · عرض المستند</a>)}
+        {row.advanceDeduction!=null&&<div className="flex justify-between py-2"><span>قسط السلفة</span><b>−{money(row.advanceDeduction)}</b></div>}
         {deductions.map((item, index) => <div key={`${item.label}-${index}`} className="flex justify-between border-b border-slate-100 py-2"><span>{ui(item.label)}</span><b>−{money(item.amount)}</b></div>)}
         <div className="flex justify-between border-b border-slate-100 py-2"><span>{ui("إجمالي الاستقطاعات")}</span><b>−{money(row.deductions)}</b></div>
       </div>
@@ -167,14 +170,11 @@ async function readPayroll(month: string, includeAssets = true) {
   const employees = await loadAllRows((from, to) => employeeQuery.range(from, to)) as Employee[];
   const [additions, penalties, logs, overrides, weeklySchedules, storedOvertime, vehicles, vehicleOperations, leaveCalendar] =
     await Promise.all([
-      loadAllRows((from, to) =>
-        supabase
-          .from("salary_additions")
-          .select("employee_id, amount, kind")
-          .eq("month", `${month}-01`)
-          .order("id")
-          .range(from, to),
-      ),
+      loadAllRows(async(from,to)=>{
+        const read=(cols:string)=>(supabase as any).from("salary_additions").select(cols).eq("month",month+"-01").order("id").range(from,to)
+        const result=await read("employee_id,amount,kind,letter_id")
+        return result.error?.code==="42703"?read("employee_id,amount,kind"):result
+      }),
       loadAllRows((from, to) =>
         supabase
           .from("employee_penalties")
@@ -361,7 +361,7 @@ function calculatePayrollRows(data: PayrollData | undefined, month: string) {
     const advanceAllocations=allocateAdvanceInstallments(payroll.netPay,advanceInstallments);
     const advanceDeduction=roundMoney(advanceAllocations.reduce((sum,item)=>sum+item.amount,0));
     const total=roundMoney(Math.max(0,payroll.netPay-advanceDeduction));
-    return { employee,payType,wage,payroll,summary,additions,deductions,penalties:employeePenalties,advanceDeduction,advanceInstallments,advanceAllocations,total };
+    return { letters:(dataByEmployee.additions.get(employee.id)??[]).filter(a=>a.letter_id),employee,payType,wage,payroll,summary,additions,deductions,penalties:employeePenalties,advanceDeduction,advanceInstallments,advanceAllocations,total };
 
   });
 }
@@ -445,7 +445,7 @@ function PayrollPage() {
   const query = useQuery({
     queryKey: ["payroll", month],
     staleTime: 60_000,
-    enabled: activeTab !== "slips",
+    enabled: activeTab !== "slips" && activeTab !== "letters",
     queryFn: () => readPayroll(month),
   });
   const activePayroll = activeTab === "slips" ? undefined : query.data;
@@ -517,6 +517,7 @@ function PayrollPage() {
           overtimePay: row.payroll.overtimePay,
         },
         additions: row.additions,
+        letters:row.letters,advanceDeduction:row.advanceDeduction,
         deductions: row.deductions,
         total: row.total,
         summary: { presentDays: Number(row.summary.presentDays) },
@@ -550,6 +551,11 @@ function PayrollPage() {
     onError: (error) => toast.error(ui(formatErrorMessage(error, "تعذر حذف القصاصات"))),
   });
   const isLocked = payrollRun?.status === "approved" || payrollRun?.status === "paid";
+  const supplementLines = useMemo(()=>new Map((query.data?.payrollLines??[]).map((line:any)=>[line.employee_id,line])),[query.data?.payrollLines]);
+  const supplementChanged = !isLocked && !!payrollRun && rows.some(row=>{
+    const saved=supplementLines.get(row.employee.id)
+    return row.letters.some(item=>!saved?.calculation_snapshot?.letterIds?.includes(item.letter_id))
+  })
   const recalculatePayroll = useMutation({
     mutationFn: async () => {
       if (!payrollRun || payrollRun.status === "paid")
@@ -562,6 +568,7 @@ function PayrollPage() {
         additions_amount: row.additions,
         deductions_amount: row.deductions,
         calculation_snapshot: {
+          letterIds:row.letters.map(a=>a.letter_id!),
           summary: row.summary,
           payType: row.payType,
           wage: row.wage,
@@ -608,7 +615,7 @@ function PayrollPage() {
             overtime_amount: row.payroll.overtimePay, additions_amount: row.additions,
             deductions_amount: row.deductions, advance_deduction: row.advanceDeduction,
             net_amount: row.total,
-            calculation_snapshot: { summary: row.summary, payType: row.payType, penaltyIds: row.penalties.map((item) => item.id), wage:row.wage, advanceAllocations:row.advanceAllocations },
+            calculation_snapshot: { letterIds: row.letters.map(a=>a.letter_id!), summary: row.summary, payType: row.payType, penaltyIds: row.penalties.map((item) => item.id), wage:row.wage, advanceAllocations:row.advanceAllocations },
           }));
       const { error } = await (supabase as any).rpc("save_payroll_draft", {
         p_month: month + "-01", p_run: payrollRun?.id ?? null,
@@ -618,6 +625,7 @@ function PayrollPage() {
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["payroll", month] });
+      await queryClient.invalidateQueries({queryKey:["letters"]});
       toast.success(ui("تم تحديث دورة الرواتب"));
     },
     onError: (error: Error) => toast.error(ui(error.message)),
@@ -796,7 +804,7 @@ function PayrollPage() {
   };
   return (
     <div dir={direction()} className="space-y-6">
-      <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
+      {activeTab!=="letters" && <><div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
         <div className="flex items-center gap-3">
           <div className="rounded-2xl bg-primary/10 p-3">
             <Banknote className="h-6 w-6 text-primary" />
@@ -861,6 +869,7 @@ function PayrollPage() {
           )}
         </Card>
       )}
+      {supplementChanged&&<div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm">ورد ملحق معتمد بعد آخر حفظ. حدّث مسودة المسير وأرسلها للمراجعة قبل الاعتماد.</div>}
       {activeTab !== "slips" && <Card>
         <CardHeader className="gap-3 border-b sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -879,7 +888,7 @@ function PayrollPage() {
               <Button disabled={savePayrollRun.isPending || query.isLoading || !rows.length} onClick={() => savePayrollRun.mutate("review")}>{ui("إرسال للمراجعة")}</Button>
             </>}
             {(isPayrollOperator || isCeo) && payrollRun && payrollRun.status !== "paid" && <Button variant="outline" disabled={query.isFetching || recalculatePayroll.isPending} onClick={()=>setRecalculateOpen(true)}><RefreshCw className="h-4 w-4" />{ui("إعادة احتساب وتحديث المسير من أجور التخصصات")}</Button>}
-            {isCeo && payrollRun?.status === "review" && <Button disabled={savePayrollRun.isPending} onClick={() => savePayrollRun.mutate("approve")}>{ui("اعتماد المسير")}</Button>}
+            {isCeo && payrollRun?.status === "review" && <Button disabled={savePayrollRun.isPending||supplementChanged} onClick={() => savePayrollRun.mutate("approve")}>{ui("اعتماد المسير")}</Button>}
             {isPayrollOperator && payrollRun?.status === "approved" && <Button disabled={savePayrollRun.isPending} onClick={() => savePayrollRun.mutate("pay")}>{ui("تأكيد صرف الرواتب")}</Button>}
             <Badge variant="secondary">{ui("الإجمالي الصافي: ")}{money(total)}</Badge>
           </div>
@@ -915,14 +924,17 @@ function PayrollPage() {
                 />
               </CardContent>
             </Card>
+      </>}
       <Tabs value={activeTab} onValueChange={setActiveTab} dir={direction()} className="space-y-5">
-        <TabsList className="grid h-auto w-full grid-cols-1 gap-2 bg-transparent sm:grid-cols-2 xl:grid-cols-5">
+        <TabsList className="grid h-auto w-full grid-cols-1 gap-2 bg-transparent sm:grid-cols-2 xl:grid-cols-6">
           <TabsTrigger value="slips" className="min-h-11 rounded-xl border bg-card">{ui("قصاصات الرواتب المحفوظة")}</TabsTrigger>
           <TabsTrigger value="employees" className="min-h-11 rounded-xl border bg-card">{ui("رواتب الموظفين")}</TabsTrigger>
           <TabsTrigger value="light-vehicles" className="min-h-11 rounded-xl border bg-card">{ui("رواتب المركبات الخفيفة")}</TabsTrigger>
           <TabsTrigger value="heavy-vehicles" className="min-h-11 rounded-xl border bg-card">{ui("رواتب المركبات الثقيلة")}</TabsTrigger>
           <TabsTrigger value="machinery" className="min-h-11 rounded-xl border bg-card">{ui("رواتب الآليات الثقيلة")}</TabsTrigger>
+          <TabsTrigger value="letters" className="min-h-11 rounded-xl border bg-card">ملحق الرواتب والإضافات</TabsTrigger>
         </TabsList>
+        <TabsContent value="letters"><OfficialLetters payroll initialMonth={month}/></TabsContent>
         <TabsContent value="slips">
           <Card>
             <CardHeader className="gap-3 border-b sm:flex-row sm:items-start sm:justify-between">
@@ -1057,7 +1069,7 @@ function PayrollPage() {
                         <th className="p-3">{ui("الإضافي")}</th>
                         <th className="p-3">{ui("الإضافات")}</th>
                         <th className="p-3">{ui("الاستقطاعات")}</th>
-                        <th className="p-3">{ui("الصافي")}</th>
+                        <th className="p-3">قسط السلفة</th><th className="p-3">{ui("الصافي")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1085,9 +1097,9 @@ function PayrollPage() {
                           </td>
                           <td className="p-3">{money(row.payroll.basePay)}</td>
                           <td className="p-3">{money(row.payroll.overtimePay)}</td>
-                          <td className="p-3 text-emerald-700">{money(row.additions)}</td>
+                          <td className="p-3 text-emerald-700">{money(row.additions)}{row.letters.map(a=><a key={a.letter_id} className="block text-xs underline text-primary" href={"/official-letters#"+a.letter_id}>{a.kind==="bonus"?"مكافأة معتمدة":a.kind==="difference"?"فرق راتب":"مستحق"} · {money(a.amount)} · عرض المستند</a>)}</td>
                           <td className="p-3 text-red-600">{money(row.deductions)}</td>
-                          <td className="p-3 font-bold">{money(row.total)}</td>
+                          <td className="p-3">{money(row.advanceDeduction)}</td><td className="p-3 font-bold">{money(row.total)}</td>
                         </tr>
                       ))}
                     </tbody>
