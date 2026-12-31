@@ -22,3 +22,7 @@
 - [x] Verify database rules and settings interface after the migration blocker is resolved (isolated archive test and authenticated settings check; no live archive execution).
 ## Current development priorities
 - [x] Extend existing read-only plan/biometric matching to distinguish attendance at the assigned site from another site or an unknown device location; verify rules and interface (planning and attendance entries, synthetic movements, mobile and error states).
+
+## Selected security fixes — 2026-12-31
+- [x] Fix and verify selected identity, permission-probe, audit integrity, workshop attendance, monthly report, push ownership and ticket access findings; update only selected finding statuses (15 grouped issues fixed).
+- [ ] Await owner confirmation before restricting self-payroll additions/rates/recalculation and archived/inactive movement/workshop visibility (4 grouped issues remain).

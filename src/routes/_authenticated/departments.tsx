@@ -36,7 +36,14 @@ import {
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/departments")({
-  head: () => ({ meta: [{ title: ui("الأقسام") }] }),
+  head: () => ({ meta: [
+    { title: ui("الأقسام") },
+    { name: "description", content: ui("إدارة أقسام الشركة وأعضائها ومسؤوليها") },
+    { property: "og:title", content: ui("الأقسام") },
+    { property: "og:description", content: ui("إدارة أقسام الشركة وأعضائها ومسؤوليها") },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: DepartmentsPage,
 });
 
@@ -50,7 +57,7 @@ type Employee = {
   status: string | null;
   department_id: string | null;
 };
-type Profile = { id: string; full_name: string | null; email: string | null };
+type Profile = { id: string; full_name: string | null; email: string | null; employee_id: string | null };
 type DepartmentTask = { id: string; title: string; status: string; task_date: string; employee_id: string | null };
 type DepartmentForm = { id: string; kind: string; status: string; work_date: string; employee_id: string };
 const db = supabase as typeof supabase & { from: (table: string) => any; rpc: (fn: string, args: Record<string, unknown>) => any };
@@ -76,7 +83,7 @@ function DepartmentsPage() {
       const departmentIds = departmentRows.map(department => department.id);
       const [employeesResult, profilesResult, managersResult] = await Promise.all([
         db.from("employees").select("id, employee_no, full_name, email, position, status, department_id").order("full_name"),
-        db.from("profiles").select("id, full_name, email").limit(3000),
+        db.from("profiles").select("id, full_name, email, employee_id").limit(3000),
         departmentIds.length
           ? db.from("department_managers").select("department_id, user_id").in("department_id", departmentIds)
           : Promise.resolve({ data: [], error: null }),
@@ -304,8 +311,8 @@ function DepartmentDetailsDialog({
 }) {
   const members = employees.filter((employee) => employee.department_id === department?.id);
   const availableEmployees = employees.filter((employee) => employee.id && employee.department_id !== department?.id);
-  const profileByEmail = new Map(profiles.filter((profile) => normalizeEmail(profile.email)).map((profile) => [normalizeEmail(profile.email), profile]));
-  const managerOptions = members.map((employee) => ({ employee, profile: profileByEmail.get(normalizeEmail(employee.email)) })).filter((item) => item.profile);
+  const profileByEmployee = new Map(profiles.filter((profile) => profile.employee_id).map((profile) => [profile.employee_id, profile]));
+  const managerOptions = members.map((employee) => ({ employee, profile: profileByEmployee.get(employee.id) })).filter((item) => item.profile);
   const managerProfile = profiles.find((profile) => profile.id === department?.manager_user_id);
   const currentManager = managerOptions.find((item) => item.profile?.id === department?.manager_user_id)?.employee;
   const report = useQuery({
@@ -347,7 +354,7 @@ function DepartmentDetailsDialog({
             <div className="space-y-1.5"><Label htmlFor="department-manager">{ui("اختر المسؤول من موظفي القسم المرتبطين بحساب دخول")}</Label><select id="department-manager" className={selectClass} value={currentManager?.id ?? ""} disabled={managerPending} onChange={(event) => onUpdateManager(event.target.value || null)}><option value="">{ui("بدون مسؤول")}</option>{managerOptions.map(({ employee, profile }) => <option key={employee.id} value={employee.id}>{employee.full_name} · {profile?.email}</option>)}</select></div>
             <div className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800"><ShieldCheck className="ml-1 inline h-4 w-4" />{managerProfile ? (ui("صلاحية مدير قسم مفعلة للحساب ") + (managerProfile.email)) : ui("تعيين المسؤول يضيف صلاحية مدير قسم تلقائياً")}</div>
           </div> : <p className="rounded-xl bg-muted/40 p-3 text-sm">{managerProfile ? (ui("المسؤول: ") + (managerProfile.full_name || managerProfile.email) + ui(" · حسابه يحمل صلاحية مدير قسم.")) : ui("لم يُعيّن مسؤول لهذا القسم.")}{ui(" تعديل المسؤول متاح لمدير النظام.")}</p>}
-          {isAdmin && !managerOptions.length && <p className="text-xs text-amber-700">{ui("للتعيين، أضف الموظف إلى القسم أولاً واربط بريده الإلكتروني بحساب دخول من صفحة الموظفين.")}</p>}
+          {isAdmin && !managerOptions.length && <p className="text-xs text-amber-700">{ui("للتعيين، أضف الموظف إلى القسم أولاً واربط ملف الموظف بحساب دخول من إدارة الحسابات.")}</p>}
         </section>
 
         <section className="space-y-3 rounded-2xl border p-4">
@@ -358,7 +365,7 @@ function DepartmentDetailsDialog({
           </div>
           <div className="overflow-x-auto rounded-xl border">
             <table className="w-full min-w-[700px] text-sm"><thead><tr className="border-b bg-muted/40 text-right"><th className="p-3">{ui("الموظف")}</th><th className="p-3">{ui("المسمى")}</th><th className="p-3">{ui("الحالة")}</th><th className="p-3">{ui("البريد / الحساب")}</th><th className="p-3">{ui("الإجراء")}</th></tr></thead>
-              <tbody>{members.map((employee) => <tr key={employee.id} className="border-b last:border-0"><td className="p-3"><b>{employee.full_name}</b><div className="text-xs text-muted-foreground">{employee.employee_no}</div></td><td className="p-3">{employee.position || "—"}</td><td className="p-3">{employee.status || ui("نشط")}</td><td className="p-3">{profileByEmail.get(normalizeEmail(employee.email))?.email ?? employee.email ?? ui("لا يوجد بريد مرتبط")}</td><td className="p-3"><Button size="sm" variant="ghost" title={employee.id === currentManager?.id ? ui("عيّن مسؤولاً آخر قبل نقل هذا الموظف") : undefined} onClick={() => { if (confirm((ui("نقل ") + (employee.full_name) + ui(" خارج هذا القسم؟")))) onRemove(employee.id); }} disabled={addPending || employee.id === currentManager?.id}><UserMinus className="ml-2 h-4 w-4 text-destructive" />{ui(" نقل من القسم")}</Button></td></tr>)}
+              <tbody>{members.map((employee) => <tr key={employee.id} className="border-b last:border-0"><td className="p-3"><b>{employee.full_name}</b><div className="text-xs text-muted-foreground">{employee.employee_no}</div></td><td className="p-3">{employee.position || "—"}</td><td className="p-3">{employee.status || ui("نشط")}</td><td className="p-3">{profileByEmployee.get(employee.id)?.email ?? employee.email ?? ui("لا يوجد بريد مرتبط")}</td><td className="p-3"><Button size="sm" variant="ghost" title={employee.id === currentManager?.id ? ui("عيّن مسؤولاً آخر قبل نقل هذا الموظف") : undefined} onClick={() => { if (confirm((ui("نقل ") + (employee.full_name) + ui(" خارج هذا القسم؟")))) onRemove(employee.id); }} disabled={addPending || employee.id === currentManager?.id}><UserMinus className="ml-2 h-4 w-4 text-destructive" />{ui(" نقل من القسم")}</Button></td></tr>)}
                 {!members.length && <tr><td colSpan={5} className="p-8 text-center text-muted-foreground">{ui("لا يوجد موظفون مرتبطون بهذا القسم.")}</td></tr>}
               </tbody>
             </table>

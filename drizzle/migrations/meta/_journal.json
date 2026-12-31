@@ -113,6 +113,20 @@
       "when": 1798092525680,
       "tag": "0015_movement_age_archiving",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798700290333,
+      "tag": "0016_selected_security_integrity",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798700299568,
+      "tag": "0017_selected_ticket_current_access",
+      "breakpoints": true
     }
   ]
 }

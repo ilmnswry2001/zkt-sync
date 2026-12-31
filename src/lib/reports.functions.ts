@@ -17,6 +17,7 @@ import {
 } from "./monthly-report.ts";
 import { z } from "zod";
 import { monthInstantRangeInBaghdad, todayInBaghdad } from "./date-time.ts";
+import { monthlySheetScope } from "./monthly-sheet-access.ts";
 
 async function approvedLeaveOverrides(supabase: SupabaseClient<Database>, employeeIds: string[], start: string, endDate: string) {
   const rows: { employee_id: string; work_date: string; status: "leave"; notes: string; overtime_hours: number; is_paid: boolean }[] = [];
@@ -84,6 +85,19 @@ export const getMonthlySheet = createServerFn({ method: "GET" })
   }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase } = context;
+    const [roles, employee, departments] = await Promise.all([
+      supabase.from("user_roles").select("role").eq("user_id", context.userId),
+      supabase.rpc("current_employee_id"),
+      supabase.from("user_departments").select("department_id").eq("user_id", context.userId),
+    ]);
+    if (roles.error || employee.error || departments.error) {
+      throw new Error("تعذر التحقق من صلاحية قراءة التقرير الشهري");
+    }
+    const scope = monthlySheetScope((roles.data ?? []).map(row => row.role), employee.data,
+      (departments.data ?? []).map(row => row.department_id));
+    if (!scope.unrestricted && !scope.employeeId && !scope.departmentIds.length) {
+      throw new Error("لا توجد صلاحية لقراءة التقرير الشهري");
+    }
     const { dates, start, endDate, logStart, logEnd } = monthRange(data.month);
     const today = todayInBaghdad();
     let employeeQuery = supabase
@@ -92,6 +106,14 @@ export const getMonthlySheet = createServerFn({ method: "GET" })
         "id, employee_no, full_name, status, pay_type, salary_type, position, department_id, site_id, shift_id, departments(name), sites!employees_site_id_fkey(name), shifts(name, start_time, end_time, grace_minutes)",
         { count: "exact" },
       );
+    if (!scope.unrestricted) {
+      // Values come only from protected account links, never caller-supplied filters.
+      const permitted = [
+        ...(scope.employeeId ? [`id.eq.${scope.employeeId}`] : []),
+        ...(scope.departmentIds.length ? [`department_id.in.(${scope.departmentIds.join(",")})`] : []),
+      ];
+      employeeQuery = employeeQuery.or(permitted.join(","));
+    }
     if (data.employee_id) employeeQuery = employeeQuery.eq("id", data.employee_id);
     if (data.department_id) employeeQuery = employeeQuery.eq("department_id", data.department_id);
     if (data.site_id) employeeQuery = employeeQuery.eq("site_id", data.site_id);

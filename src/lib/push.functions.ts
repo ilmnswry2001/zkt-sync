@@ -20,11 +20,10 @@ export const saveAttendancePushSubscription = createServerFn({ method: "POST" })
       .select("id").eq("id", employeeId).eq("status", "active").maybeSingle();
     if (employeeError) throw new Error(employeeError.message);
     if (!employee) throw new Error("لا يوجد سجل موظف نشط مرتبط بحسابك");
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { error } = await (supabaseAdmin as any).from("attendance_push_subscriptions").upsert({
+    const { error } = await context.supabase.from("attendance_push_subscriptions").upsert({
       user_id: context.userId, employee_id: employee.id, endpoint: data.endpoint,
       subscription: data, updated_at: new Date().toISOString(),
     }, { onConflict: "endpoint" });
-    if (error) throw new Error(error.message);
+    if (error) throw new Error("تعذر حفظ اشتراك التنبيهات لحسابك");
     return { success: true };
   });
