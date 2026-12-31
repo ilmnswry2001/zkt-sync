@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import "./operations-overview.css";
 import { Link } from "@tanstack/react-router";
 import {
   Area,
@@ -30,7 +31,6 @@ import {
 import type { ExecutiveDashboardSummary } from "@/lib/dashboard-summary";
 import { displayLocale, ui } from "@/lib/ui-language";
 import { useAuth } from "@/hooks/use-auth";
-import { MetricCard } from "@/components/MetricCard";
 import { ExecutiveIntelligenceCard } from "@/components/ExecutiveIntelligenceCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -64,7 +64,8 @@ const formatShortDay = (date: string) =>
 type Props = {
   summary: ExecutiveDashboardSummary;
   refresh: () => void;
-  fetching: boolean; historyMessage?: string;
+  fetching: boolean;
+  historyMessage?: string;
 };
 
 export function OperationsOverview({ summary, refresh, fetching, historyMessage }: Props) {
@@ -112,194 +113,161 @@ export function OperationsOverview({ summary, refresh, fetching, historyMessage 
     (summary.attendanceToday.suspiciousCount > 0 ? 1 : 0) +
     (summary.formsPendingCount > 0 ? 1 : 0);
 
+  const [panel, setPanel] = useState("workshops");
+  const attendance = summary.attendanceToday;
+  const jump = (id: string) => {
+    setPanel(id);
+    const target = document.getElementById("overview-operations");
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "start" });
+  };
   return (
-    <div className="space-y-5">
-      {/* Unified Executive Header */}
-      <header className="operations-banner flex flex-col gap-4 rounded-2xl bg-slate-900 p-5 text-white sm:p-6 lg:flex-row lg:items-center lg:justify-between">
-        <div className="min-w-0 space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-2.5 py-0.5 font-semibold text-primary dark:bg-emerald-500/15 dark:text-emerald-300">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />
-              {ui("مباشر · توقيت بغداد")}
-            </span>
-            <span className="operations-date text-slate-300">
-              {new Date(`${summary.today}T12:00:00+03:00`).toLocaleDateString(displayLocale(), {
-                dateStyle: "full",
-                timeZone: "Asia/Baghdad",
-              })}
-            </span>
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-            {ui("لوحة المتابعة التنفيذية")}
-          </h1>
-          <p className="operations-date text-sm text-slate-300">
-            {formatCount(summary.attendanceToday.present)} {ui("حاضر من أصل")}{" "}
-            {formatCount(summary.workforce.totalActive)} {ui("موظف نشط")} ·{" "}
-            <span className="font-semibold tabular-nums">
-              {formatCount(summary.attendanceToday.rate)}٪
-            </span>{" "}
-            {ui("نسبة الالتزام اليوم")}
+    <div className="overview space-y-4">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">{ui("نظرة عامة")}</h1>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {new Date(`${summary.today}T12:00:00+03:00`).toLocaleDateString(displayLocale(), {
+              dateStyle: "full",
+              timeZone: "Asia/Baghdad",
+            })}
+            {" · "}
+            {ui("توقيت بغداد")}
           </p>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="operations-date text-xs text-slate-300">
-            {ui("آخر تحديث")}: {formatBaghdadDateTime(summary.generatedAt)}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span className="size-2 rounded-full bg-emerald-500" />
+            {ui("آخر تحديث")} {formatBaghdadDateTime(summary.generatedAt)}
           </span>
+          <Button variant="outline" size="sm" onClick={refresh} disabled={fetching}>
+            <RefreshCw className={fetching ? "animate-spin" : ""} />
+            {ui("تحديث")}
+          </Button>
           {canAccessSection("/command-center") && (
-            <Button asChild variant="outline" size="sm" className="gap-1.5 bg-background/90 text-foreground hover:bg-background">
+            <Button asChild size="sm">
               <Link to="/command-center">
-                <Radar className="h-4 w-4 text-primary" />
+                <Radar />
                 {ui("مركز العمليات الحي")}
               </Link>
             </Button>
           )}
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={fetching}
-            onClick={refresh}
-            className="gap-1.5"
-          >
-            <RefreshCw className={`h-4 w-4 ${fetching ? "animate-spin" : ""}`} />
-            {ui("تحديث")}
-          </Button>
         </div>
       </header>
-
-      {/* Primary KPI Strip (Approved MetricCard Standard) */}
-      <section
-        aria-label={ui("مؤشرات الأداء الرئيسية")}
-        className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4"
-      >
-        <MetricCard
-          title={ui("حضور اليوم")}
-          tone="success"
-          icon={UserCheck}
-          value={`${formatCount(summary.attendanceToday.present)} (${formatCount(summary.attendanceToday.rate)}٪)`}
-          detail={
-            <div className="space-y-2">
-              <div className="flex flex-wrap gap-1.5">
-                <Badge className="bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200">
-                  {ui("غائب: ")}
-                  {formatCount(summary.attendanceToday.absent)}
-                </Badge>
-                <Badge className="bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-                  {ui("متأخر: ")}
-                  {formatCount(summary.attendanceToday.late)}
-                </Badge>
-                <Badge variant="outline">
-                  {ui("غير مكتمل: ")}
-                  {formatCount(summary.attendanceToday.incomplete)}
-                </Badge>
-              </div>
-              <div className="flex flex-wrap gap-1.5 text-[11px]">
-                <Badge variant="secondary">
-                  {ui("البصمة: ")}
-                  {formatCount(summary.attendanceToday.sourceCounts.device)}
-                </Badge>
-                <Badge variant="secondary">
-                  {ui("الهاتف: ")}
-                  {formatCount(summary.attendanceToday.sourceCounts.mobile_self)}
-                </Badge>
-                <Badge variant="secondary">
-                  {ui("الوكيل: ")}
-                  {formatCount(summary.attendanceToday.sourceCounts.zk_agent)}
-                </Badge>
-                {summary.attendanceToday.suspiciousCount > 0 && (
-                  <Badge variant="destructive">
-                    {ui("مشبوهة: ")}
-                    {formatCount(summary.attendanceToday.suspiciousCount)}
-                  </Badge>
-                )}
-              </div>
+      <section className="overview-stats" aria-label={ui("مؤشرات الأداء الرئيسية")}>
+        <article className="overview-stat overview-present">
+          <div>
+            <UserCheck />
+            {ui("حضور اليوم")}
+          </div>
+          <div className="flex items-center justify-between gap-1">
+            <strong>{formatCount(attendance.present)}</strong>
+            <div
+              className="overview-ring"
+              style={{
+                background: `conic-gradient(#c7fa85 ${Math.min(100, Math.max(0, attendance.rate ?? 0))}%,#ffffff30 0)`,
+              }}
+            >
+              <b>{formatCount(attendance.rate)}٪</b>
             </div>
-          }
-        />
-
-        <MetricCard
-          title={ui("الموظفون النشطون")}
-          tone="info"
-          icon={Users}
-          value={formatCount(summary.workforce.totalActive)}
-          detail={
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap gap-1.5">
-                <Badge variant="outline">
-                  {ui("شهري: ")}
-                  {formatCount(summary.workforce.monthlyCount)}
-                </Badge>
-                <Badge variant="outline">
-                  {ui("أجر يومي: ")}
-                  {formatCount(summary.workforce.dailyCount)}
-                </Badge>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {ui("الورش المنجزة اليوم: ")}
-                <span className="font-semibold text-foreground tabular-nums">
-                  {formatCount(summary.workshops.savedCount)} / {formatCount(summary.workshops.total)}
-                </span>
-              </p>
-            </div>
-          }
-        />
-
-        <MetricCard
-          title={ui("المواقع الميدانية اليوم")}
-          tone="primary"
-          icon={MapPinned}
-          value={`${formatCount(summary.sites.reported)} / ${formatCount(summary.sites.active)}`}
-          detail={
-            <div className="space-y-2">
-              <Progress
-                value={sitesCompletionPct}
-                className="h-1.5"
-                aria-label={ui("نسبة رفع تقارير المواقع")}
-              />
-              <p className="text-xs text-muted-foreground">
-                {summary.sites.missing > 0 ? (
-                  <>
-                    {ui("بانتظار التقرير: ")}
-                    <span className="font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
-                      {formatCount(summary.sites.missing)}
-                    </span>
-                  </>
-                ) : (
-                  <span className="font-semibold text-emerald-700 dark:text-emerald-300">
-                    {ui("جميع المواقع النشطة رفعت تقريرها")}
-                  </span>
-                )}
-              </p>
-            </div>
-          }
-        />
-
-        <MetricCard
-          title={ui("التكلفة الشهرية التقديرية")}
-          tone="warning"
-          icon={CircleDollarSign}
-          value={formatIQD(summary.workforce.monthlySiteCost)}
-          detail={
-            <div className="space-y-1 text-xs text-muted-foreground">
-              <p>
-                {ui("إضافي الشهر: ")}
-                <span className="font-semibold text-foreground tabular-nums">
-                  {historyMessage ?? <>{summary.overtimeThisMonth.toLocaleString(displayLocale())} {ui("ساعة")}</>}
-                </span>
-              </p>
-              <p>
-                {ui("استمارات بانتظار التنفيذ: ")}
-                <span className="font-semibold text-foreground tabular-nums">
-                  {formatCount(summary.formsPendingCount)}
-                </span>
-              </p>
-            </div>
-          }
-        />
+          </div>
+          <p>
+            {ui("غائب")} <b>{formatCount(attendance.absent)}</b> · {ui("متأخر")}{" "}
+            <b>{formatCount(attendance.late)}</b> · {ui("غير مكتمل")}{" "}
+            <b>{formatCount(attendance.incomplete)}</b>
+          </p>
+        </article>
+        <article className="overview-stat overview-staff">
+          <div>
+            <Users />
+            {ui("الموظفون النشطون")}
+          </div>
+          <strong>{formatCount(summary.workforce.totalActive)}</strong>
+          <p>
+            {ui("شهري")} <b>{formatCount(summary.workforce.monthlyCount)}</b> · {ui("أجر يومي")}{" "}
+            <b>{formatCount(summary.workforce.dailyCount)}</b>
+          </p>
+        </article>
+        <article className="overview-stat overview-sites">
+          <div>
+            <MapPinned />
+            {ui("تقارير المواقع")}
+          </div>
+          <strong>
+            <bdi>
+              {formatCount(summary.sites.reported)} {ui("من")} {formatCount(summary.sites.active)}
+            </bdi>
+          </strong>
+          <div className="space-y-2">
+            <Progress
+              value={sitesCompletionPct}
+              className="h-1.5"
+              aria-label={ui("نسبة رفع تقارير المواقع")}
+            />
+            <p>
+              {ui("بانتظار التقرير")} <b>{formatCount(summary.sites.missing)}</b>
+            </p>
+          </div>
+        </article>
+        <article className="overview-stat overview-cost">
+          <div>
+            <CircleDollarSign />
+            {ui("التكلفة الشهرية التقديرية")}
+          </div>
+          <strong>{formatIQD(summary.workforce.monthlySiteCost)}</strong>
+          <p>
+            {ui("إضافي الشهر")}{" "}
+            <b>{historyMessage ?? formatCount(summary.overtimeThisMonth) + " " + ui("ساعة")}</b>
+          </p>
+        </article>
       </section>
+      <nav className="overview-jumps" aria-label={ui("التنقل داخل لوحة التحكم")}>
+        {[
+          {
+            id: "workshops",
+            icon: HardHat,
+            label: ui("جرد الورش"),
+            count:
+              formatCount(summary.workshops.savedCount) +
+              " " +
+              ui("من") +
+              " " +
+              formatCount(summary.workshops.total),
+          },
+          {
+            id: "devices",
+            icon: Fingerprint,
+            label: ui("الأجهزة المتصلة"),
+            count:
+              formatCount(summary.devices.connected) +
+              " " +
+              ui("من") +
+              " " +
+              formatCount(summary.devices.total),
+          },
+          {
+            id: "governance",
+            icon: ClipboardCheck,
+            label: ui("المهام المنجزة"),
+            count:
+              formatCount(summary.tasksToday.completed) +
+              " " +
+              ui("من") +
+              " " +
+              formatCount(summary.tasksToday.total),
+          },
+        ].map(({ id, icon: Icon, label, count }) => (
+          <button key={id} type="button" onClick={() => jump(id)}>
+            <Icon />
+            {label}
+            <bdi>{count}</bdi>
+            <ArrowUpLeft className="ms-auto ltr:rotate-90" />
+          </button>
+        ))}
+      </nav>
 
       {/* Main Asymmetric Analytical & Action Grid */}
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+      <div className="overview-grid">
         {/* Left/Primary Column */}
         <div className="min-w-0 space-y-5">
           {/* 7-Day Attendance Trend */}
@@ -325,18 +293,33 @@ export function OperationsOverview({ summary, refresh, fetching, historyMessage 
             </CardHeader>
             <CardContent className="space-y-4">
               {trendChartData.some((d) => d.hasData) ? (
-                <div className="h-64 w-full" dir="ltr">
+                <div className="h-52 w-full" dir="ltr">
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={trendChartData} margin={{ top: 10, right: 12, left: -12, bottom: 0 }}>
+                    <AreaChart
+                      data={trendChartData}
+                      margin={{ top: 10, right: 12, left: -12, bottom: 0 }}
+                    >
                       <defs>
                         <linearGradient id="attendanceTrendFill" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="5%" stopColor="var(--primary)" stopOpacity={0.28} />
                           <stop offset="95%" stopColor="var(--primary)" stopOpacity={0.02} />
                         </linearGradient>
                       </defs>
-                      <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="var(--border)" />
-                      <XAxis dataKey="day" tick={{ fontSize: 12 }} stroke="var(--muted-foreground)" />
+                      <CartesianGrid
+                        vertical={false}
+                        strokeDasharray="3 3"
+                        stroke="var(--border)"
+                      />
+                      <XAxis
+                        dataKey="day"
+                        tickLine={false}
+                        axisLine={false}
+                        tick={{ fontSize: 11 }}
+                        stroke="var(--muted-foreground)"
+                      />
                       <YAxis
+                        axisLine={false}
+                        tickLine={false}
                         domain={[0, 100]}
                         tickFormatter={(v) => `${v}%`}
                         tick={{ fontSize: 12 }}
@@ -356,7 +339,8 @@ export function OperationsOverview({ summary, refresh, fetching, historyMessage 
                                 {point.rate != null ? `${formatCount(point.rate)}٪` : "—"}
                               </p>
                               <p className="mt-0.5 text-muted-foreground tabular-nums">
-                                {formatCount(point.present)} / {formatCount(point.total)} {ui("موظف")}
+                                {formatCount(point.present)} / {formatCount(point.total)}{" "}
+                                {ui("موظف")}
                               </p>
                             </div>
                           );
@@ -377,17 +361,21 @@ export function OperationsOverview({ summary, refresh, fetching, historyMessage 
                 </div>
               ) : (
                 <div className="flex h-48 items-center justify-center rounded-xl border border-dashed text-sm text-muted-foreground">
-                  {historyMessage ?? (fetching ? ui("جارٍ تحميل الحضور…") : ui("لا توجد بيانات حضور مسجلة خلال آخر 7 أيام."))}
+                  {historyMessage ??
+                    (fetching
+                      ? ui("جارٍ تحميل الحضور…")
+                      : ui("لا توجد بيانات حضور مسجلة خلال آخر 7 أيام."))}
                 </div>
               )}
 
               {/* Interactive Day Selector Pills */}
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label={ui("أيام الأسبوع")}>
+              <div className="overview-days" role="group" aria-label={ui("أيام الأسبوع")}>
                 {trendChartData.map((item) => {
                   const active = selectedTrendDay?.date === item.date;
                   return (
                     <button
                       key={item.date}
+                      aria-pressed={active}
                       type="button"
                       onClick={() => setSelectedDay(item.date)}
                       className={`rounded-lg border px-2.5 py-1.5 text-xs transition-colors ${
@@ -397,27 +385,42 @@ export function OperationsOverview({ summary, refresh, fetching, historyMessage 
                       }`}
                     >
                       <span>{item.day}</span>
-                      <span className="ms-1.5 tabular-nums opacity-85">
+                      <span className="block tabular-nums font-bold">
                         {item.rate != null ? `${formatCount(item.rate)}٪` : "—"}
                       </span>
                     </button>
                   );
                 })}
               </div>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-3 text-xs text-muted-foreground">
+                <b>{ui("مصادر الحضور اليوم")}</b>
+                {[
+                  [ui("البصمة"), attendance.sourceCounts.device, "bg-emerald-500"],
+                  [ui("الهاتف"), attendance.sourceCounts.mobile_self, "bg-indigo-500"],
+                  [ui("الوكيل"), attendance.sourceCounts.zk_agent, "bg-amber-500"],
+                ].map(([name, count, color]) => (
+                  <span key={name} className="inline-flex items-center gap-1.5">
+                    <span className={`size-2 rounded-full ${color}`} />
+                    {name}
+                    <b className="text-foreground">{formatCount(Number(count))}</b>
+                  </span>
+                ))}
+              </div>
             </CardContent>
           </Card>
 
           {/* Unified Operational Tabs (Workshops / Devices / Governance) */}
-          <Card className="min-w-0">
-            <Tabs defaultValue="workshops">
-              <CardHeader className="gap-3 border-b pb-3 sm:flex-row sm:items-center sm:justify-between">
+          <Card id="overview-operations" tabIndex={-1} className="min-w-0 scroll-mt-4">
+            <Tabs value={panel} onValueChange={setPanel}>
+              <CardHeader className="gap-3 border-b pb-3">
                 <CardTitle className="text-base">{ui("التشغيل والانضباط")}</CardTitle>
-                <TabsList className="grid w-full grid-cols-3 sm:w-auto">
+                <TabsList className="flex w-full flex-wrap h-auto gap-1 [&>button]:flex-1">
                   <TabsTrigger value="workshops" className="gap-1.5 text-xs">
                     <HardHat className="h-3.5 w-3.5" />
                     <span>{ui("الورش")}</span>
                     <Badge variant="secondary" className="px-1.5 py-0 text-[10px] tabular-nums">
-                      {formatCount(summary.workshops.savedCount)}/{formatCount(summary.workshops.total)}
+                      {formatCount(summary.workshops.savedCount)}/
+                      {formatCount(summary.workshops.total)}
                     </Badge>
                   </TabsTrigger>
                   <TabsTrigger value="devices" className="gap-1.5 text-xs">
@@ -533,9 +536,7 @@ export function OperationsOverview({ summary, refresh, fetching, historyMessage 
                         {ui("متصلة خلال 24 ساعة: ")}
                         {formatCount(summary.devices.connected)}
                       </Badge>
-                      <Badge
-                        variant={summary.devices.staleCount > 0 ? "destructive" : "outline"}
-                      >
+                      <Badge variant={summary.devices.staleCount > 0 ? "destructive" : "outline"}>
                         {ui("متأخرة المزامنة: ")}
                         {formatCount(summary.devices.staleCount)}
                       </Badge>
@@ -610,7 +611,11 @@ export function OperationsOverview({ summary, refresh, fetching, historyMessage 
                         <CalendarClock className="h-4 w-4 text-primary" />
                       </div>
                       <p className="mt-2 text-2xl font-bold tabular-nums">
-                        {historyMessage ?? <>{summary.overtimeThisMonth.toLocaleString(displayLocale())} {ui("ساعة")}</>}
+                        {historyMessage ?? (
+                          <>
+                            {summary.overtimeThisMonth.toLocaleString(displayLocale())} {ui("ساعة")}
+                          </>
+                        )}
                       </p>
                       {canAccessSection("/monthly") && (
                         <Link
@@ -723,7 +728,10 @@ export function OperationsOverview({ summary, refresh, fetching, historyMessage 
                 />
                 {ui("يحتاج متابعة فورية")}
               </CardTitle>
-              <Badge variant={urgentActionCount > 0 ? "secondary" : "outline"} className="tabular-nums">
+              <Badge
+                variant={urgentActionCount > 0 ? "secondary" : "outline"}
+                className="tabular-nums"
+              >
                 {formatCount(urgentActionCount)}
               </Badge>
             </CardHeader>
@@ -742,7 +750,8 @@ export function OperationsOverview({ summary, refresh, fetching, historyMessage 
                           {ui("محاولات بصمة مشبوهة اليوم")}
                         </p>
                         <p className="text-xs text-red-800/80 dark:text-red-300/80 tabular-nums">
-                          {formatCount(summary.attendanceToday.suspiciousCount)} {ui("حركة بحاجة للتدقيق")}
+                          {formatCount(summary.attendanceToday.suspiciousCount)}{" "}
+                          {ui("حركة بحاجة للتدقيق")}
                         </p>
                       </div>
                       {canAccessSection("/attendance") && (
@@ -758,7 +767,8 @@ export function OperationsOverview({ summary, refresh, fetching, historyMessage 
                       <div>
                         <p className="font-semibold">{ui("استمارات بانتظار التنفيذ")}</p>
                         <p className="text-xs text-muted-foreground tabular-nums">
-                          {formatCount(summary.formsPendingCount)} {ui("استمارة معتمدة جاهزة للتنفيذ")}
+                          {formatCount(summary.formsPendingCount)}{" "}
+                          {ui("استمارة معتمدة جاهزة للتنفيذ")}
                         </p>
                       </div>
                       {canAccessSection("/attendance-forms") && (
@@ -816,7 +826,9 @@ export function OperationsOverview({ summary, refresh, fetching, historyMessage 
                               <p className="truncate font-medium">
                                 {site.ctr_code ? `${site.ctr_code} · ${site.name}` : site.name}
                               </p>
-                              <p className="text-xs text-muted-foreground">{ui("لم يرفع تقرير اليوم")}</p>
+                              <p className="text-xs text-muted-foreground">
+                                {ui("لم يرفع تقرير اليوم")}
+                              </p>
                             </div>
                             {canAccessSection("/attendance") && (
                               <Link

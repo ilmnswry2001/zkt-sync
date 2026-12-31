@@ -460,7 +460,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     [resolveGroupKey],
   );
   return (
-    <div dir={dir} className="app-shell flex min-h-screen bg-background">
+    <div dir={dir} data-overview={pathname.replace(/\/$/, "") === "/dashboard" || undefined} className="app-shell flex min-h-screen bg-background">
       <button
         aria-label={ui("إغلاق القائمة")}
         aria-hidden={!mobileSidebarOpen}
@@ -730,6 +730,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                                       if (window.innerWidth < 768) setMobileSidebarOpen(false);
                                     }}
                                     aria-label={ui(item.label)}
+                                    aria-current={active ? "page" : undefined}
                                     className={cn(
                                       "group relative flex items-center gap-2.5 rounded-full px-3 py-2 text-[13px] transition-all duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]",
                                       sidebarCollapsed &&
