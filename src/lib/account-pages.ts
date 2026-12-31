@@ -7,15 +7,15 @@ export function pageScope(roles: string[], saved: string[] | null) {
   if (saved?.length) return saved;
   const has = (...keys: string[]) => keys.some(key => roles.includes(key));
   if (has("engineer")) return [
-    "/planning", "/requests",
+    "/official-letters", "/planning", "/requests",
     ...(canUseStaffDispatch(roles) ? ["/staff-dispatch"] : []),
     ...(has("hr", "security_guard", "site_admin") ? ["/vehicle-tracking"] : []),
   ];
-  if (roles.length === 1 && has("security_guard")) return ["/vehicle-tracking"];
+  if (roles.length === 1 && has("security_guard")) return ["/vehicle-tracking","/official-letters"];
   if (has("planning_officer", "warehouse_keeper", "procurement_officer") &&
       !has("hr", "supervisor", "department_manager", "site_admin")) {
     return [
-      "/planning", "/requests",
+      "/official-letters", "/planning", "/requests",
       ...(has("planning_officer") ? ["/staff-dispatch"] : []),
       ...(has("warehouse_keeper") ? ["/warehouses"] : []),
       ...(has("procurement_officer") ? ["/procurement"] : []),

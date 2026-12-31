@@ -32,6 +32,7 @@ import { Route as AuthenticatedLeavesRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedMaintenanceRouteImport } from './routes/_authenticated/maintenance'
 import { Route as AuthenticatedMobileSyncRouteImport } from './routes/_authenticated/mobile-sync'
 import { Route as AuthenticatedMonthlyRouteImport } from './routes/_authenticated/monthly'
+import { Route as AuthenticatedOfficialLettersRouteImport } from './routes/_authenticated/official-letters'
 import { Route as AuthenticatedPayrollRouteImport } from './routes/_authenticated/payroll'
 import { Route as AuthenticatedPenaltiesRouteImport } from './routes/_authenticated/penalties'
 import { Route as AuthenticatedPlanningRouteImport } from './routes/_authenticated/planning'
@@ -192,6 +193,12 @@ const AuthenticatedMonthlyRoute = AuthenticatedMonthlyRouteImport.update({
   path: '/monthly',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedOfficialLettersRoute =
+  AuthenticatedOfficialLettersRouteImport.update({
+    id: '/official-letters',
+    path: '/official-letters',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedPayrollRoute = AuthenticatedPayrollRouteImport.update({
   id: '/payroll',
   path: '/payroll',
@@ -417,6 +424,7 @@ export interface FileRoutesByFullPath {
   '/maintenance': typeof AuthenticatedMaintenanceRoute
   '/mobile-sync': typeof AuthenticatedMobileSyncRoute
   '/monthly': typeof AuthenticatedMonthlyRoute
+  '/official-letters': typeof AuthenticatedOfficialLettersRoute
   '/payroll': typeof AuthenticatedPayrollRoute
   '/penalties': typeof AuthenticatedPenaltiesRoute
   '/planning': typeof AuthenticatedPlanningRoute
@@ -478,6 +486,7 @@ export interface FileRoutesByTo {
   '/maintenance': typeof AuthenticatedMaintenanceRoute
   '/mobile-sync': typeof AuthenticatedMobileSyncRoute
   '/monthly': typeof AuthenticatedMonthlyRoute
+  '/official-letters': typeof AuthenticatedOfficialLettersRoute
   '/payroll': typeof AuthenticatedPayrollRoute
   '/penalties': typeof AuthenticatedPenaltiesRoute
   '/planning': typeof AuthenticatedPlanningRoute
@@ -542,6 +551,7 @@ export interface FileRoutesById {
   '/_authenticated/maintenance': typeof AuthenticatedMaintenanceRoute
   '/_authenticated/mobile-sync': typeof AuthenticatedMobileSyncRoute
   '/_authenticated/monthly': typeof AuthenticatedMonthlyRoute
+  '/_authenticated/official-letters': typeof AuthenticatedOfficialLettersRoute
   '/_authenticated/payroll': typeof AuthenticatedPayrollRoute
   '/_authenticated/penalties': typeof AuthenticatedPenaltiesRoute
   '/_authenticated/planning': typeof AuthenticatedPlanningRoute
@@ -606,6 +616,7 @@ export interface FileRouteTypes {
     | '/maintenance'
     | '/mobile-sync'
     | '/monthly'
+    | '/official-letters'
     | '/payroll'
     | '/penalties'
     | '/planning'
@@ -667,6 +678,7 @@ export interface FileRouteTypes {
     | '/maintenance'
     | '/mobile-sync'
     | '/monthly'
+    | '/official-letters'
     | '/payroll'
     | '/penalties'
     | '/planning'
@@ -730,6 +742,7 @@ export interface FileRouteTypes {
     | '/_authenticated/maintenance'
     | '/_authenticated/mobile-sync'
     | '/_authenticated/monthly'
+    | '/_authenticated/official-letters'
     | '/_authenticated/payroll'
     | '/_authenticated/penalties'
     | '/_authenticated/planning'
@@ -945,6 +958,13 @@ declare module '@tanstack/react-router' {
       path: '/monthly'
       fullPath: '/monthly'
       preLoaderRoute: typeof AuthenticatedMonthlyRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/official-letters': {
+      id: '/_authenticated/official-letters'
+      path: '/official-letters'
+      fullPath: '/official-letters'
+      preLoaderRoute: typeof AuthenticatedOfficialLettersRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/payroll': {
@@ -1267,6 +1287,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedMaintenanceRoute: typeof AuthenticatedMaintenanceRoute
   AuthenticatedMobileSyncRoute: typeof AuthenticatedMobileSyncRoute
   AuthenticatedMonthlyRoute: typeof AuthenticatedMonthlyRoute
+  AuthenticatedOfficialLettersRoute: typeof AuthenticatedOfficialLettersRoute
   AuthenticatedPayrollRoute: typeof AuthenticatedPayrollRoute
   AuthenticatedPenaltiesRoute: typeof AuthenticatedPenaltiesRoute
   AuthenticatedPlanningRoute: typeof AuthenticatedPlanningRoute
@@ -1316,6 +1337,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedMaintenanceRoute: AuthenticatedMaintenanceRoute,
   AuthenticatedMobileSyncRoute: AuthenticatedMobileSyncRoute,
   AuthenticatedMonthlyRoute: AuthenticatedMonthlyRoute,
+  AuthenticatedOfficialLettersRoute: AuthenticatedOfficialLettersRoute,
   AuthenticatedPayrollRoute: AuthenticatedPayrollRoute,
   AuthenticatedPenaltiesRoute: AuthenticatedPenaltiesRoute,
   AuthenticatedPlanningRoute: AuthenticatedPlanningRoute,

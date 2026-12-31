@@ -5,6 +5,8 @@ export type PayrollSlipRow = {
   employee: { full_name: string; employee_no: string; departments?: { name: string } | null };
   payroll: { basePay: number; overtimeHours: number; overtimePay: number };
   additions: number;
+  advanceDeduction?:number;
+  letters?:Array<{letter_id?:string;kind:string;amount:number}>;
   deductions: number;
   total: number;
   summary: { presentDays: number };

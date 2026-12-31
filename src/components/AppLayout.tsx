@@ -91,6 +91,7 @@ const nav = [
   { to: "/team-follow-up", label: "متابعة الفريق", icon: Users },
   { to: "/projects", label: "تكلفة المشاريع", icon: Wallet, access: "hr" },
   { to: "/monthly", label: "التقرير الشهري", icon: CalendarDays },
+  { to: "/official-letters", label: "الكتب والموافقات الإلكترونية", icon: FileSignature },
   { to: "/attendance-forms", label: "الاستمارات الإلكترونية", icon: FileSignature },
   { to: "/forms", label: "مركز النماذج", icon: FileSignature },
   { to: "/certifications", label: "الشهادات والدورات", icon: Award, access: "hr" },
@@ -157,6 +158,7 @@ const NAV_GROUPS = [
       "/departments",
       "/leaves",
       "/penalties",
+      "/official-letters",
       "/attendance-forms",
       "/forms",
       "/certifications",
@@ -249,7 +251,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     };
   }, [user?.email]);
   const canViewOperationalAlerts =
-    isAdmin || isHR || isCompanyManager || roles.includes("department_manager");
+    isAdmin || isHR || isCompanyManager || roles.includes("department_manager") || includesPage(allowedSections,"/official-letters");
   const checkingScope = permissionsLoading ||
     (!!allowedSections && ((allowedSections.includes("/projects") && planningMembership.isPending) ||
       (allowedSections.includes("/leaves") && hasLinkedEmployee === undefined)));
