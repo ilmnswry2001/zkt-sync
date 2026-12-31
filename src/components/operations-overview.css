@@ -29,25 +29,6 @@
   --accent: #203e37;
   --accent-foreground: #a1f5ce;
 }
-.app-shell[data-overview] .app-sidebar-glass {
-  background: #20282a;
-  border-radius: 16px;
-  border: 1px solid #ffffff12;
-  box-shadow: 0 6px 18px #13272412;
-}
-.app-shell[data-overview] .app-sidebar a[aria-current="page"] {
-  background: #ffda64;
-  color: #242815;
-  border-radius: 10px;
-  box-shadow: none;
-}
-.app-shell[data-overview] .app-main > div > header {
-  background: var(--card);
-  border-color: var(--border);
-  box-shadow: none;
-  margin-bottom: 20px;
-  border-radius: 14px;
-}
 .overview {
   container-type: inline-size;
   font-variant-numeric: tabular-nums;

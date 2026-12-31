@@ -61,6 +61,7 @@ import { cn } from "@/lib/utils";
 import { NotificationCenter } from "@/components/NotificationCenter";
 import { supabase } from "@/integrations/supabase/client";
 import { NavigationCustomizer } from "@/components/NavigationCustomizer";
+import { useIsMobile } from "@/hooks/use-mobile";
 import {
   Tooltip,
   TooltipContent,
@@ -267,7 +268,11 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (blocked && firstPage) void navigate({ to: firstPage, replace: true });
   }, [blocked, firstPage, navigate, pathname]);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const mobile = useIsMobile();
+  const [desktopCollapsed, setSidebarCollapsed] = useState(false);
+  const sidebarCollapsed = !mobile && desktopCollapsed;
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [themeMode, setThemeMode] = useState<"light" | "dark">("light");
   const [workspaceName, setWorkspaceName] = useState("EMAD_tc");
@@ -408,11 +413,21 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const navSearchRef = useRef<HTMLInputElement>(null);
   const dir = direction();
   const normalizedNavSearch = navSearch.trim().toLowerCase();
+  useEffect(() => {
+    if (!mobile) setMobileSidebarOpen(false);
+    else if (mobileSidebarOpen) closeButton.current?.focus({preventScroll:true});
+  }, [mobile, mobileSidebarOpen]);
+
+  function closeDrawer() {
+    setMobileSidebarOpen(false);
+    requestAnimationFrame(() => menuButton.current?.focus({preventScroll:true}));
+  }
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
+        if (window.innerWidth < 768) setMobileSidebarOpen(true);
         if (sidebarCollapsed && window.innerWidth >= 768) {
           setSidebarCollapsed(false);
           window.localStorage.setItem("zkt-sidebar-collapsed-v2", "false");
@@ -464,16 +479,21 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       <button
         aria-label={ui("إغلاق القائمة")}
         aria-hidden={!mobileSidebarOpen}
-        tabIndex={mobileSidebarOpen ? undefined : -1}
         className={cn(
           "fixed inset-0 z-30 bg-slate-950/45 backdrop-blur-md transition-opacity duration-300 md:hidden",
           mobileSidebarOpen ? "opacity-100" : "pointer-events-none opacity-0",
         )}
-        onClick={() => setMobileSidebarOpen(false)}
+        tabIndex={-1}
+        onClick={closeDrawer}
       />
       <aside
+        id="workspace-navigation"
+        inert={mobile && !mobileSidebarOpen}
+        onKeyDown={event=>{
+          if (event.key==="Escape" && mobileSidebarOpen && !event.defaultPrevented && !isEditingWorkspaceName) closeDrawer();
+        }}
         className={cn(
-          "app-sidebar app-sidebar-glass fixed inset-y-0 start-0 z-40 flex h-screen w-[min(19.5rem,calc(100vw-1.25rem))] shrink-0 flex-col overflow-hidden text-white transition-[width,transform,border-radius] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:inset-y-3 md:start-3 md:h-[calc(100vh-1.5rem)] md:rounded-[1.85rem] md:translate-x-0",
+          "app-sidebar fixed inset-y-0 start-0 z-40 flex h-dvh w-[min(19.5rem,calc(100vw-1.25rem))] shrink-0 flex-col overflow-hidden text-white transition-[width,transform] duration-300 md:inset-y-3 md:start-3 md:h-[calc(100dvh-1.5rem)] md:translate-x-0",
           mobileSidebarOpen ? "translate-x-0" : "max-md:rtl:translate-x-full max-md:ltr:-translate-x-full",
           sidebarCollapsed ? "md:w-[4.75rem]" : "md:w-[17.75rem]",
         )}
@@ -556,7 +576,8 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 variant="ghost"
                 size="icon"
                 className="h-8 w-8 rounded-full text-white/75 hover:bg-white/15 hover:text-white md:hidden"
-                onClick={() => setMobileSidebarOpen(false)}
+                ref={closeButton}
+                onClick={closeDrawer}
                 aria-label={ui("إخفاء اللوحة الجانبية")}
                 title={ui("إخفاء اللوحة الجانبية")}
               >
@@ -565,7 +586,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          {/* Frosted Glass Search Capsule */}
+          {/* Section search */}
           <div className={cn("px-3.5 pt-3.5", sidebarCollapsed && "md:px-2 md:pt-3")}>
             {sidebarCollapsed ? (
               <Tooltip>
@@ -596,7 +617,10 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                   value={navSearch}
                   onChange={(event) => setNavSearch(event.target.value)}
                   onKeyDown={(event) => {
-                    if (event.key === "Escape") setNavSearch("");
+                    if (event.key === "Escape" && navSearch) {
+                      event.preventDefault();
+                      setNavSearch("");
+                    }
                   }}
                   placeholder={ui("بحث في الأقسام…")}
                   aria-label={ui("بحث سريع في القائمة")}
@@ -605,9 +629,12 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 {navSearch ? (
                   <button
                     type="button"
-                    onClick={() => setNavSearch("")}
+                    onClick={() => {
+                      setNavSearch("");
+                      navSearchRef.current?.focus();
+                    }}
                     aria-label={ui("مسح البحث")}
-                    className="absolute end-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-white/65 hover:bg-white/15 hover:text-white"
+                    className="absolute end-1 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-white/80 hover:bg-white/15 hover:text-white"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -659,6 +686,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                           onClick={() => toggleGroup(group.key)}
                           aria-label={ui(group.label)}
                           aria-expanded={isOpen}
+                          data-active-group={isGroupActive || undefined}
                           className={cn(
                             "group/hdr flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[11px] font-bold transition-colors",
                             isGroupActive
@@ -710,6 +738,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                         "grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
                         isOpen || sidebarCollapsed ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
                       )}
+                      inert={!isOpen && !sidebarCollapsed}
                     >
                       <div className="overflow-hidden">
                         <div
@@ -736,8 +765,8 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                                       sidebarCollapsed &&
                                         "md:mx-auto md:h-10 md:w-10 md:justify-center md:gap-0 md:p-0",
                                       active
-                                        ? "bg-white font-bold text-emerald-950 shadow-[0_10px_28px_-8px_rgba(0,0,0,0.45)]"
-                                        : "font-medium text-white/78 hover:bg-white/12 hover:text-white rtl:hover:-translate-x-0.5 ltr:hover:translate-x-0.5",
+                                        ? "font-bold"
+                                        : "font-medium text-white/85 hover:bg-white/10 hover:text-white",
                                     )}
                                     style={{
                                       animationDelay: `${delayByTo.get(item.to) ?? 0}ms`,
@@ -790,7 +819,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             )}
           </nav>
 
-          {/* Bottom Frosted Utility Pod + User Profile */}
+          {/* Sidebar utilities and profile */}
           <div className="space-y-3 border-t border-white/12 bg-black/15 p-3 backdrop-blur-md">
             <div
               className={cn(
@@ -868,6 +897,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         </TooltipProvider>
       </aside>
       <main
+        inert={mobile && mobileSidebarOpen}
         className={cn(
           "app-main min-w-0 flex-1 overflow-auto transition-[margin] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
           sidebarCollapsed ? "md:ms-[5.75rem]" : "md:ms-[18.75rem]",
@@ -876,9 +906,13 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         <div className={pathname === "/employees" || pathname === "/employees/" || pathname === "/quick-chat"
           ? "w-full min-w-0 p-3 sm:p-4 xl:p-5"
           : "mx-auto max-w-[1520px] p-4 sm:p-6 xl:p-8"}>
-          <header className="mb-6 flex items-center justify-between gap-4 rounded-2xl border border-white/50 bg-card/75 px-4 py-3 shadow-sm backdrop-blur-2xl dark:border-white/10 dark:bg-card/70">
-            <div className="flex min-w-0 items-center gap-3">
+          <div className="workspace-bar-container">
+          <header className="workspace-topbar">
+            <div className="flex min-w-0 items-center gap-2.5">
               <Button
+                ref={menuButton}
+                aria-controls="workspace-navigation"
+                aria-expanded={mobileSidebarOpen}
                 variant="outline"
                 size="icon"
                 className="md:hidden"
@@ -888,11 +922,11 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 <Menu className="h-4 w-4" />
               </Button>
               <div className="min-w-0">
-                <p className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
+                <p className="flex items-center gap-1.5 truncate text-[11px] font-semibold text-muted-foreground">
                   <span>{workspaceName}</span>
                   {activeGroup && (
                     <>
-                      <span className="text-border">/</span>
+                      <span aria-hidden className="opacity-60">/</span>
                       <span>{ui(activeGroup.label)}</span>
                     </>
                   )}
@@ -902,13 +936,18 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 </h2>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="workspace-actions">
+              <Button variant="outline" size="icon" onClick={toggleTheme}
+                title={themeMode === "dark" ? ui("تفعيل المظهر الفاتح") : ui("تفعيل المظهر الداكن")}
+                aria-label={themeMode === "dark" ? ui("تفعيل المظهر الفاتح") : ui("تفعيل المظهر الداكن")}>
+                {themeMode === "dark" ? <Sun className="text-amber-300" /> : <Moon />}
+              </Button>
               <LanguageSwitch />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
                     variant="outline"
-                    className="h-9 gap-2 rounded-xl border-border/80 bg-background/80 px-2.5 shadow-xs hover:bg-muted/70 sm:px-3"
+                    className="workspace-account h-9 gap-2 rounded-xl border-border/80 bg-background/80 px-2.5 shadow-xs hover:bg-muted/70 sm:px-3"
                     aria-label={ui("قائمة الحساب الشخصي")}
                   >
                     <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-primary/12 text-xs font-bold text-primary">
@@ -960,6 +999,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               )}
             </div>
           </header>
+          </div>
           {user && !permissionError && <PunchNotice uid={user.id}/>}
           {permissionError ? (
             <div

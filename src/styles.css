@@ -244,26 +244,99 @@
     padding: 0.625rem 0.75rem;
   }
 }
-/* Sidebar scrollbar + motion */
-.app-sidebar-glass {
-  background:
-    radial-gradient(120% 55% at 85% 0%, rgba(52, 211, 153, 0.22) 0%, transparent 60%),
-    linear-gradient(170deg, rgba(15, 76, 65, 0.9) 0%, rgba(10, 48, 43, 0.94) 55%, rgba(7, 29, 28, 0.97) 100%);
-  backdrop-filter: blur(28px) saturate(185%);
-  -webkit-backdrop-filter: blur(28px) saturate(185%);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow:
-    0 24px 60px -16px rgba(6, 32, 28, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+/* Shared navigation, independent of page-specific palettes. */
+.app-sidebar {
+  --nav-active: #ffda64;
+  background: #20282a;
+  border: 1px solid #ffffff12;
+  box-shadow: 0 6px 18px #13272412;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
 }
-.dark .app-sidebar-glass {
-  background:
-    radial-gradient(120% 55% at 85% 0%, rgba(45, 212, 191, 0.16) 0%, transparent 60%),
-    linear-gradient(170deg, rgba(13, 38, 38, 0.88) 0%, rgba(9, 24, 28, 0.93) 55%, rgba(6, 15, 20, 0.96) 100%);
-  border-color: rgba(255, 255, 255, 0.1);
-  box-shadow:
-    0 24px 60px -16px rgba(0, 0, 0, 0.65),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+.dark .app-sidebar {
+  background: #121c24;
+  border-color: #30414b;
+  --nav-active: #ffcf56;
+}
+.app-sidebar-nav a { border-radius: 10px; }
+.app-sidebar-nav a[aria-current="page"] {
+  background: var(--nav-active);
+  color: #242815;
+}
+.app-sidebar-nav a[aria-current="page"] > span:first-child {
+  color: inherit;
+  background: #0000000d;
+}
+.app-sidebar-nav button[data-active-group] { color: #a2f1d2; }
+.app-sidebar-nav button[aria-expanded] { font-size: 12px; min-height: 34px; }
+.app-sidebar input[type=search] {
+  border-radius: 11px;
+  background: #ffffff0e;
+  border-color: #ffffff2b;
+  color: white;
+}
+.app-sidebar input[type=search]::placeholder { color: #c3ced1; }
+.app-sidebar input[type=search]::-webkit-search-cancel-button { display: none; }
+.app-sidebar :is(a,button,input):focus-visible {
+  outline: 2px solid var(--nav-active);
+  outline-offset: -2px;
+}
+.app-sidebar a[aria-current=page]:focus-visible {outline-color:#152226;}
+.workspace-topbar {
+  --background: #f5f7f8;
+  --foreground: #192623;
+  --primary: #007653;
+  --muted-foreground: #53656a;
+  --border: #e0e6e6;
+  --accent: #e6f5ec;
+  --accent-foreground: #10593e;
+  background: #fff;
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  margin-bottom: 20px;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dark .workspace-topbar {
+  --background: #101a21;
+  --foreground: #ecf4f2;
+  --primary: #5fe3b1;
+  --muted-foreground: #b0c1c9;
+  --border: #30414b;
+  --accent: #203e37;
+  --accent-foreground: #a1f5ce;
+  background: #17222b;
+}
+.workspace-actions { display:flex; gap:8px; align-items:center; flex-shrink:0; }
+.workspace-topbar button {
+  border-radius: 10px;
+  box-shadow: none;
+  min-height: 36px;
+}
+.workspace-topbar button:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+.workspace-bar-container { container-name: workspace; container-type: inline-size; }
+@container workspace (max-width: 720px) {
+  .workspace-topbar { padding: 10px 12px; gap:8px; margin-bottom:14px; }
+  .workspace-actions { gap:5px; }
+  .workspace-actions button.workspace-account > :not(:first-child) { display:none; }
+}
+@container workspace (max-width: 560px) {
+  .workspace-topbar { flex-direction:column; align-items:stretch; }
+  .workspace-actions { justify-content:flex-end; border-top:1px solid var(--border);padding-top:8px;flex-wrap:wrap; }
+  .workspace-actions > button:first-child { margin-inline-end:auto; }
+}
+@media (min-width:768px) {
+  .app-sidebar { border-radius:16px; }
+}
+@media (max-width:767px) {
+  .app-sidebar-nav a { min-height:44px; }
+  .app-sidebar-nav button[aria-expanded] { min-height:40px; }
+  .app-sidebar {border-start-end-radius:16px;border-end-end-radius:16px;}
+  .workspace-topbar button {min-height:40px;min-width:40px;}
 }
 .app-sidebar-nav {
   scrollbar-width: thin;
