@@ -483,3 +483,7 @@ Electronic forms register, filters, status timeline and three print layouts insp
 - Moved sidebar and topbar styling into shared CSS, with light/dark themes and a header theme toggle. Preserved access logic. Separated saved desktop collapse from mobile drawer search, improved keyboard focus and Escape.
 - TypeScript and scoped lint passed. Tested local AppLayout with mocked account/services on employees at 1280 and 390px: theme toggle, collapse, mobile drawer, filtering and Escape focus return. Removed duplicate native search clear control after visual check, verified final isolated bundle and diff. No live or full build test.
 - Removed sidebar shortcut hint and tooltip text, keeping keyboard activation. Final isolated bundle verified without Ctrl+K text.
+
+### Phase 3 - employee directory and profiles
+- Shared light/dark navigation, directory status shortcuts using existing filters, result and column counts, employee initials, identity above workshop actions and responsive monthly cards. No permission or database changes.
+- TypeScript and scoped ESLint passed. Workshop profile and document archive tests passed (2/2). Isolated Chrome fixture using real navigation, status filters, identity and metrics with mock data showed no overflow at 390px content width and desktop in both themes. Full authenticated flow and production build not tested.

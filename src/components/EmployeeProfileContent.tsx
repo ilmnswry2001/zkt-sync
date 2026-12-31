@@ -1,3 +1,4 @@
+import "./employee-workspace.css";
 import { direction, displayLocale, language, ui } from "@/lib/ui-language";
 import { workshopDisplayRole } from "@/lib/workshop-management";
 import { EmployeeDocumentsTab } from "@/components/EmployeeDocumentsTab";
@@ -256,9 +257,9 @@ function Metric({
   tone: string;
 }) {
   return (
-    <Card className="overflow-hidden border-0 shadow-sm">
-      <CardContent className="relative p-4">
-        <div className={`mb-3 flex h-10 w-10 items-center justify-center rounded-xl ${tone}`}>
+    <Card className="people-metric">
+      <CardContent className="people-metric-body">
+        <div className={`people-metric-icon ${tone}`}>
           <Icon className="h-5 w-5 text-white" />
         </div>
         <p className="text-xs text-muted-foreground">{ui(label)}</p>
@@ -698,7 +699,7 @@ export function EmployeeProfileContent({
       </Card>
     );
   return (
-    <div dir={direction()} className="space-y-6 pb-10">
+    <div dir={direction()} className="people-profile min-w-0 space-y-4 pb-10">
       {!embedded && (
         <Link
           to="/employees"
@@ -726,7 +727,43 @@ export function EmployeeProfileContent({
           </form>
         </DialogContent>
       </Dialog>
-      <section className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4" dir={direction()}>
+      <section className="people-identity">
+
+        <div className="people-bio">
+          <div className="flex min-w-0 items-center gap-4">
+            <div className="people-avatar" aria-hidden="true">
+              {employee.full_name.slice(0, 1)}
+            </div>
+            <div>
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <span className="people-status" data-status={employee.status}>
+                  {employee.status === "active" ? ui("موظف نشط") : employee.status === "inactive" ? ui("معطل") : employee.status === "terminated" ? ui("منتهي") : employee.status}
+                </span>
+                <span className="text-sm text-muted-foreground tabular-nums">#{employee.employee_no}</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-xl font-bold sm:text-2xl">{employee.full_name}</h1>
+                {employee.face_descriptor && <Badge className="people-count"><ScanFace className="ml-1 h-3.5 w-3.5" />{ui(" بصمة الوجه مفعلة")}</Badge>}
+              </div>
+              <p className="mt-1 text-muted-foreground">
+                {employee.position || ui("المسمى الوظيفي غير محدد")} ·{" "}
+                {employee.departments?.name || ui("بدون قسم")}
+              </p>
+            </div>
+          </div>
+          <div className="people-facts">
+            <div>
+              <p className="text-muted-foreground">{ui("الموقع")}</p>
+              <p className="mt-1 font-semibold">{employee.sites?.name || ui("غير محدد")}</p>
+            </div>
+            <div>
+              <p className="text-muted-foreground">{ui("تاريخ المباشرة")}</p>
+              <p className="mt-1 font-semibold">{fmtDate(employee.hire_date)}</p>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section className="people-workshops flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4" dir={direction()}>
         <h3 className="flex items-center gap-2 font-semibold"><Wrench className="size-4"/>{ui("تنسيب الورش")}</h3>
         {assignment.isLoading ? ui("جارٍ تحميل التنسيب…") : assignment.isError ? ui("تعذر تحميل التنسيب") : assignment.data?.length ?
           assignment.data.map(m=><Badge key={m.workshop_id} variant="secondary" className="whitespace-normal">{[m.daily_workshops.name, workshopDisplayRole(m.role_label, m.daily_workshops.specialty)].filter(Boolean).join(" · ")}</Badge>) :
@@ -747,43 +784,7 @@ export function EmployeeProfileContent({
             })}>{changeWorkshop.isPending?ui("جارٍ الحفظ…"):ui("تأكيد وحفظ")}</Button></div>
         </DialogContent>
       </Dialog>
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-primary p-6 text-white shadow-xl md:p-8">
-        <div className="absolute -left-10 -top-16 h-48 w-48 rounded-full bg-white/10 blur-2xl" />
-        <div className="relative flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
-          <div className="flex items-center gap-4">
-            <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-white/15 text-3xl font-bold ring-1 ring-white/20">
-              {employee.full_name.slice(0, 1)}
-            </div>
-            <div>
-              <div className="mb-2 flex flex-wrap items-center gap-2">
-                <Badge className="bg-emerald-400/20 text-emerald-100 hover:bg-emerald-400/20">
-                  {employee.status === "active" ? ui("موظف نشط") : employee.status}
-                </Badge>
-                <span className="text-sm text-white/60">#{employee.employee_no}</span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-3xl font-bold md:text-4xl">{employee.full_name}</h1>
-                {employee.face_descriptor && <Badge className="bg-emerald-600 text-white"><ScanFace className="ml-1 h-3.5 w-3.5" />{ui(" بصمة الوجه مفعلة")}</Badge>}
-              </div>
-              <p className="mt-1 text-white/70">
-                {employee.position || ui("المسمى الوظيفي غير محدد")} ·{" "}
-                {employee.departments?.name || ui("بدون قسم")}
-              </p>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3 text-sm md:min-w-[280px]">
-            <div className="rounded-2xl bg-white/10 p-3">
-              <p className="text-white/60">{ui("الموقع")}</p>
-              <p className="mt-1 font-semibold">{employee.sites?.name || ui("غير محدد")}</p>
-            </div>
-            <div className="rounded-2xl bg-white/10 p-3">
-              <p className="text-white/60">{ui("تاريخ المباشرة")}</p>
-              <p className="mt-1 font-semibold">{fmtDate(employee.hire_date)}</p>
-            </div>
-          </div>
-        </div>
-      </section>
-      <div className="flex flex-col gap-3 rounded-2xl border bg-card p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 px-1 pt-2 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="font-bold">{ui("لوحة الأداء الشهرية")}</h2>
           <p className="text-sm text-muted-foreground">{ui("الإحصائيات مرتبطة بسجلات الحضور والمهام والاستمارات والعقوبات الفعلية.")}</p>
@@ -797,7 +798,7 @@ export function EmployeeProfileContent({
           />
         </label>
       </div>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
+      <div className="people-metrics">
         <Metric
           label={ui("أيام الدوام")}
           value={stats.present}
@@ -823,8 +824,7 @@ export function EmployeeProfileContent({
         />
       </div>
       <Tabs defaultValue="overview" className="space-y-5">
-        <TabsList className={`grid h-auto w-full grid-cols-2 gap-2 bg-transparent sm:grid-cols-4 ${canEnrollFace ? "lg:grid-cols-8" : "lg:grid-cols-7"}`}>
-          <TabsTrigger value="history">{ui("سجل التغييرات")}</TabsTrigger>
+        <TabsList className="people-nav people-profile-nav">
           <TabsTrigger value="overview" className="min-h-11 rounded-xl border">{ui("نظرة عامة")}</TabsTrigger>
           <TabsTrigger value="attendance" className="min-h-11 rounded-xl border">{ui("الحضور والبصمة")}</TabsTrigger>
           <TabsTrigger value="leave" className="min-h-11 rounded-xl border">{ui("الإجازات والعقوبات")}</TabsTrigger>
@@ -834,6 +834,7 @@ export function EmployeeProfileContent({
           <TabsTrigger value="identity" className="min-h-11 rounded-xl border">{ui("البيانات والملفات")}</TabsTrigger>
           <TabsTrigger value="custody" className="min-h-11 rounded-xl border">{ui("عِهدة العِدد والأدوات")}</TabsTrigger>
           {canEnrollFace && <TabsTrigger value="face" className="min-h-11 rounded-xl border"><ScanFace className="ml-2 h-4 w-4" />{ui(" بصمة الوجه")}</TabsTrigger>}
+          <TabsTrigger value="history">{ui("سجل التغييرات")}</TabsTrigger>
         </TabsList>
         <TabsContent value="history"><EmployeeReportHistory key={employeeId} employeeId={employeeId} /></TabsContent>
         <TabsContent value="overview" className="grid gap-4 lg:grid-cols-3">

@@ -19,7 +19,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
-import { Trash2, Plus, Pencil, Search, Upload, Loader2, RotateCcw, X, UserRound } from "lucide-react";
+import { Trash2, Plus, Pencil, Search, Upload, Loader2, RotateCcw, X, UserRound, UsersRound, Columns3, SlidersHorizontal } from "lucide-react";
+import "@/components/employee-workspace.css";
 import { toast } from "sonner";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -498,7 +499,7 @@ function EmployeesPage() {
         </DialogContent>
       </Dialog>
       <Tabs dir={direction()} value={activeTab} onValueChange={setActiveTab} className="w-full min-w-0 space-y-4">
-        <TabsList aria-label={ui("الموظفون")} className="grid h-auto w-full grid-cols-1 gap-2 bg-transparent p-0 sm:grid-cols-[repeat(auto-fit,minmax(190px,1fr))] [&>[data-state=active]]:border-primary [&>[data-state=active]]:bg-primary [&>[data-state=active]]:text-primary-foreground">
+        <TabsList aria-label={ui("الموظفون")} className="people-nav">
           <TabsTrigger value="directory" className="min-h-11 rounded-xl border">{ui("دليل الموظفين")}</TabsTrigger>
           {register && <TabsTrigger value="register" className="min-h-11 whitespace-normal rounded-xl border">قاعدة البيانات الشاملة للموظفين</TabsTrigger>}
           {register && <TabsTrigger value="jobs" className="min-h-11 rounded-xl border">الوصف الوظيفي</TabsTrigger>}
@@ -515,11 +516,14 @@ function EmployeesPage() {
         </TabsContent>}
         <TabsContent value="directory" forceMount={activeTab === "register" && open ? true : undefined} className="mt-0 min-w-0 space-y-4 data-[state=inactive]:hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 xl:px-5">
-        <div>
-          <h1 className="text-2xl font-bold sm:text-3xl">{ui("الموظفون")}</h1>
+        <div className="flex items-center gap-3">
+          <span className="people-avatar"><UsersRound aria-hidden="true" /></span>
+          <div>
+          <h1 className="text-xl font-bold sm:text-2xl">{ui("الموظفون")}</h1>
           {!directoryError && (!isFetching || directoryQuery.data) && (
-            <p className="mt-1 text-sm text-muted-foreground">{ui("إجمالي: ")}<span className="font-semibold tabular-nums text-foreground">{totalCount}</span>{ui(" موظف")}</p>
+            <p className="text-sm text-muted-foreground">{ui("إجمالي: ")}<span className="font-semibold tabular-nums text-foreground">{totalCount}</span>{ui(" موظف")}</p>
           )}
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <input id="emp-excel" type="file" accept=".xlsx,.xls" className="hidden"
@@ -929,9 +933,11 @@ function EmployeesPage() {
           </CardContent>
         </Card>
       )}
-      <Card className="min-w-0">
+      <Card className="people-directory min-w-0">
         <CardHeader className="flex flex-col gap-3 space-y-0 p-3 lg:flex-row lg:items-center sm:p-4">
-          <CardTitle>{ui("دليل الموظفين")}</CardTitle>
+          <CardTitle className="flex items-center gap-2">{ui("دليل الموظفين")}
+            {!directoryError && directoryQuery.data && <span className="people-count">{matchCount}</span>}
+          </CardTitle>
           <div className="relative w-full min-w-0 lg:flex-1">
             <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-3 size-4 text-muted-foreground" />
             <Input type="search" aria-label={ui("بحث في دليل الموظفين")} placeholder={ui("الاسم، الرقم، الهوية، البصمة، الهاتف أو البريد")} className="min-h-10 ps-9" value={filters.search} onChange={e => changeFilter("search", e.target.value)} />
@@ -939,8 +945,17 @@ function EmployeesPage() {
         </CardHeader>
         <CardContent className="@container space-y-3 p-3 pt-0 sm:p-4 sm:pt-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
+            <div role="group" aria-label={ui("الحالة")} className="people-status-filter">
+              {[["", "الكل"], ...options.status].map(([value, label]) => (
+                <button key={value} type="button" aria-pressed={filters.status === value}
+                  onClick={() => changeFilter("status", value)}>
+                  {value && <span className="people-dot" data-status={value} />}
+                  {ui(label)}
+                </button>
+              ))}
+            </div>
             <details className="min-w-0">
-              <summary className="cursor-pointer rounded-md px-2 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-ring">{ui("تخصيص الأعمدة")}</summary>
+              <summary className="people-disclosure"><Columns3 />{ui("تخصيص الأعمدة")}<span className="people-count">{columns.length} / {columnKeys.length}</span></summary>
               <div className="mt-1 grid grid-cols-2 gap-3 rounded-md border p-3">
                 {columnKeys.map(key => <label key={key} className="flex items-center gap-2"><input type="checkbox" checked={columns.includes(key)} disabled={columns.length === 1 && columns[0] === key} onChange={e => chooseColumns(e.target.checked ? [...columns,key] : columns.filter(col => col !== key))} />{ui(directoryColumns[key])}</label>)}
                 <Button className="col-span-2 justify-self-start" variant="ghost" onClick={() => chooseColumns(defaultColumns)}>{ui("استعادة الأعمدة الافتراضية")}</Button>
@@ -949,7 +964,7 @@ function EmployeesPage() {
             <Button size="sm" variant="ghost" disabled={!Object.values(filters).some(Boolean)} onClick={() => setFilters(emptyFilters)}><RotateCcw />{ui("مسح كل الفلاتر")}</Button>
           </div>
           <details className="rounded-lg border bg-muted/25">
-            <summary className="cursor-pointer rounded-lg px-3 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-ring">{ui("فلاتر الموظفين")}</summary>
+            <summary className="people-disclosure"><SlidersHorizontal />{ui("فلاتر الموظفين")}</summary>
             <div className="grid gap-3 border-t p-3 @2xl:grid-cols-2 @5xl:grid-cols-3 @7xl:grid-cols-4">
                 {columnKeys.map(key => {
                   const label = ui(directoryColumns[key]);
@@ -976,7 +991,7 @@ function EmployeesPage() {
                 })}
             </div>
           </details>
-          <div className="overflow-hidden rounded-lg border">
+          <div className="people-table overflow-hidden rounded-lg border">
           <Table dir={direction()} aria-busy={isFetching}>
             <TableHeader className="bg-muted/50">
               <TableRow>{visibleColumns.map(key => <TableHead key={key} className="whitespace-nowrap">{ui(directoryColumns[key])}</TableHead>)}
@@ -987,7 +1002,7 @@ function EmployeesPage() {
               {filtered.map((e) => (
                 <TableRow key={e.id}>
                   {columns.includes("employee_no") && <TableCell className="font-mono">{e.employee_no}</TableCell>}
-                  {columns.includes("full_name") && <TableCell className="font-medium"><button type="button" onClick={() => openPersonalReport(e)} className="inline-flex min-h-10 items-center text-primary underline-offset-4 hover:underline" aria-label={(ui("فتح التقرير الشخصي لـ ") + (e.full_name))}>{e.full_name}</button></TableCell>}
+                  {columns.includes("full_name") && <TableCell className="font-medium"><button type="button" onClick={() => openPersonalReport(e)} className="inline-flex min-h-10 items-center people-name gap-2 underline-offset-4 hover:underline" aria-label={(ui("فتح التقرير الشخصي لـ ") + (e.full_name))}><span aria-hidden="true" className="people-avatar">{e.full_name.trim().slice(0, 1)}</span>{e.full_name}</button></TableCell>}
                   {columns.includes("department") && <TableCell>{e.departments?.name ?? "-"}</TableCell>}
                   {columns.includes("id_no") && <TableCell className="font-mono">{e.id_no || "-"}</TableCell>}
                   {columns.includes("position") && <TableCell>{e.position ?? "-"}</TableCell>}
@@ -995,7 +1010,7 @@ function EmployeesPage() {
                   {columns.includes("pay") && <TableCell>{e.pay_type === "daily" ? ui("يومي") : ui("شهري")}</TableCell>}
                   {columns.includes("status") && <TableCell>
                     <Select value={e.status} onValueChange={(status: "active" | "inactive" | "terminated") => updateStatus.mutate({ employeeId: e.id, status })}>
-                      <SelectTrigger className="h-9 min-w-28" aria-label={(ui("حالة ") + (e.full_name))}><SelectValue /></SelectTrigger>
+                      <SelectTrigger data-status={e.status} className="people-status h-9 min-w-28" aria-label={(ui("حالة ") + (e.full_name))}><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="active">{ui("نشط")}</SelectItem>
                         <SelectItem value="inactive">{ui("معطل")}</SelectItem>
@@ -1040,7 +1055,7 @@ function EmployeesPage() {
       </Card>
         </TabsContent>
         <TabsContent value="personal" className="mt-0 space-y-5">
-          <Card className="overflow-hidden border-primary/20 bg-gradient-to-br from-primary/5 via-card to-card">
+          <Card className="people-picker">
             <CardContent className="p-5 md:p-6">
               <div className="mb-4"><h2 className="text-2xl font-bold">{ui("التقرير الشخصي")}</h2><p className="mt-1 text-sm text-muted-foreground">{ui("ابحث بالاسم أو الرقم الوظيفي لعرض كل ما يتعلق بالموظف في مكان واحد.")}</p></div>
               <div className="relative w-full"><Search className="pointer-events-none absolute start-3 top-3 h-5 w-5 text-muted-foreground" /><Input aria-label={ui("بحث في التقرير الشخصي")} value={profileSearch} onChange={(event) => { setProfileSearch(event.target.value); setSelectedProfileId(""); }} placeholder={ui("ابحث عن موظف بالاسم أو الرقم الوظيفي...")} className="min-h-12 ps-11 text-base" /></div>
