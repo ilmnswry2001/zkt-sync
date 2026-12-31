@@ -482,3 +482,4 @@ Electronic forms register, filters, status timeline and three print layouts insp
 ## Phase 2 - shared ERP navigation
 - Moved sidebar and topbar styling into shared CSS, with light/dark themes and a header theme toggle. Preserved access logic. Separated saved desktop collapse from mobile drawer search, improved keyboard focus and Escape.
 - TypeScript and scoped lint passed. Tested local AppLayout with mocked account/services on employees at 1280 and 390px: theme toggle, collapse, mobile drawer, filtering and Escape focus return. Removed duplicate native search clear control after visual check, verified final isolated bundle and diff. No live or full build test.
+- Removed sidebar shortcut hint and tooltip text, keeping keyboard activation. Final isolated bundle verified without Ctrl+K text.

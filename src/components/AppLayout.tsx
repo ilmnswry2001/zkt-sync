@@ -605,7 +605,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                   </button>
                 </TooltipTrigger>
                 <TooltipContent side={dir === "rtl" ? "left" : "right"}>
-                  {ui("بحث في الأقسام…")} (Ctrl+K)
+                  {ui("بحث في الأقسام…")}
                 </TooltipContent>
               </Tooltip>
             ) : (
@@ -624,9 +624,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                   }}
                   placeholder={ui("بحث في الأقسام…")}
                   aria-label={ui("بحث سريع في القائمة")}
-                  className="h-9 w-full rounded-2xl border border-white/18 bg-white/12 pe-12 ps-8 text-xs text-white placeholder:text-white/55 backdrop-blur-md transition-all focus:border-white/40 focus:bg-white/18 focus:outline-none"
+                  className="h-9 w-full rounded-2xl border border-white/18 bg-white/12 pe-10 ps-8 text-xs text-white placeholder:text-white/55 backdrop-blur-md transition-all focus:border-white/40 focus:bg-white/18 focus:outline-none"
                 />
-                {navSearch ? (
+                {navSearch && (
                   <button
                     type="button"
                     onClick={() => {
@@ -638,13 +638,6 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
-                ) : (
-                  <kbd
-                    dir="ltr"
-                    className="pointer-events-none absolute end-2.5 top-1/2 -translate-y-1/2 rounded-md border border-white/15 bg-white/10 px-1.5 py-0.5 font-mono text-[9px] text-white/65"
-                  >
-                    Ctrl+K
-                  </kbd>
                 )}
               </div>
             )}
