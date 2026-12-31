@@ -309,6 +309,7 @@ export function OfficialLetters({
     [legacy, imported] = useState<Record<string, unknown>[]>();
   const params = {
     ...filters,
+    month: filters.month ? filters.month + "-01" : null,
     employee,
     tab,
     payroll,
