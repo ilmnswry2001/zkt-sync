@@ -65,6 +65,10 @@ export type Doc = {
   events?: Entry[];
 };
 export type Detail = {
+  own?: boolean;
+  beneficiary?: boolean;
+  routing?: { department: string; reviewers: { name: string; reason: string | null }[] }[];
+
   doc: Doc;
   final?: Doc;
   legacy: boolean;
@@ -88,6 +92,8 @@ export type Row = Pick<Doc, "title" | "kind" | "stage" | "due" | "target"> & {
   pending: boolean;
 };
 export type List = {
+  canCreate?: boolean;
+  admin?: boolean;
   rows: Row[];
   stats: Record<string, number>;
   count: number;
