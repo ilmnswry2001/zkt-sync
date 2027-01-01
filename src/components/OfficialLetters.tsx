@@ -85,11 +85,13 @@ function Status({ stage }: { stage: string }) {
   );
 }
 function Review({
+  configure,
   info,
   run,
   edit,
   busy,
 }: {
+  configure?: () => void;
   info: Detail;
   run: (a: string, p: object) => void;
   edit: (b: Doc) => void;
@@ -139,6 +141,28 @@ function Review({
         <p className="rounded-xl border bg-muted p-3 text-sm">
           يتطلب هذا الكتاب توقيع مراجع مستقل لأنك {info.own ? "قدّمت الكتاب" : "أحد المستفيدين"}.
         </p>
+      )}
+      {!!info.gaps?.length && (
+        <div
+          role="status"
+          className="space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm"
+        >
+          <strong>بانتظار تعيين مراجع مستقل</strong>
+          <ul>
+            {info.gaps.map((name) => (
+              <li key={name}>{name}</li>
+            ))}
+          </ul>
+          <p>
+            الكتاب محفوظ. يعيّن مدير النظام مراجعاً من خارج مقدّمي الكتاب والمستفيدين منه. لا حاجة
+            لإعادة الإرسال.
+          </p>
+          {configure && (
+            <Button size="sm" variant="outline" onClick={configure}>
+              ضبط سلسلة الموافقات
+            </Button>
+          )}
+        </div>
       )}
       {!!info.routing?.length && (
         <section className="space-y-3 rounded-xl border bg-card p-4 text-sm">
@@ -379,11 +403,15 @@ export function OfficialLetters({
   };
   const mutation = useMutation({
     mutationFn: ({ action, p }: { action: string; p: object }) => letters(action, p),
-    onSuccess: (_, x) => {
+    onSuccess: (result, x) => {
       close();
-      toast.success(x.action === "submit" ? "تم إرسال الكتاب للاعتماد" : "تم حفظ الإجراء");
+      toast.success(x.action === "submit" ? "تم تسجيل الكتاب للمراجعة" : "تم حفظ الإجراء");
       for (const key of ["letters", "operational-alerts", "payroll"])
         void client.invalidateQueries({ queryKey: [key] });
+      if (x.action === "submit" && typeof result === "string") {
+        client.removeQueries({ queryKey: ["letters", user?.id, result], exact: true });
+        open(result);
+      }
       if (!payroll && ["draft", "submit"].includes(x.action)) {
         choose("sent");
         update({ stage: "" });
@@ -699,7 +727,7 @@ export function OfficialLetters({
                         </TableCell>
                         <TableCell>
                           <Button size="sm" variant="outline">
-                            {x.pending ? "مراجعة" : "عرض"}
+                            {x.needs_routing ? "تعيين مراجع" : x.pending ? "مراجعة" : "عرض"}
                             <ChevronLeft />
                           </Button>
                         </TableCell>
@@ -861,7 +889,21 @@ export function OfficialLetters({
           ) : detail.error ? (
             <div role="alert">{detail.error.message}</div>
           ) : detail.data ? (
-            <Review key={id} info={detail.data} run={run} busy={mutation.isPending} edit={write} />
+            <Review
+              configure={
+                data?.admin && !payroll && !employee
+                  ? () => {
+                      close();
+                      choose("settings");
+                    }
+                  : undefined
+              }
+              key={id}
+              info={detail.data}
+              run={run}
+              busy={mutation.isPending}
+              edit={write}
+            />
           ) : (
             <p>جارٍ تحميل الكتاب…</p>
           )}

@@ -40,7 +40,7 @@ export function LetterEditor({
   busy: boolean;
   payroll: boolean;
 }) {
-  const [b, set] = useState(initial),
+  const [b, set] = useState<Doc>({ ...initial, files: initial.files ?? [] }),
     [step, go] = useState(0),
     [search, find] = useState(""),
     [uniform, amount] = useState(""),

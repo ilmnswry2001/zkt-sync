@@ -65,6 +65,7 @@ export type Doc = {
   events?: Entry[];
 };
 export type Detail = {
+  gaps?: string[];
   own?: boolean;
   beneficiary?: boolean;
   routing?: { department: string; reviewers: { name: string; reason: string | null }[] }[];
@@ -90,6 +91,7 @@ export type Row = Pick<Doc, "title" | "kind" | "stage" | "due" | "target"> & {
   qty: number;
   amount: number;
   pending: boolean;
+  needs_routing?: boolean;
 };
 export type List = {
   canCreate?: boolean;
