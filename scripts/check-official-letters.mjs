@@ -79,6 +79,11 @@ const chainState = async () =>
 assert.equal(await chainState(), "READY");
 await db.exec(readFileSync("supabase/migrations/20270101120000_letter_review_chain.sql", "utf8"));
 assert.equal(await chainState(), "APPLIED");
+const queueState = async () =>
+  (await db.query(readFileSync("check_letter_routing_queue.sql", "utf8"))).rows[0].queue_status;
+assert.equal(await queueState(), "READY");
+await db.exec(readFileSync("supabase/migrations/20270101160000_letter_routing_queue.sql", "utf8"));
+assert.equal(await queueState(), "APPLIED");
 await db.exec("set role authenticated");
 assert.equal((await rpc({ action: "list", export: true })).rows.length, 2);
 const file = (await rpc({ action: "detail", id: book })).doc.files[0].id;
@@ -233,6 +238,29 @@ await db.exec(
     "';set role authenticated",
 );
 await assert.rejects(rpc({ action: "list" }));
+await user(4);
+for (const rule of (await config("list")).rules) await config("remove", { id: rule.id });
+const blocked = { ...memo, request: id(201), items: [{ employee: id(2) }] };
+const draftId = await rpc({ ...blocked, action: "draft" });
+assert.equal(await rpc({ ...blocked, id: draftId, version: 1 }), draftId);
+const gaps = async () => (await rpc({ action: "detail", id: draftId })).gaps;
+assert.equal((await gaps()).length, 1);
+await config("add", { kind: "director", account: id(2) });
+assert((await gaps()).includes("الإدارة النهائية"));
+await config("remove", { id: (await config("list")).rules.find((x) => x.kind === "director").id });
+assert(
+  (await rpc({ action: "list", tab: "pending" })).rows.some(
+    (x) => x.id === draftId && x.needs_routing,
+  ),
+);
+const sign = { action: "sign", id: draftId, version: 2, dept: id(20) };
+await assert.rejects(rpc(sign));
+await config("add", { kind: "department", department: id(20), account: id(6) });
+assert.deepEqual(await gaps(), []);
+await user(6);
+await rpc(sign);
+await user(3);
+await rpc({ action: "approve", id: draftId, version: 2 });
 console.log(
   "PASS: migration, scoped decisions, immutable versions, duplicate and legacy guards, payroll reconciliation",
 );
