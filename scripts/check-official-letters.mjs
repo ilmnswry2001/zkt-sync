@@ -84,6 +84,11 @@ const queueState = async () =>
 assert.equal(await queueState(), "READY");
 await db.exec(readFileSync("supabase/migrations/20270101160000_letter_routing_queue.sql", "utf8"));
 assert.equal(await queueState(), "APPLIED");
+const stepsState = async () =>
+  (await db.query(readFileSync("check_letter_two_steps.sql", "utf8"))).rows[0].steps_status;
+assert.equal(await stepsState(), "READY");
+await db.exec(readFileSync("supabase/migrations/20270101190000_letter_two_steps.sql", "utf8"));
+assert.equal(await stepsState(), "APPLIED");
 await db.exec("set role authenticated");
 assert.equal((await rpc({ action: "list", export: true })).rows.length, 2);
 const file = (await rpc({ action: "detail", id: book })).doc.files[0].id;
@@ -179,6 +184,9 @@ await assert.rejects(config("add", { kind: "all", account: id(9) }));
 await user(1);
 const letter = await rpc(memo);
 const decide = (action, dept = id(20)) => rpc({ action, id: letter, version: 1, dept });
+const eligibleNames = (await decide("detail")).routing[0].reviewers;
+assert(eligibleNames.some((person) => person.name === "شخص 2"));
+assert(eligibleNames.every((person) => !person.reason));
 await assert.rejects(decide("sign"));
 await user(6);
 await assert.rejects(decide("sign"));

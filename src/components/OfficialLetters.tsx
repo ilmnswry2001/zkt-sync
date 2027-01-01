@@ -137,11 +137,56 @@ function Review({
           </Button>
         </div>
       </div>
-      {(b.stage === "manager" || b.stage === "ceo") && (info.own || info.beneficiary) && (
-        <p className="rounded-xl border bg-muted p-3 text-sm">
-          يتطلب هذا الكتاب توقيع مراجع مستقل لأنك {info.own ? "قدّمت الكتاب" : "أحد المستفيدين"}.
-        </p>
-      )}
+      {!revision &&
+        (b.stage === "manager" ||
+          b.stage === "ceo" ||
+          ["approved", "posted", "paid"].includes(b.stage)) && (
+          <section
+            className="space-y-3 rounded-xl border bg-card p-3 text-sm"
+            aria-label="مسار الموافقات"
+          >
+            <ol className="grid grid-cols-2 gap-2">
+              {["مدير القسم", "مدير الشركة"].map((name, index) => {
+                const current = b.stage === (index === 0 ? "manager" : "ceo");
+                const done = b.stage !== "manager" && (index === 0 || b.stage !== "ceo");
+                return (
+                  <li
+                    key={name}
+                    aria-current={current ? "step" : undefined}
+                    className={`rounded-xl border p-3 ${current ? "border-amber-500/50 bg-amber-500/10" : done ? "border-primary/30 bg-primary/5" : "bg-muted/30"}`}
+                  >
+                    <b>
+                      {index === 0 ? "١" : "٢"} · {name}
+                    </b>
+                    <div className="mt-1 text-xs">
+                      {done ? "✓ تمت الموافقة" : current ? "بانتظار الموافقة" : "بعد موافقة القسم"}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+            {info.routing?.map((step, n) => {
+              const names = step.reviewers.filter((x) => !x.reason).map((x) => x.name);
+              return (
+                <div className="break-words" key={n}>
+                  <b>{b.stage === "ceo" ? "الموافقة النهائية" : step.department}</b>
+                  <p className="mt-1 text-muted-foreground">
+                    {names.length
+                      ? "يكفي توقيع أحد المخوّلين · " + names.join("، ")
+                      : "بانتظار تحديد المسؤول"}
+                  </p>
+                </div>
+              );
+            })}
+            {(b.stage === "manager" || b.stage === "ceo") && (info.own || info.beneficiary) && (
+              <p className="text-xs text-muted-foreground">
+                {info.own ? "أنت مقدّم الكتاب" : "أنت مستفيد من الكتاب"}، لذلك يوقّع مسؤول آخر.
+              </p>
+            )}
+            {b.stage === "posted" && <p>✓ رُحّل المستحق إلى الرواتب</p>}
+            {b.stage === "paid" && <p>✓ تم الصرف</p>}
+          </section>
+        )}
       {!!info.gaps?.length && (
         <div
           role="status"
@@ -164,35 +209,6 @@ function Review({
           )}
         </div>
       )}
-      {!!info.routing?.length && (
-        <section className="space-y-3 rounded-xl border bg-card p-4 text-sm">
-          <h3 className="font-bold">من يستطيع الاعتماد الآن؟</h3>
-          {info.routing.map((step, n) => (
-            <div key={n} className="space-y-2 border-t pt-2">
-              <b>{step.department}</b>
-              {step.reviewers.map((reviewer, i) => (
-                <div key={i} className="flex flex-wrap items-center justify-between gap-2">
-                  <span>{reviewer.name}</span>
-                  <span
-                    className={
-                      reviewer.reason
-                        ? "text-xs text-muted-foreground"
-                        : "rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary"
-                    }
-                  >
-                    {reviewer.reason || "مخوّل بالاعتماد"}
-                  </span>
-                </div>
-              ))}
-              {!step.reviewers.some((x) => !x.reason) && (
-                <p className="text-destructive">
-                  لا يوجد مراجع مستقل متاح. عيّن مفوّضاً من تبويب سلسلة الموافقات.
-                </p>
-              )}
-            </div>
-          ))}
-        </section>
-      )}
       {info.legacy && (
         <div
           role="alert"
@@ -201,72 +217,9 @@ function Review({
           تسوية سابقة مطابقة. أعد الطلب للتحقق من المبلغ.
         </div>
       )}
-      <section className="rounded-xl border bg-card p-4">
-        <h3 className="mb-3 font-bold">مسار الموافقات</h3>
-        <div className="space-y-3 border-s-2 border-primary/25 ps-4">
-          {b.events?.map((e) => (
-            <div key={e.id} className="relative text-sm">
-              <span className="absolute -start-[22px] top-1 size-2.5 rounded-full bg-primary ring-4 ring-card" />
-              <b>
-                {labels[e.action]} · {e.signer}
-              </b>{" "}
-              {b.items.find((i) => i.dept === e.dept)?.department}
-              <div className="text-xs text-muted-foreground">
-                {stamp(e.at)} · إصدار {e.version}
-                {!info.limited &&
-                  ["draft", "submit"].includes(e.action) &&
-                  e.version !== b.version && (
-                    <button
-                      className="ms-2 underline"
-                      onClick={() =>
-                        letters<Doc>("revision", { id: b.id, event: e.id })
-                          .then(show)
-                          .catch((e) => toast.error(e.message))
-                      }
-                    >
-                      عرض النسخة السابقة
-                    </button>
-                  )}
-              </div>
-              {e.reason && <p className="break-words">{e.reason}</p>}
-            </div>
-          ))}
-          {b.stage === "manager" && (
-            <p className="text-sm text-primary">
-              بانتظار رؤساء الأقسام ·{" "}
-              {[
-                ...new Set(
-                  b.items
-                    .filter(
-                      (i) =>
-                        !b.events?.some(
-                          (e) =>
-                            e.action === "sign" && e.version === b.version && e.dept === i.dept,
-                        ),
-                    )
-                    .map((i) => i.department),
-                ),
-              ].join("، ")}
-            </p>
-          )}
-          {b.stage === "ceo" && (
-            <p className="text-sm text-primary">الإجراء التالي · مدير الشركة أو المراجع المخوّل</p>
-          )}
-        </div>
-      </section>
-      {revision && <Button onClick={() => show(undefined)}>عودة للإصدار الحالي</Button>}
-      <div ref={paper} className="overflow-hidden rounded-xl border shadow-sm">
-        <Paper doc={display} limited={info.limited} />
-      </div>
-      {display.files?.map((f) => (
-        <Button key={f.id} variant="outline" className="max-w-full" onClick={() => download(f)}>
-          <Paperclip />
-          <span className="truncate">{f.filename}</span>
-        </Button>
-      ))}
       {acting && !revision && (
         <div className="space-y-3 rounded-xl border bg-card p-4 text-sm">
-          {dept && (
+          {dept && (info.departments?.length ?? 0) > 1 && (
             <select
               aria-label="القسم المطلوب توقيعه"
               className={selectClass}
@@ -332,6 +285,49 @@ function Review({
           </div>
         </div>
       )}
+      {revision && <Button onClick={() => show(undefined)}>عودة للإصدار الحالي</Button>}
+      <div ref={paper} className="overflow-hidden rounded-xl border shadow-sm">
+        <Paper doc={display} limited={info.limited} />
+      </div>
+      {display.files?.map((f) => (
+        <Button key={f.id} variant="outline" className="max-w-full" onClick={() => download(f)}>
+          <Paperclip />
+          <span className="truncate">{f.filename}</span>
+        </Button>
+      ))}
+      <details className="rounded-xl border p-4">
+        <summary className="cursor-pointer font-bold">سجل القرارات والإصدارات</summary>
+        <div className="mt-4 space-y-3 border-s-2 border-primary/25 ps-4">
+          {" "}
+          {b.events?.map((e) => (
+            <div key={e.id} className="relative text-sm">
+              <span className="absolute -start-[22px] top-1 size-2.5 rounded-full bg-primary ring-4 ring-card" />
+              <b>
+                {labels[e.action]} · {e.signer}
+              </b>{" "}
+              {b.items.find((i) => i.dept === e.dept)?.department}
+              <div className="text-xs text-muted-foreground">
+                {stamp(e.at)} · إصدار {e.version}
+                {!info.limited &&
+                  ["draft", "submit"].includes(e.action) &&
+                  e.version !== b.version && (
+                    <button
+                      className="ms-2 underline"
+                      onClick={() =>
+                        letters<Doc>("revision", { id: b.id, event: e.id })
+                          .then(show)
+                          .catch((e) => toast.error(e.message))
+                      }
+                    >
+                      عرض النسخة السابقة
+                    </button>
+                  )}
+              </div>
+              {e.reason && <p className="break-words">{e.reason}</p>}
+            </div>
+          ))}
+        </div>
+      </details>
     </div>
   );
 }
@@ -745,6 +741,7 @@ export function OfficialLetters({
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <Status stage={x.stage} />
+                      {x.needs_routing && <span>تعيين مراجع</span>}
                       <strong>{x.kind !== "memo" && money(x.amount) + " د.ع"}</strong>
                     </div>
                     <b>
@@ -898,7 +895,7 @@ export function OfficialLetters({
                     }
                   : undefined
               }
-              key={id}
+              key={id + ":" + detail.data.doc.stage + ":" + detail.data.departments?.join(",")}
               info={detail.data}
               run={run}
               busy={mutation.isPending}
