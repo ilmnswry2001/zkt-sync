@@ -1,4 +1,6 @@
-import { ui } from "@/lib/ui-language";
+import "@/components/operations-workspace.css";
+import "@/components/workspace-team.css";
+import { direction, ui } from "@/lib/ui-language";
 import { formatErrorMessage } from "@/lib/error-message";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -51,7 +53,7 @@ import {
   Eye,
   Save,
   Send,
-  Sparkles,
+  ChartColumn,
   Megaphone,
   CalendarDays,
 } from "lucide-react";
@@ -720,7 +722,7 @@ function TeamFollowUpPage() {
   );
 
   const top_stats = (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-5">
+    <div className="follow-metrics follow-site-metrics">
       <Stat
         icon={Users}
         label={ui("عدد الموظفين الظاهرين")}
@@ -928,31 +930,26 @@ function TeamFollowUpPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <section className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-teal-950 to-emerald-900 px-6 py-7 text-white shadow-xl shadow-teal-950/10 sm:px-8">
-        <div className="pointer-events-none absolute -left-10 -top-24 h-72 w-72 rounded-full bg-cyan-400/15 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-36 right-1/4 h-72 w-72 rounded-full bg-emerald-300/15 blur-3xl" />
-        <div className="relative flex flex-wrap items-end justify-between gap-5">
+    <div dir={direction()} className="ops-workspace work-space follow-space">
+      <header className="ops-heading">
+        <div className="ops-title">
+          <span className="ops-emblem"><Users aria-hidden /></span>
           <div>
-            <Badge className="mb-3 border-white/20 bg-white/10 text-white hover:bg-white/10"><Sparkles className="ml-1.5 h-3.5 w-3.5" />{ui(" مركز قيادة الفريق")}</Badge>
-            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{ui("متابعة الفريق")}</h1>
-            <p className="mt-2 max-w-2xl text-sm text-teal-50/80 sm:text-base">{ui("صورة يومية واضحة للمهام والإنجازات والحضور، مع أدوات عملية لتوجيه الفريق ومتابعة المواقع.")}</p>
+            <h1>{ui("متابعة الفريق")}</h1>
+            <p>{ui("مهام القسم والإنجاز والحضور وتقارير المواقع")}</p>
           </div>
-          <div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-sm">
-            <p className="text-xs text-teal-50/70">{ui("صلاحية العرض")}</p>
+        </div>
+        <div className="follow-access">
+          <p className="text-xs text-muted-foreground">{ui("صلاحية العرض")}</p>
             <p className="mt-1 font-semibold">{canSeeAll ? ui("مدير النظام / الموارد البشرية") : isDepartmentManager ? ui("رئيس القسم") : roles.includes("supervisor") ? ui("مشرف") : ui("مشاهدة محدودة")}</p>
           </div>
-        </div>
-        <div className="relative mt-6 grid grid-cols-2 gap-3 border-t border-white/15 pt-5 sm:grid-cols-4">
-          {[["أفراد الفريق", teamVisibleEmployees.length], ["مهام اليوم", dailyTasks.length], ["المواقع", siteIds.length], ["تغطية التقارير", `${reportCoverage}%`]].map(([label, value]) => <div key={String(label)} className="rounded-xl bg-white/[0.07] px-4 py-3"><p className="text-xs text-teal-50/70">{ui(label)}</p><p className="mt-1 text-2xl font-bold">{value}</p></div>)}
-        </div>
-      </section>
-      <Card className="overflow-hidden rounded-2xl border-slate-200/80 shadow-sm dark:border-slate-800">
-        <CardContent className="flex flex-wrap items-end gap-4 p-4 sm:p-5">
-          <div className="w-full sm:w-64">
-            <Label>{ui("القسم")}</Label>
+      </header>
+      <Card className="follow-filters">
+        <CardContent>
+          <div>
+            <Label htmlFor="follow-department">{ui("القسم")}</Label>
             <Select value={effectiveDepartmentId} onValueChange={setDepartmentId}>
-              <SelectTrigger>
+              <SelectTrigger id="follow-department">
                 <SelectValue placeholder={ui("كل الأقسام المسموحة")} />
               </SelectTrigger>
               <SelectContent>
@@ -967,9 +964,9 @@ function TeamFollowUpPage() {
               </SelectContent>
             </Select>
           </div>
-          <div className="w-full sm:w-48">
-            <Label>{ui("تاريخ التقارير")}</Label>
-            <Input type="date" value={date} onChange={(event) => setDate(event.target.value || today)} />
+          <div>
+            <Label htmlFor="follow-date">{ui("تاريخ التقارير")}</Label>
+            <Input id="follow-date" type="date" value={date} onChange={(event) => setDate(event.target.value || today)} />
           </div>
           <Button
             variant="outline"
@@ -980,14 +977,22 @@ function TeamFollowUpPage() {
           >{ui("اليوم")}</Button>
         </CardContent>
       </Card>
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-5">
-        <TabsList className={`grid h-auto w-full ${canViewGuidance ? "grid-cols-2 sm:grid-cols-6" : "grid-cols-2 sm:grid-cols-5"} gap-1 rounded-2xl border bg-muted/60 p-1.5`}>
-          <TabsTrigger className="rounded-xl py-2.5" value="tasks">{ui("مهام الفريق")}</TabsTrigger>
-          <TabsTrigger className="rounded-xl py-2.5" value="scheduled">{ui("المهام المجدولة")}</TabsTrigger>
-          <TabsTrigger className="rounded-xl py-2.5" value="stats">{ui("الإحصائيات")}</TabsTrigger>
-          <TabsTrigger className="rounded-xl py-2.5" value="team">{ui("المتابعة اليومية")}</TabsTrigger>
-          <TabsTrigger className="rounded-xl py-2.5" value="evaluation">{ui("تقييم الموظفين")}</TabsTrigger>
-          {canViewGuidance && <TabsTrigger className="rounded-xl py-2.5" value="guidance">{isDepartmentManager ? ui("إرسال التوجيه") : ui("نطاق التوجيه")}</TabsTrigger>}
+      {!failures.length && !isTabLoading && activeTab !== "team" && (
+        <div className="follow-metrics">
+          <Stat icon={Users} label={ui("أفراد الفريق")} value={teamVisibleEmployees.length} tone="blue" />
+          <Stat icon={ListChecks} label={ui("مهام اليوم")} value={dailyTasks.length} />
+          <Stat icon={FileText} label={ui("المواقع")} value={siteIds.length} tone="purple" />
+          <Stat icon={CheckCircle2} label={ui("تغطية التقارير")} value={`${reportCoverage}%`} tone="orange" />
+        </div>
+      )}
+      <Tabs value={activeTab} onValueChange={setActiveTab} dir={direction()} className="space-y-4">
+        <TabsList className="ops-nav" aria-label={ui("متابعة الفريق")}>
+          <TabsTrigger value="tasks"><ListChecks />{ui("مهام الفريق")}</TabsTrigger>
+          <TabsTrigger value="scheduled"><CalendarDays />{ui("المهام المجدولة")}</TabsTrigger>
+          <TabsTrigger value="stats"><ChartColumn />{ui("الإحصائيات")}</TabsTrigger>
+          <TabsTrigger value="team"><ClipboardList />{ui("المتابعة اليومية")}</TabsTrigger>
+          <TabsTrigger value="evaluation"><Users />{ui("تقييم الموظفين")}</TabsTrigger>
+          {canViewGuidance && <TabsTrigger value="guidance"><Megaphone />{isDepartmentManager ? ui("إرسال التوجيه") : ui("نطاق التوجيه")}</TabsTrigger>}
         </TabsList>
         {failures.length > 0 ? <Card role="alert"><CardContent className="space-y-3 p-5">
           {failures.map(({ label, query }) => <p key={label}>{ui("تعذر تحميل ")}{ui(label)}: {ui(formatErrorMessage(query.error))}</p>)}
@@ -1056,24 +1061,23 @@ function TeamFollowUpPage() {
           </Card>
         </TabsContent>}
         {isDepartmentManager && <TabsContent value="guidance" className="space-y-5">
-          <Card className="overflow-hidden rounded-3xl border-0 bg-gradient-to-br from-teal-950 via-teal-900 to-emerald-800 text-white shadow-xl">
-            <CardHeader className="border-b border-white/10 pb-5">
-              <Badge className="w-fit border-white/20 bg-white/10 text-white hover:bg-white/10"><Megaphone className="ml-1.5 h-3.5 w-3.5" />{ui(" توجيه رئيس القسم")}</Badge>
-              <CardTitle className="mt-3 text-2xl">{ui("وجّه فريقك بوضوح")}</CardTitle>
-              <p className="text-sm text-teal-50/75">{ui("أرسل تعليمات اليوم إلى كامل الفريق أو موظف محدد. ستظهر الرسالة في تبويب التوجيهات ضمن مهامي اليومية.")}</p>
+          <Card className="follow-guidance">
+            <CardHeader>
+              <CardTitle className="ops-caption"><Megaphone />{ui("توجيه رئيس القسم")}</CardTitle>
+              <p className="text-sm text-muted-foreground">{ui("أرسل تعليمات اليوم إلى كامل الفريق أو موظف محدد. ستظهر الرسالة في تبويب التوجيهات ضمن مهامي اليومية.")}</p>
             </CardHeader>
-            <CardContent className="grid gap-5 p-5 sm:p-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-              <div className="space-y-4 rounded-2xl border border-white/10 bg-white/[0.06] p-4">
-                <div><p className="text-xs text-teal-50/70">{ui("نطاق الإرسال")}</p><p className="mt-1 font-semibold">{guidanceDepartmentForView ? departmentById.get(guidanceDepartmentForView)?.name ?? ui("القسم المعيّن") : ui("الأقسام المعيّنة لك")}</p></div>
-                <div><Label htmlFor="team-guidance-recipient" className="text-white">{ui("إرسال إلى")}</Label><select id="team-guidance-recipient" className="mt-2 flex h-11 w-full rounded-xl border border-white/15 bg-slate-950/35 px-3 text-sm text-white outline-none focus:ring-2 focus:ring-emerald-300" value={guidanceRecipient} onChange={(event) => setGuidanceRecipient(event.target.value)}><option className="text-slate-900" value="all">{ui("جميع موظفي النطاق (")}{guidanceRecipients.length})</option>{guidanceRecipients.map((recipient) => <option className="text-slate-900" key={recipient.userId} value={recipient.userId}>{recipient.name}</option>)}</select></div>
-                <div className="rounded-xl bg-white/[0.07] p-3 text-sm text-teal-50/80"><Users className="ml-2 inline h-4 w-4" />{guidanceRecipient === "all" ? ((guidanceRecipients.length) + ui(" موظف مرتبط بحساب")) : ui("سيصل التوجيه إلى الموظف المحدد")}</div>
-                {!profilesQuery.isLoading && !employeesQuery.isLoading && guidanceRecipients.length === 0 && <p className="text-xs leading-5 text-amber-100">{ui("تعذر ربط حسابات الموظفين بهذا النطاق. يلزم تطابق البريد أو اسم فريد بين حساب المستخدم وسجل الموظف.")}</p>}
-                {teamVisibleEmployees.length > guidanceRecipients.length && <p className="text-xs leading-5 text-amber-100">{ui("لن تظهر التوجيهات إلا للحسابات المرتبطة ببريد مطابق أو باسم فريد؛ الأسماء المتكررة تحتاج ربط البريد لتجنب إرسالها إلى حساب خاطئ.")}</p>}
+            <CardContent className="follow-compose">
+              <div className="space-y-4 rounded-xl border bg-muted/40 p-4">
+                <div><p className="text-xs text-muted-foreground">{ui("نطاق الإرسال")}</p><p className="mt-1 font-semibold">{guidanceDepartmentForView ? departmentById.get(guidanceDepartmentForView)?.name ?? ui("القسم المعيّن") : ui("الأقسام المعيّنة لك")}</p></div>
+                <div><Label htmlFor="team-guidance-recipient" className="text-foreground">{ui("إرسال إلى")}</Label><select id="team-guidance-recipient" className="mt-2 flex h-11 w-full rounded-xl border border-border bg-card px-3 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-ring" value={guidanceRecipient} onChange={(event) => setGuidanceRecipient(event.target.value)}><option value="all">{ui("جميع موظفي النطاق (")}{guidanceRecipients.length})</option>{guidanceRecipients.map((recipient) => <option key={recipient.userId} value={recipient.userId}>{recipient.name}</option>)}</select></div>
+                <div className="rounded-xl bg-card p-3 text-sm text-foreground"><Users className="ml-2 inline h-4 w-4" />{guidanceRecipient === "all" ? ((guidanceRecipients.length) + ui(" موظف مرتبط بحساب")) : ui("سيصل التوجيه إلى الموظف المحدد")}</div>
+                {!profilesQuery.isLoading && !employeesQuery.isLoading && guidanceRecipients.length === 0 && <p className="text-xs leading-5 text-amber-800 dark:text-amber-200">{ui("تعذر ربط حسابات الموظفين بهذا النطاق. يلزم تطابق البريد أو اسم فريد بين حساب المستخدم وسجل الموظف.")}</p>}
+                {teamVisibleEmployees.length > guidanceRecipients.length && <p className="text-xs leading-5 text-amber-800 dark:text-amber-200">{ui("لن تظهر التوجيهات إلا للحسابات المرتبطة ببريد مطابق أو باسم فريد؛ الأسماء المتكررة تحتاج ربط البريد لتجنب إرسالها إلى حساب خاطئ.")}</p>}
               </div>
-              <div className="space-y-4 rounded-2xl bg-white p-4 text-slate-900 sm:p-5">
+              <div className="min-w-0 space-y-4">
                 <div><Label htmlFor="team-guidance-title">{ui("عنوان التوجيه")}</Label><Input id="team-guidance-title" value={guidanceTitle} onChange={(event) => setGuidanceTitle(event.target.value)} placeholder={ui("مثال: أولويات العمل لهذا اليوم")} maxLength={200} className="mt-2 h-11 rounded-xl" /></div>
                 <div><div className="flex items-center justify-between gap-2"><Label htmlFor="team-guidance-content">{ui("التعليمات")}</Label><span className="text-xs text-muted-foreground">{guidanceContent.length}/5000</span></div><Textarea id="team-guidance-content" value={guidanceContent} onChange={(event) => setGuidanceContent(event.target.value)} placeholder={ui("اكتب التوجيه بوضوح، وحدد الأولويات والإجراءات المطلوبة...")} maxLength={5000} className="mt-2 min-h-36 resize-y rounded-xl" /></div>
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4"><span className="text-xs text-muted-foreground">{ui("سيُحفظ بتاريخ ")}{date}</span><Button onClick={() => void sendGuidance()} disabled={isSendingGuidance || profilesQuery.isLoading || employeesQuery.isLoading || !guidanceRecipients.length} className="bg-gradient-to-l from-teal-700 to-emerald-600 font-semibold text-white shadow-md shadow-teal-900/15 hover:from-teal-800 hover:to-emerald-700">{isSendingGuidance ? <><Clock3 className="ml-2 h-4 w-4 animate-spin" />{ui(" جارٍ الإرسال")}</> : <><Send className="ml-2 h-4 w-4" />{ui(" إرسال التوجيه")}</>}</Button></div>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4"><span className="text-xs text-muted-foreground">{ui("سيُحفظ بتاريخ ")}{date}</span><Button onClick={() => void sendGuidance()} disabled={isSendingGuidance || profilesQuery.isLoading || employeesQuery.isLoading || !guidanceRecipients.length} className="font-semibold">{isSendingGuidance ? <><Clock3 className="ml-2 h-4 w-4 animate-spin" />{ui(" جارٍ الإرسال")}</> : <><Send className="ml-2 h-4 w-4" />{ui(" إرسال التوجيه")}</>}</Button></div>
               </div>
             </CardContent>
           </Card>
@@ -1085,7 +1089,7 @@ function TeamFollowUpPage() {
               <CardTitle>{ui("إحصائيات الموظفين — ")}{date.slice(0, 7)}</CardTitle>
               <p className="text-sm text-muted-foreground">{ui("عدد مهام اليوم، تفاصيل مهام اليوم، والمهام المنجزة لكل موظف.")}</p>
             </CardHeader>
-            <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <CardContent className="follow-people">
               {employeeTaskStats.map(
                 ({
                   employee,
@@ -1107,9 +1111,8 @@ function TeamFollowUpPage() {
                   return (
                     <Card
                       key={employee.id}
-                      className="group overflow-hidden border-slate-200 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-lg dark:border-slate-800"
+                      className="follow-person"
                     >
-                      <div className="h-1.5 bg-gradient-to-l from-cyan-500 via-teal-500 to-emerald-400" />
                       <CardContent className="p-4">
                         <div className="flex items-start justify-between gap-3">
                           <div>
@@ -1121,7 +1124,7 @@ function TeamFollowUpPage() {
                           <Badge variant="outline">{todayCount}{ui(" اليوم")}</Badge>
                         </div>
                         <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-                          <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-900/70">
+                          <div className="rounded-xl bg-muted/50 p-3">
                             <p className="text-xl font-bold">{todayCount}</p>
                             <p className="text-[11px] text-muted-foreground">{ui("مهام اليوم")}</p>
                           </div>
@@ -1147,7 +1150,7 @@ function TeamFollowUpPage() {
                           </div>
                           <div className="h-2 overflow-hidden rounded-full bg-muted">
                             <div
-                              className="h-full rounded-full bg-gradient-to-l from-emerald-500 to-teal-400 transition-all"
+                              className="h-full rounded-full bg-primary transition-all"
                               style={{ width: `${taskCompletion}%` }}
                             />
                           </div>
@@ -1210,7 +1213,7 @@ function TeamFollowUpPage() {
                 <Users className="h-5 w-5 text-primary" />{ui(" المتابعة اليومية للفريق")}</CardTitle>
               <p className="text-sm text-muted-foreground">{ui("أسماء الموظفين المسندين إلى هذا القسم فقط، مع بطاقة مختصرة وتقييمهم وسجل مهامهم.")}</p>
             </CardHeader>
-            <CardContent className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
+            <CardContent className="follow-people">
               {teamVisibleEmployees.map((employee) => {
                 const employeeProfile = findProfileForEmployee(employee);
                 const employeeTasks = teamTasks.filter((task) => {
@@ -1226,7 +1229,7 @@ function TeamFollowUpPage() {
                 return (
                   <div
                     key={employee.id}
-                    className="rounded-2xl border bg-gradient-to-br from-background via-muted/30 to-primary/5 p-4 shadow-sm"
+                    className="rounded-2xl border bg-card p-4"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div>
@@ -1396,18 +1399,11 @@ function Stat({
   value: string | number;
   tone?: string;
 }) {
-  const toneClass =
-    {
-      green: "bg-green-600",
-      blue: "bg-blue-600",
-      purple: "bg-purple-600",
-      orange: "bg-orange-600",
-    }[tone] ?? "bg-green-600";
   return (
     <Card>
-      <CardContent className="p-4 flex items-center gap-3">
-        <div className={`rounded-xl p-3 ${toneClass}`}>
-          <Icon className="w-5 h-5 text-white" />
+      <CardContent className="follow-stat" data-tone={tone}>
+        <div className="follow-icon">
+          <Icon className="size-5" aria-hidden />
         </div>
         <div>
           <p className="text-sm text-muted-foreground">{ui(label)}</p>

@@ -1,3 +1,5 @@
+import "@/components/operations-workspace.css";
+import "@/components/workspace-team.css";
 import { readIdPages } from "@/lib/scoped-rows";
 import { direction, displayLocale, ui } from "@/lib/ui-language";
 import { formatErrorMessage } from "@/lib/error-message";
@@ -36,7 +38,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Loader2, Plus, Send } from "lucide-react";
+import { CalendarDays, ChartColumn, ListChecks, Loader2, Megaphone, Plus, Send, Target, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import type { Database } from "@/integrations/supabase/types";
 import { addCalendarDays, instantAtMidnightInTimeZone, todayInBaghdad } from "@/lib/date-time";
@@ -199,9 +201,9 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-xl border bg-card">
-      <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
-        <h3 className="text-sm font-bold">{title}</h3>
+    <section className="work-section">
+      <div className="work-section-bar">
+        <h3 className="font-semibold">{title}</h3>
         {action}
       </div>
       <div className="p-2">{children}</div>
@@ -210,9 +212,9 @@ function Section({
 }
 function Stat({ label, value, tone }: { label: string; value: number; tone?: string }) {
   return (
-    <div className="rounded-lg border bg-card px-4 py-3">
-      <div className="text-xs text-muted-foreground">{ui(label)}</div>
-      <div className={`mt-1 text-2xl font-bold ${tone ?? ""}`}>{value}</div>
+    <div className="work-stat" data-tone={tone}>
+      <div className="text-sm text-muted-foreground">{ui(label)}</div>
+      <div className="text-2xl font-bold tabular-nums">{value}</div>
     </div>
   );
 }
@@ -611,15 +613,18 @@ function WorkCenterPage() {
   );
 
   return (
-    <div dir={direction()} className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold">{ui("مركز العمل")}</h1>
+    <div dir={direction()} className="ops-workspace work-space">
+      <header className="ops-heading">
+        <div className="ops-title">
+          <span className="ops-emblem"><ListChecks aria-hidden /></span>
+          <div>
+          <h1>{ui("مركز العمل")}</h1>
           <p className="text-sm text-muted-foreground">
             {isManager ? ui("إدارة ومتابعة مهام وتوجيهات القسم") : ui("مهامك والتوجيهات الموجهة إليك")}
           </p>
+          </div>
         </div>
-        <div className="flex gap-2">
+        <div className="ops-actions">
           <Button variant="outline" onClick={() => setPersonalCreateOpen(true)}>
             <Plus className="ml-1 h-4 w-4" />{ui(" مهمة شخصية")}</Button>
           {isManager && (
@@ -635,7 +640,7 @@ function WorkCenterPage() {
             </>
           )}
         </div>
-      </div>
+      </header>
       {isManager && deptsQ.isFetched && !scopeIds.length && (
         <div className="rounded-lg border p-4 text-sm text-muted-foreground">{ui("لا توجد أقسام مرتبطة بحسابك. تواصل مع مدير النظام.")}</div>
       )}
@@ -643,21 +648,21 @@ function WorkCenterPage() {
         <div className="rounded-lg border border-orange-300 bg-orange-50 p-3 text-sm text-orange-900 dark:bg-orange-950/30 dark:text-orange-100">{ui("لم يتم ربط حسابك بسجل موظف (البريد أو الاسم غير مطابق)، لذلك قد لا تظهر المهام المسندة إليك.")}</div>
       )}
 
-      <Tabs defaultValue="today" className="space-y-4">
-        <TabsList>
-          <TabsTrigger value="today">{ui("اليوم")}</TabsTrigger>
-          <TabsTrigger value="tasks">{ui("المهام")}</TabsTrigger>
-          {isManager && <TabsTrigger value="team">{ui("الفريق")}</TabsTrigger>}
-          <TabsTrigger value="goals">{ui("الأهداف")}</TabsTrigger>
-          <TabsTrigger value="guidance">{ui("التوجيهات")}</TabsTrigger>
-          <TabsTrigger value="performance">{ui("الأداء")}</TabsTrigger>
+      <Tabs defaultValue="today" dir={direction()} className="space-y-4">
+        <TabsList className="ops-nav" aria-label={ui("مركز العمل")}>
+          <TabsTrigger value="today"><CalendarDays />{ui("اليوم")}</TabsTrigger>
+          <TabsTrigger value="tasks"><ListChecks />{ui("المهام")}</TabsTrigger>
+          {isManager && <TabsTrigger value="team"><UsersRound />{ui("الفريق")}</TabsTrigger>}
+          <TabsTrigger value="goals"><Target />{ui("الأهداف")}</TabsTrigger>
+          <TabsTrigger value="guidance"><Megaphone />{ui("التوجيهات")}</TabsTrigger>
+          <TabsTrigger value="performance"><ChartColumn />{ui("الأداء")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="today" className="space-y-4">
           <State loading={tasksQ.isLoading || genQ.isLoading} error={tasksQ.error ?? genQ.error}>
             {isManager ? (
               <>
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
+                <div className="work-stats">
                   <Stat label={ui("مهام الفريق اليوم")} value={todays.length} />
                   <Stat
                     label={ui("المكتملة")}
@@ -808,7 +813,7 @@ function WorkCenterPage() {
                 error={deptsQ.error ?? empsQ.error ?? tasksQ.error ?? attendanceQ.error}
                 empty={!emps.length}
               >
-                <Table>
+                <Table className="work-roster">
                   <TableHeader>
                     <TableRow>
                       <TableHead>{ui("الاسم")}</TableHead>
@@ -831,12 +836,13 @@ function WorkCenterPage() {
                       const td = mine.filter(({ t }) => t.task_date === today);
                       const done = td.filter((x) => x.s === "completed").length;
                       const capacity = capacityById.get(e.id);
+                      const completion = td.length ? Math.round((done / td.length) * 100) : 0;
                       return (
                         <TableRow key={e.id}>
                           <TableCell className="font-medium">{e.full_name}</TableCell>
                           <TableCell>{e.position ?? "—"}</TableCell>
                           <TableCell>
-                            <Badge
+                            <Badge className="work-presence" data-present={capacity?.attendance === "present"}
                               variant={capacity?.attendance === "present" ? "secondary" : "outline"}
                             >
                               {ATTENDANCE_LABELS[capacity?.attendance ?? "unknown"]}
@@ -844,17 +850,20 @@ function WorkCenterPage() {
                           </TableCell>
                           <TableCell>{td.length}</TableCell>
                           <TableCell>{capacity?.active ?? 0}</TableCell>
-                          <TableCell className="text-emerald-600">{done}</TableCell>
-                          <TableCell className="text-sky-600">
+                          <TableCell className="work-done">{done}</TableCell>
+                          <TableCell className="work-started">
                             {td.filter((x) => x.s === "in_progress").length}
                           </TableCell>
-                          <TableCell className="text-red-600">{capacity?.overdue ?? 0}</TableCell>
+                          <TableCell className={(capacity?.overdue ?? 0) > 0 ? "work-late" : ""}>{capacity?.overdue ?? 0}</TableCell>
                           <TableCell>{capacity?.urgent ?? 0}</TableCell>
                           <TableCell>
-                            {td.length ? Math.round((done / td.length) * 100) : 0}%
+                            {td.length ? <div className="work-completion">
+                              <progress aria-label={ui("نسبة الإنجاز")} max={100} value={completion} />
+                              <bdi>{completion}%</bdi>
+                            </div> : <span className="text-muted-foreground">{ui("لا مهام اليوم")}</span>}
                           </TableCell>
                           <TableCell>
-                            <Badge variant={capacity?.load === "high" ? "destructive" : "outline"}>
+                            <Badge className="work-load" data-load={capacity?.load} variant="outline">
                               {capacity?.load === "high"
                                 ? ui("مرتفع")
                                 : capacity?.load === "medium"

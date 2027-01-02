@@ -1,0 +1,364 @@
+.work-space {
+  --work-soft: color-mix(in srgb, var(--muted) 58%, var(--card));
+  --work-blue: #285fa8;
+  --work-amber: #935500;
+  --work-purple: #7842aa;
+  --work-red: #b6354a;
+  color-scheme: light;
+}
+.dark .work-space {
+  --work-blue: #9ccaff;
+  --work-amber: #ffd28c;
+  --work-purple: #d6b0ff;
+  --work-red: #ff9dac;
+  color-scheme: dark;
+}
+.work-space .ops-nav[role="tablist"] {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.work-space .ops-nav[role="tablist"]:where(:has(> :nth-child(6))) {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.work-space [role="tabpanel"] {
+  margin-top: 1rem;
+  min-width: 0;
+}
+.work-space :is(select, textarea, input:not([type="checkbox"]), [role="combobox"]) {
+  border-radius: 0.75rem;
+  max-width: 100%;
+  min-width: 0;
+}
+.work-space button:not([role="tab"], [role="switch"], [role="checkbox"]) {
+  white-space: normal;
+  height: auto;
+  min-height: 2.25rem;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.work-section,
+.work-stat {
+  border-radius: 1rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+  box-shadow: var(--ops-shadow);
+  min-width: 0;
+}
+.work-section-bar,
+.work-completion,
+.follow-stat {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.work-section-bar {
+  padding: 1rem 1.15rem;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+}
+.work-stats,
+.follow-metrics,
+.follow-people,
+.follow-compose,
+.follow-filters > div {
+  display: grid;
+  gap: 0.85rem;
+}
+.work-stats {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.work-stat,
+.follow-stat {
+  --tone: var(--primary);
+  padding: 1rem;
+}
+.work-stat {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+.work-stat::before {
+  content: "";
+  width: 1.5rem;
+  height: 0.25rem;
+  border-radius: 1rem;
+  background: var(--tone);
+}
+.work-stat > div:last-child {
+  color: var(--tone);
+}
+.work-stat:first-child,
+.work-stat[data-tone="text-sky-600"],
+.follow-stat[data-tone="blue"] {
+  --tone: var(--work-blue);
+}
+.work-stat[data-tone="text-red-600"] {
+  --tone: var(--work-red);
+  background: color-mix(in srgb, var(--tone) 5%, var(--card));
+}
+.work-stat[data-tone="text-muted-foreground"] {
+  --tone: var(--muted-foreground);
+}
+.work-stat[data-tone^="text-orange"],
+.follow-stat[data-tone="orange"] {
+  --tone: var(--work-amber);
+}
+.work-stat:last-child,
+.follow-stat[data-tone="purple"] {
+  --tone: var(--work-purple);
+}
+.work-space table {
+  font-variant-numeric: tabular-nums;
+}
+.work-space table th {
+  background: var(--work-soft);
+  color: var(--muted-foreground);
+  font-weight: 600;
+  white-space: nowrap;
+  height: 2.75rem;
+}
+.work-space :is(th, td) {
+  padding-inline: 0.85rem;
+}
+.work-space td {
+  padding-block: 0.8rem;
+}
+.work-space tbody tr:hover {
+  background: var(--ops-tint);
+}
+.work-roster :is(td, th):first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  min-width: 10rem;
+  max-width: 14rem;
+  border-inline-end: 1px solid var(--border);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.work-roster td:first-child {
+  background: var(--card);
+  font-weight: 600;
+}
+.work-roster td:not(:first-child) {
+  white-space: nowrap;
+}
+.work-roster .work-done {
+  color: var(--primary);
+}
+.work-roster .work-started {
+  color: var(--work-blue);
+}
+.work-roster .work-late {
+  color: var(--work-red);
+  font-weight: 700;
+}
+.work-space :is(.work-load, .work-presence) {
+  --badge: var(--muted-foreground);
+  color: var(--badge);
+  border: 0;
+  gap: 0.4rem;
+  padding: 0.35rem 0.65rem;
+  border-radius: 2rem;
+  background: color-mix(in srgb, var(--badge) 11%, var(--card));
+}
+.work-load::before,
+.work-presence::before {
+  content: "";
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+.work-space .work-load[data-load="high"] {
+  --badge: var(--work-red);
+}
+.work-space .work-load[data-load="medium"] {
+  --badge: var(--work-amber);
+}
+.work-space .work-load[data-load="low"],
+.work-space .work-presence[data-present="true"] {
+  --badge: var(--primary);
+}
+.work-completion {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.work-completion progress {
+  width: 4rem;
+  height: 0.4rem;
+  appearance: none;
+  border: 0;
+  border-radius: 1rem;
+  background: var(--muted);
+  overflow: hidden;
+}
+.work-completion progress::-webkit-progress-bar {
+  background: var(--muted);
+}
+.work-completion progress::-webkit-progress-value {
+  background: var(--primary);
+  border-radius: 1rem;
+}
+.work-completion progress::-moz-progress-bar {
+  background: var(--primary);
+}
+.follow-access {
+  background: var(--ops-tint);
+  padding: 0.6rem 1rem;
+  border-radius: 0.85rem;
+  font-size: 0.875rem;
+}
+.follow-access p:last-child {
+  color: var(--primary);
+}
+.follow-filters > div {
+  grid-template-columns: minmax(0, 2fr) minmax(11rem, 1fr) auto;
+  align-items: end;
+  padding: 1rem 1.2rem;
+}
+.follow-filters > div > div {
+  min-width: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.follow-filters :is(input, button) {
+  min-height: 2.55rem;
+  background: var(--background);
+}
+.follow-filters button:hover {
+  background: var(--ops-tint);
+}
+.follow-metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.follow-site-metrics {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.follow-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  height: 2.6rem;
+  width: 2.6rem;
+  border-radius: 0.85rem;
+  background: color-mix(in srgb, var(--tone) 11%, var(--card));
+  color: var(--tone);
+}
+.follow-stat {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.follow-people {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+}
+.follow-people > *,
+.follow-compose > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.follow-space .follow-person {
+  box-shadow: none;
+}
+.follow-person:hover {
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+}
+.follow-compose {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 1.2rem;
+  padding: 1.25rem;
+}
+.follow-guidance > div:first-child {
+  padding: 1.2rem;
+  border-bottom: 1px solid var(--border);
+}
+.follow-compose :is(input, textarea) {
+  background: var(--background);
+}
+@container ops (max-width:72rem) {
+  .work-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .work-space .ops-nav[role="tablist"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .follow-site-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container ops (max-width:50rem) {
+  .work-stats,
+  .follow-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .work-stat:last-child,
+  .follow-site-metrics > div:last-child {
+    grid-column: 1/-1;
+  }
+  .follow-compose {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .follow-filters > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .follow-filters > div > div:first-child {
+    grid-column: 1/-1;
+  }
+}
+@container ops (max-width:36rem) {
+  .work-space .ops-nav [role="tab"]:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .work-stats,
+  .follow-metrics {
+    gap: 0.6rem;
+  }
+  .work-space .ops-nav[role="tablist"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .work-space .ops-nav [role="tab"] {
+    font-size: 0.8rem;
+    gap: 0.35rem;
+    padding: 0.4rem;
+  }
+  .work-space .ops-actions {
+    width: 100%;
+  }
+  .work-space .ops-actions button {
+    flex: 1 1 auto;
+  }
+  .work-space .ops-actions button:last-child {
+    flex-basis: 100%;
+  }
+  .work-space .follow-access {
+    width: 100%;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .work-stat,
+  .follow-stat {
+    padding: 0.8rem;
+  }
+  .follow-stat {
+    flex-direction: column;
+    align-items: start;
+    gap: 0.5rem;
+  }
+  .follow-icon {
+    height: 2rem;
+    width: 2rem;
+    border-radius: 0.65rem;
+  }
+  .follow-filters > div,
+  .follow-space [role="tabpanel"] [data-slot="card"] > div {
+    padding-inline: 0.85rem;
+  }
+  .work-roster :is(td, th):first-child {
+    min-width: 7rem;
+    max-width: 7rem;
+    padding-inline: 0.55rem;
+  }
+}
