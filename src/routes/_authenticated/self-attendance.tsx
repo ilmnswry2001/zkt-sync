@@ -1,3 +1,7 @@
+import "@/components/operations-workspace.css";
+import "@/components/personal-workspace.css";
+import { readIdPages } from "@/lib/scoped-rows";
+import { loadAllRows } from "@/lib/monthly-report";
 import { direction, displayLocale, localizedNumberFormat, ui } from "@/lib/ui-language";
 import { formatErrorMessage } from "@/lib/error-message";
 import { createFileRoute } from "@tanstack/react-router";
@@ -33,8 +37,6 @@ import {
   LogOut,
   MapPin,
   Smartphone,
-  Wifi,
-  WifiOff,
   Settings2,
 } from "lucide-react";
 
@@ -257,15 +259,19 @@ function SelfAttendancePage() {
     setTodayShift(todayScheduleResult.data ?? nextEmployee.shifts);
     const assignedSiteIds = (assignedSitesResult.data ?? []).map((row: { site_id: string }) => row.site_id);
     if (allowAllSites || assignedSiteIds.length) {
-      let sitesQuery = accessClient.from("sites").select("id, name, latitude, longitude, geofence_radius_meters").order("name");
-      if (!allowAllSites) sitesQuery = sitesQuery.in("id", assignedSiteIds);
-      const { data: permittedSites, error: permittedSitesError } = await sitesQuery;
-      if (permittedSitesError) {
-        toast.error((ui("تعذر تحميل المواقع المسموحة: ") + (formatErrorMessage(permittedSitesError))));
+      try {
+        const sitesQuery = () => accessClient.from("sites")
+          .select("id, name, latitude, longitude, geofence_radius_meters").order("name").order("id");
+        const sites = allowAllSites
+          ? await loadAllRows<Site>((from, to) => sitesQuery().range(from, to))
+          : await readIdPages<Site>(assignedSiteIds, (ids, from, to) =>
+              sitesQuery().in("id", ids).range(from, to));
+        setAllowedSites(sites.sort((a, b) => a.name.localeCompare(b.name, "ar")));
+      } catch (error) {
+        toast.error(ui("تعذر تحميل المواقع المسموحة: ") + formatErrorMessage(error));
         setLoading(false);
         return;
       }
-      setAllowedSites((permittedSites ?? []) as Site[]);
     } else {
       setAllowedSites(nextEmployee.sites ? [nextEmployee.sites] : []);
     }
@@ -689,9 +695,9 @@ function SelfAttendancePage() {
       </div>
     );
   return (
-    <div dir={direction()} className="mx-auto max-w-2xl space-y-5 pb-8">
+    <div dir={direction()} className="ops-workspace personal-space punch-space">
       {(installPrompt || isIos) && (
-        <Card className="border-cyan-200 bg-cyan-50/80">
+        <Card className="personal-install">
           <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
             <div>
               <p className="font-semibold">{ui("ثبّت التطبيق على شاشتك الرئيسية لتسجيل الحضور بسهولة")}</p>
@@ -705,20 +711,17 @@ function SelfAttendancePage() {
           </CardContent>
         </Card>
       )}
-      <section className="overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-teal-950 p-6 text-white shadow-xl sm:p-8">
-        <div className="flex items-center justify-between gap-3">
-          <Badge className="border-white/20 bg-white/10 text-white">
-            <Smartphone className="ml-1.5 h-3.5 w-3.5" />{ui(" حضوري الذكي")}</Badge>
-          <Wifi className="h-5 w-5 text-cyan-300" />
+      <header className="ops-heading">
+        <div className="ops-title">
+          <span className="ops-emblem"><Smartphone aria-hidden /></span>
+          <div><h1>{ui("الحضور الذاتي")}</h1><p>{ui("التوقيت الرسمي — بغداد")} · <bdi>{today}</bdi></p></div>
         </div>
-        <p className="mt-6 text-sm text-slate-300">{ui("التوقيت الرسمي — بغداد")}</p>
-        <p className="mt-1 text-5xl font-bold tracking-tight sm:text-6xl">{baghdadTime(now)}</p>
-        <p className="mt-2 text-sm text-slate-300">{today}</p>
-      </section>
-      {queuedCount > 0 && <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">{ui("لديك ")}{queuedCount}{ui(" حركة محفوظة دون اتصال؛ ستُرسل تلقائياً عند عودة الإنترنت.")}</p>}
+        <div className="personal-clock"><Clock3 aria-hidden /><bdi>{baghdadTime(now)}</bdi></div>
+      </header>
+      {queuedCount > 0 && <p role="status" className="personal-warning">{ui("لديك ")}{queuedCount}{ui(" حركة محفوظة دون اتصال؛ ستُرسل تلقائياً عند عودة الإنترنت.")}</p>}
       <Tabs defaultValue="attendance" dir={direction()}>
-        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
-          <TabsTrigger value="attendance">{ui("تسجيل الحضور")}</TabsTrigger>
+        <TabsList className="ops-nav" aria-label={ui("الحضور الذاتي")}>
+          <TabsTrigger value="attendance"><MapPin />{ui("تسجيل الحضور")}</TabsTrigger>
           <TabsTrigger value="overtime"><Clock3 className="ml-2 h-4 w-4" />{ui(" الوقت الإضافي")}</TabsTrigger>
           <TabsTrigger value="early-exit"><LogOut className="ml-2 h-4 w-4" />{ui(" طلب خروج مبكر")}</TabsTrigger>
           {isAdmin && (
@@ -732,15 +735,15 @@ function SelfAttendancePage() {
               <CardContent className="p-6 text-center text-sm text-muted-foreground">{ui("لا يوجد سجل موظف نشط مرتبط بحسابك. اطلب من الموارد البشرية ربط البريد الإلكتروني بملف الموظف.")}</CardContent>
             </Card>
           ) : (
-            <>
-              <Card>
+              <div className="punch-layout">
+                <Card className="punch-profile">
                 <CardHeader>
-                  <CardTitle className="flex items-center justify-between gap-3">
+                  <CardTitle className="punch-title">
                     <span>{employee.full_name}</span>
                     <span className="flex items-center gap-2"><Button size="sm" variant="outline" onClick={() => void enablePushNotifications()}>{ui("تفعيل التذكيرات")}</Button><Badge variant={checkedOut ? "secondary" : checkedIn ? "default" : "outline"}>{ui(statusText)}</Badge></span>
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="grid gap-3 text-sm sm:grid-cols-3">
+                <CardContent className="punch-facts">
                   <div>
                     <span className="text-muted-foreground">{ui("الرقم الوظيفي")}</span>
                     <p className="font-semibold">{employee.employee_no}</p>
@@ -755,20 +758,10 @@ function SelfAttendancePage() {
                   </div>
                 </CardContent>
               </Card>
-              <Card
-                className={
-                  insideGeofence
-                    ? "border-emerald-300 bg-emerald-50/60"
-                    : "border-rose-300 bg-rose-50/60"
-                }
-              >
+                <Card className="punch-location" data-location={insideGeofence ? "inside" : distance == null ? "unknown" : "outside"}>
                 <CardContent className="p-5">
-                  <div className="flex items-start gap-3">
-                    {insideGeofence ? (
-                      <Crosshair className="mt-0.5 h-6 w-6 text-emerald-600" />
-                    ) : (
-                      <WifiOff className="mt-0.5 h-6 w-6 text-rose-600" />
-                    )}
+                    <div className="punch-position">
+                      {insideGeofence ? <Crosshair /> : <MapPin />}
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold">
                         {insideGeofence
@@ -792,9 +785,9 @@ function SelfAttendancePage() {
                   </div>
                 </CardContent>
               </Card>
-              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="punch-actions">
                 <Button
-                  className="h-20 bg-emerald-600 text-lg hover:bg-emerald-700"
+                  className="punch-in"
                   disabled={!insideGeofence || (coordinates?.accuracy ?? 999) > 100 || checkedIn || recording !== null || faceCameraOpen}
                   onClick={() => void recordAttendance("check_in")}
                 >
@@ -802,7 +795,7 @@ function SelfAttendancePage() {
                   {recording === "check_in" ? ui("جارٍ التسجيل...") : faceCameraOpen && pendingEventType === "check_in" ? ui("جارٍ التحقق من الوجه...") : ui("تسجيل حضور (دخول)")}
                 </Button>
                 <Button
-                  className="h-20 bg-orange-600 text-lg hover:bg-orange-700"
+                  className="punch-out"
                   disabled={!insideGeofence || (coordinates?.accuracy ?? 999) > 100 || !checkedIn || checkedOut || recording !== null || faceCameraOpen}
                   onClick={() => void recordAttendance("check_out")}
                 >
@@ -810,7 +803,7 @@ function SelfAttendancePage() {
                   {recording === "check_out" ? ui("جارٍ التسجيل...") : faceCameraOpen && pendingEventType === "check_out" ? ui("جارٍ التحقق من الوجه...") : ui("تسجيل انصراف (خروج)")}
                 </Button>
               </div>
-              <Card>
+              <Card className="punch-history">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <CheckCircle2 className="h-5 w-5 text-primary" />{ui(" حركات اليوم")}</CardTitle>
@@ -820,7 +813,7 @@ function SelfAttendancePage() {
                     logs.map((log) => (
                       <div
                         key={log.id}
-                        className="flex items-center justify-between rounded-lg border p-3 text-sm"
+                        className="punch-log" data-exit={log.self_event_type === "check_out" || log.status === 1}
                       >
                         <span>
                           {log.self_event_type === "check_out" || log.status === 1
@@ -844,7 +837,7 @@ function SelfAttendancePage() {
                   )}
                 </CardContent>
               </Card>
-            </>
+              </div>
           )}
         </TabsContent>
         <TabsContent value="overtime" className="space-y-4">
@@ -930,7 +923,7 @@ function SelfAttendancePage() {
               </CardContent>
             </Card>
             {sitesWithoutCoordinates > 0 && (
-              <Card className="border-rose-300 bg-rose-50/70 text-rose-900">
+              <Card className="personal-warning">
                 <CardContent className="p-4">
                   <p className="font-semibold">
                     {sitesWithoutCoordinates}{ui(" مواقع بدون إحداثيات")}</p>

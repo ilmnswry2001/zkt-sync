@@ -1,3 +1,4 @@
+import { readIdPages } from "@/lib/scoped-rows";
 import { direction, displayLocale, ui } from "@/lib/ui-language";
 import { formatErrorMessage } from "@/lib/error-message";
 import { createFileRoute } from "@tanstack/react-router";
@@ -245,13 +246,10 @@ function WorkCenterPage() {
       if (b.error) throw b.error;
       const ids = new Set([...(a.data ?? []), ...(b.data ?? [])].map((r) => r.department_id));
       if (!ids.size) return [];
-      const { data, error } = await supabase
-        .from("departments")
-        .select("id, name")
-        .in("id", [...ids])
-        .order("name");
-      if (error) throw error;
-      return data ?? [];
+      const rows = await readIdPages([...ids], (batch, from, to) =>
+        supabase.from("departments").select("id, name").in("id", batch)
+          .order("name").order("id").range(from, to));
+      return rows.sort((a, b) => a.name.localeCompare(b.name, "ar"));
     },
   });
   const scopeIds = useMemo(() => (deptsQ.data ?? []).map((d) => d.id), [deptsQ.data]);
@@ -270,14 +268,11 @@ function WorkCenterPage() {
     queryKey: ["wc-emps", scopeIds],
     enabled: isManager && scopeIds.length > 0,
     queryFn: async (): Promise<Emp[]> => {
-      const { data, error } = await supabase
-        .from("employees")
-        .select("id, full_name, position, department_id")
-        .in("department_id", scopeIds)
-        .eq("status", "active")
-        .order("full_name");
-      if (error) throw error;
-      return data ?? [];
+      const rows = await readIdPages(scopeIds, (batch, from, to) =>
+        supabase.from("employees").select("id, full_name, position, department_id")
+          .in("department_id", batch).eq("status", "active")
+          .order("full_name").order("id").range(from, to));
+      return rows.sort((a, b) => a.full_name.localeCompare(b.full_name, "ar"));
     },
   });
   const emps = useMemo(() => empsQ.data ?? [], [empsQ.data]);
@@ -290,23 +285,19 @@ function WorkCenterPage() {
       const startAt = instantAtMidnightInTimeZone(today);
       const endAt = instantAtMidnightInTimeZone(addDays(today, 1));
       const [statuses, logs] = await Promise.all([
-        supabase
-          .from("attendance_day_status")
-          .select("employee_id, status")
-          .eq("work_date", today)
-          .in("employee_id", employeeIds),
-        supabase
-          .from("attendance_logs")
-          .select("employee_id, verify_time, status, source, self_event_type")
-          .gte("verify_time", startAt)
-          .lt("verify_time", endAt)
-          .in("employee_id", employeeIds),
+        readIdPages(employeeIds, (batch, from, to) =>
+          supabase.from("attendance_day_status").select("employee_id, status")
+            .eq("work_date", today).in("employee_id", batch).order("id").range(from, to)),
+        readIdPages(employeeIds, (batch, from, to) =>
+          supabase.from("attendance_logs")
+            .select("employee_id, verify_time, status, source, self_event_type")
+            .gte("verify_time", startAt).lt("verify_time", endAt)
+            .in("employee_id", batch).order("verify_time").order("id").range(from, to)),
       ]);
-      if (statuses.error) throw statuses.error;
-      if (logs.error) throw logs.error;
+      const statusById = new Map(statuses.map((row) => [row.employee_id, row.status]));
       const result = new Map<string, AttendanceState>();
       const punchesByEmployee = new Map<string, AttendancePunch[]>();
-      for (const row of logs.data ?? []) {
+      for (const row of logs) {
         if (!row.employee_id) continue;
         const punches = punchesByEmployee.get(row.employee_id) ?? [];
         punches.push(row);
@@ -316,7 +307,7 @@ function WorkCenterPage() {
         [...punchesByEmployee].filter(([, punches]) => summarizeAttendancePunches(punches).complete).map(([id]) => id),
       );
       for (const employee of emps) {
-        const recorded = statuses.data?.find((row) => row.employee_id === employee.id)?.status;
+        const recorded = statusById.get(employee.id);
         result.set(
           employee.id,
           recorded ?? (hasAttendance.has(employee.id) ? "present" : "unknown"),
@@ -345,18 +336,19 @@ function WorkCenterPage() {
     queryKey: ["wc-tasks", uid, isManager, scopeIds, meQ.data, genQ.dataUpdatedAt],
     enabled: !!uid && meQ.isFetched && !genQ.isLoading && (!isManager || deptsQ.isFetched),
     queryFn: async (): Promise<Task[]> => {
-      let q = workCenterDb
+      const taskQuery = () => workCenterDb
         .from("employee_tasks")
         .select("*")
         .gte("task_date", from)
         .order("task_date", { ascending: false })
-        .limit(5000);
-      if (isManager) {
-        if (!(isAdmin || isHR)) {
-          if (!scopeIds.length) return [];
-          q = q.in("department_id", scopeIds);
-        }
-      } else {
+        .order("id");
+      if (isManager && !isAdmin && !isHR) {
+        const rows = await readIdPages<Task>(scopeIds, (ids, start, end) =>
+          taskQuery().in("department_id", ids).range(start, end), 5000);
+        return rows.sort((a, b) => b.task_date.localeCompare(a.task_date)).slice(0, 5000);
+      }
+      let q = taskQuery().limit(5000);
+      if (!isManager) {
         const me = meQ.data;
         q = me ? q.or(`employee_id.eq.${me},created_by.eq.${uid}`) : q.eq("created_by", uid!);
       }
@@ -371,13 +363,10 @@ function WorkCenterPage() {
     queryKey: ["wc-templates", scopeIds],
     enabled: isManager && scopeIds.length > 0,
     queryFn: async (): Promise<Template[]> => {
-      const { data, error } = await workCenterDb
-        .from("team_task_templates")
-        .select("*")
-        .in("department_id", scopeIds)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data ?? [];
+      const rows = await readIdPages<Template>(scopeIds, (ids, from, to) =>
+        workCenterDb.from("team_task_templates").select("*").in("department_id", ids)
+          .order("created_at", { ascending: false }).order("id").range(from, to));
+      return rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
     },
   });
 
@@ -385,15 +374,20 @@ function WorkCenterPage() {
     queryKey: ["wc-guidance", uid, isManager, scopeIds],
     enabled: !!uid && (!isManager || deptsQ.isFetched),
     queryFn: async () => {
-      let q = supabase
-        .from("employee_guidance_notes")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(1000);
-      if (isManager) {
-        if (!(isAdmin || isHR))
-          q = scopeIds.length ? q.in("department_id", scopeIds) : q.eq("target_user_id", uid!);
-      } else q = q.eq("target_user_id", uid!);
+      const notesQuery = () => supabase.from("employee_guidance_notes").select("*")
+        .order("created_at", { ascending: false }).order("id");
+      const fetchNotes = async () => {
+        if (isManager && !isAdmin && !isHR && scopeIds.length) {
+          const rows = await readIdPages<Guidance>(scopeIds, (ids, from, to) =>
+            notesQuery().in("department_id", ids).range(from, to), 1000);
+          return rows.sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 1000);
+        }
+        const query = notesQuery().limit(1000);
+        const { data, error } = await (isManager && (isAdmin || isHR)
+          ? query : query.eq("target_user_id", uid!));
+        if (error) throw error;
+        return data ?? [];
+      };
       const legacy = isManager
         ? supabase
             .from("team_guidance_recipients")
@@ -409,11 +403,10 @@ function WorkCenterPage() {
             )
             .eq("user_id", uid!)
             .order("created_at", { ascending: false });
-      const [a, b] = await Promise.all([q, legacy]);
-      if (a.error) throw a.error;
+      const [notes, b] = await Promise.all([fetchNotes(), legacy]);
       if (b.error) throw b.error;
       return {
-        notes: (a.data ?? []) as Guidance[],
+        notes,
         legacy: (b.data ?? []) as unknown as LegacyRecipient[],
       };
     },
@@ -811,8 +804,8 @@ function WorkCenterPage() {
           <TabsContent value="team">
             <Section title={ui("أعضاء الفريق")}>
               <State
-                loading={empsQ.isLoading || tasksQ.isLoading || attendanceQ.isLoading}
-                error={empsQ.error ?? tasksQ.error ?? attendanceQ.error}
+                loading={deptsQ.isLoading || empsQ.isLoading || tasksQ.isLoading || attendanceQ.isLoading}
+                error={deptsQ.error ?? empsQ.error ?? tasksQ.error ?? attendanceQ.error}
                 empty={!emps.length}
               >
                 <Table>
@@ -1369,16 +1362,11 @@ function PerformanceTab({
     queryKey: ["wc-evals", monthStart, emps.map((e) => e.id)],
     enabled: isManager && emps.length > 0,
     queryFn: async () => {
-      const { data, error: e } = await supabase
-        .from("employee_monthly_evaluations")
-        .select("employee_id, score")
-        .eq("evaluation_month", monthStart)
-        .in(
-          "employee_id",
-          emps.map((x) => x.id),
-        );
-      if (e) throw e;
-      return new Map((data ?? []).map((r) => [r.employee_id, r.score]));
+      const rows = await readIdPages(emps.map((e) => e.id), (ids, from, to) =>
+        supabase.from("employee_monthly_evaluations").select("employee_id, score")
+          .eq("evaluation_month", monthStart).in("employee_id", ids)
+          .order("id").range(from, to));
+      return new Map(rows.map((row) => [row.employee_id, row.score]));
     },
   });
   const [scores, setScores] = useState<Record<string, string>>({});

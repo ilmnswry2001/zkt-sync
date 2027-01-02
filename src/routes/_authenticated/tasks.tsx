@@ -1,3 +1,5 @@
+import "@/components/operations-workspace.css";
+import "@/components/personal-workspace.css";
 import { OperationsPage, Grid, Preview } from "@/components/OperationsSheet";
 import { direction, displayLocale, ui } from "@/lib/ui-language";
 import { formatErrorMessage } from "@/lib/error-message";
@@ -516,8 +518,8 @@ function EmployeeTasksPage() {
 
   const ownerName = (t:Task)=>t.employee?.full_name || (t.created_by===user?.id ? "سجلي الشخصي" : "الاسم غير متاح");
   const renderTaskRow = (task: Task, archived = false) => (
-    <div key={task.id} className={"rounded-xl border border-s-4 bg-card p-4 space-y-3 "+(task.status==="completed"?"border-s-primary":"border-s-amber-500")}>
-      <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3">
+    <div key={task.id} className="personal-task space-y-3" data-complete={task.status === "completed"}>
+      <div className="personal-task-head">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-semibold text-base">{task.title}</h3>
@@ -596,16 +598,13 @@ function EmployeeTasksPage() {
   );
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <ClipboardCheck className="w-7 h-7 text-primary" />
-            <h1 className="text-3xl font-bold">{ui("مهامي اليومية")}</h1>
-          </div>
-          <p className="text-muted-foreground mt-1">{ui("سجل الأعمال المنجزة خلال اليوم مع متابعة وإرشفة كاملة")}</p>
+    <div dir={direction()} className="ops-workspace personal-space tasks-space">
+      <header className="ops-heading">
+        <div className="ops-title">
+          <span className="ops-emblem"><ClipboardCheck aria-hidden /></span>
+          <div><h1>{ui("مهامي اليومية")}</h1><p>{ui("سجّل أعمال اليوم وتابع الإنجاز والتوجيهات")}</p></div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="task-day">
           <Label htmlFor="task-date" className="whitespace-nowrap">{ui("تاريخ المهام")}</Label>
           <Input
             id="task-date"
@@ -615,8 +614,8 @@ function EmployeeTasksPage() {
             onChange={(e) => setSelectedDate(e.target.value)}
           />
         </div>
-      </div>
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      </header>
+      <div className="personal-stats">
         <StatCard label={ui("إجمالي المهام")} value={stats.total} icon={ListChecks} />
         <StatCard label={ui("منجزة")} value={stats.completed} icon={CheckCircle2} />
         <StatCard label={ui("قيد التنفيذ")} value={stats.inProgress} icon={Clock3} />
@@ -633,20 +632,20 @@ function EmployeeTasksPage() {
         onValueChange={(value) => setActiveTab(value as "daily" | "archive" | "guidance")}
         dir={direction()}
       >
-        <TabsList>
-          <TabsTrigger value="daily">{ui("إدخال ومتابعة المهام")}</TabsTrigger>
-          <TabsTrigger value="archive">{ui("أرشيف المهام")}</TabsTrigger>
-          <TabsTrigger value="guidance">{ui("توجيهات مدير القسم")}</TabsTrigger>
+        <TabsList className="ops-nav" aria-label={ui("مهامي اليومية")}>
+          <TabsTrigger value="daily"><ListChecks />{ui("إدخال ومتابعة المهام")}</TabsTrigger>
+          <TabsTrigger value="archive"><Archive />{ui("أرشيف المهام")}</TabsTrigger>
+          <TabsTrigger value="guidance"><Megaphone />{ui("توجيهات مدير القسم")}</TabsTrigger>
         </TabsList>
         <TabsContent value="daily" className="space-y-5">
           {(isAdmin || isHR) && (
-            <Card className="overflow-hidden rounded-2xl border-teal-200 bg-gradient-to-br from-teal-50 via-white to-emerald-50 shadow-sm dark:border-teal-900 dark:from-teal-950/40 dark:via-card dark:to-emerald-950/20">
+            <Card className="personal-form task-guidance">
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2">
                   <Megaphone className="h-5 w-5 text-teal-700 dark:text-teal-300" />{ui(" إرسال توجيه للقسم")}</CardTitle>
                 <p className="text-sm text-muted-foreground">{ui("اكتب تعليمات اليوم لتظهر لأعضاء القسم في مهامي اليومية.")}</p>
               </CardHeader>
-              <CardContent className="grid gap-4 md:grid-cols-[minmax(13rem,0.7fr)_1.5fr]">
+              <CardContent className="guidance-fields">
                 <div className="space-y-2">
                   <Label htmlFor="guidance-department">{ui("القسم")}</Label>
                   <select
@@ -701,14 +700,14 @@ function EmployeeTasksPage() {
               </CardContent>
             </Card>
           )}
-          <Card className="border-primary/20">
+          <Card className="personal-form">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Plus className="w-5 h-5 text-primary" />
                 {editingTask ? ui("تعديل مهمة") : source ? "مسودة من المراسلات" : ui("إضافة مهمة")}
               </CardTitle>
             </CardHeader>
-            <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <CardContent className="task-fields">
               <div className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">
                 {source?<><a className="font-bold text-primary underline" href={"/quick-chat?c="+source+(messageId?"#message-"+messageId:"")} target="_blank" rel="noreferrer">فتح المحادثة الأصلية</a><p>اكتب ملخصًا مناسبًا لسجل المهام. محتوى المحادثة يبقى خاصًا.</p></>:editingTask?ownerName(editingTask):"تُسجّل المهمة باسم حسابك الحالي."}</div>
               <div>
@@ -782,7 +781,7 @@ function EmployeeTasksPage() {
               </CardContent>
             </Card>
           )}
-          <section className="space-y-3">
+          <section className="personal-list space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               {activeTasksQuery.isSuccess && !!activeTasks.length && <Preview title="طباعة مهام اليوم">
                 <OperationsPage title="كشف المهام اليومية" date={selectedDate} subject="المهام المعروضة" status="متابعة التنفيذ" metrics={[["المهام",stats.total],["منجزة",stats.completed],["قيد التنفيذ",stats.inProgress],["المدة · دقيقة",stats.minutes]]} signatures={["إعداد الكشف","مسؤول المتابعة"]}>
@@ -808,7 +807,7 @@ function EmployeeTasksPage() {
         </TabsContent>
         <TabsContent value="archive" className="space-y-5">
           <Card>
-            <CardContent className="p-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+            <CardContent className="archive-fields">
               <div>
                 <Label>{ui("من تاريخ")}</Label>
                 <Input
@@ -924,9 +923,9 @@ function StatCard({
 }) {
   return (
     <Card>
-      <CardContent className="p-4 flex items-center gap-3">
-        <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
-          <Icon className="w-5 h-5 text-primary" />
+      <CardContent className="personal-stat">
+        <div className="personal-stat-icon">
+          <Icon aria-hidden />
         </div>
         <div>
           <p className="text-xs text-muted-foreground">{ui(label)}</p>
