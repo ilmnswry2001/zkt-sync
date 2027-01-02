@@ -1,0 +1,360 @@
+.ops-workspace {
+  --ops-tint: color-mix(in srgb, var(--primary) 10%, var(--card));
+  --ops-shadow: 0 2px 5px #10263406;
+  container: ops / inline-size;
+  min-width: 0;
+}
+.ops-workspace,
+.ops-views {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.ops-workspace [role="tabpanel"],
+.ops-workspace [data-slot="card"] {
+  min-width: 0;
+}
+.ops-heading,
+.ops-nav[role="tablist"],
+.ops-workspace [data-slot="card"] {
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--card);
+  box-shadow: var(--ops-shadow);
+}
+.ops-heading,
+.ops-title,
+.ops-actions,
+.ops-caption,
+.ops-month-switch,
+.ops-downloads {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.ops-heading {
+  padding: 1.15rem;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.ops-title {
+  min-width: 0;
+}
+.ops-title h1 {
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: var(--foreground);
+}
+.ops-title p {
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+.ops-emblem,
+.ops-pill {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  background: var(--ops-tint);
+  color: var(--primary);
+  font-weight: 700;
+}
+.ops-emblem {
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 1rem;
+}
+.ops-pill {
+  font-size: 0.8rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 2rem;
+  font-variant-numeric: tabular-nums;
+}
+.ops-actions,
+.ops-downloads {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.ops-actions > * {
+  max-width: 100%;
+}
+.ops-month-switch {
+  gap: 0;
+  padding: 0.2rem;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 0.8rem;
+}
+.ops-month-switch input {
+  min-width: 0;
+  color: var(--foreground);
+}
+.ops-month-switch input:focus-visible {
+  outline: 2px solid var(--ring);
+}
+.ops-workspace input[type="month"] {
+  color-scheme: light;
+}
+.dark .ops-workspace input[type="month"] {
+  color-scheme: dark;
+}
+.ops-nav[role="tablist"] {
+  display: grid;
+  width: 100%;
+  height: auto;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 0.4rem;
+  gap: 0.35rem;
+}
+.ops-nav [role="tab"] {
+  display: flex;
+  gap: 0.45rem;
+  min-height: 2.75rem;
+  white-space: normal;
+  padding: 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 0.7rem;
+  color: var(--muted-foreground);
+  font-weight: 600;
+  line-height: 1.5;
+  box-shadow: none;
+}
+.ops-nav [role="tab"] svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex-shrink: 0;
+  color: inherit;
+}
+.ops-nav [role="tab"]:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.ops-nav [role="tab"][data-state="active"] {
+  color: var(--primary);
+  background: var(--ops-tint);
+  border-color: color-mix(in srgb, var(--primary) 24%, transparent);
+}
+.ops-numbers,
+.ops-fields,
+.ops-record-fields {
+  display: grid;
+  gap: 0.85rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.ops-fields {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.ops-fields > *,
+.ops-record-fields > * {
+  min-width: 0;
+}
+.ops-devices .ops-nav,
+.ops-connections {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ops-workspace .erp-metric-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  gap: 0.2rem 0.6rem;
+  padding: 1rem;
+}
+.ops-workspace .erp-metric-heading {
+  display: contents;
+}
+.ops-workspace .erp-metric-label {
+  font-weight: 600;
+}
+.ops-workspace .erp-metric-icon {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  width: 2.7rem;
+  height: 2.7rem;
+  border-radius: 0.9rem;
+}
+.ops-workspace .erp-metric-value {
+  font-size: clamp(1.25rem, 2.1cqi, 1.8rem);
+  letter-spacing: 0;
+}
+.ops-workspace .erp-metric-detail {
+  grid-column: 1/-1;
+  overflow-wrap: anywhere;
+}
+.ops-workspace .erp-metric-rule {
+  display: none;
+}
+.ops-workspace .erp-metric-content > [aria-label] {
+  max-width: 100%;
+}
+.ops-connections .erp-metric-icon {
+  grid-row: 1 / span 3;
+}
+.ops-caption {
+  font-weight: 700;
+  font-size: 1.05rem;
+  line-height: 1.55;
+  gap: 0.55rem;
+}
+.ops-caption svg {
+  color: var(--primary);
+  width: 1.2rem;
+  height: 1.2rem;
+  flex-shrink: 0;
+}
+.ops-downloads button,
+.ops-records > div:first-child button {
+  min-height: 2.4rem;
+  height: auto;
+  padding: 0.6rem 0.85rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--border);
+  background: var(--background);
+  text-decoration: none;
+  font-size: 0.85rem;
+  white-space: normal;
+}
+.ops-downloads button:hover,
+.ops-records > div:first-child button:hover {
+  background: var(--ops-tint);
+  color: var(--primary);
+}
+.ops-records > div:first-child > div:first-child {
+  flex: 1 1 17rem;
+}
+.ops-filters,
+.ops-record-fields {
+  background: color-mix(in srgb, var(--muted) 42%, var(--card));
+  padding: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+.ops-record-fields {
+  border: 1px solid var(--border);
+  border-radius: 0.85rem;
+}
+:is(.ops-filters, .ops-record-fields) :is(input:not([type="checkbox"]), [role="combobox"]) {
+  background: var(--card);
+  min-height: 2.5rem;
+  border-radius: 0.7rem;
+}
+.ops-devices table th,
+.ops-monthly table:not(.ops-calendar) thead th {
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-weight: 600;
+}
+.ops-devices table th {
+  white-space: nowrap;
+  height: 2.8rem;
+}
+.ops-devices :is(td, th) {
+  padding-inline: 0.8rem;
+}
+.ops-devices td {
+  padding-block: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+.ops-devices tbody tr:hover,
+.ops-calendar tbody tr:hover {
+  background: var(--ops-tint);
+}
+.ops-devices .ops-state {
+  --state-color: var(--muted-foreground);
+  color: var(--state-color);
+  background: color-mix(in srgb, var(--state-color) 10%, var(--card));
+  gap: 0.4rem;
+  border: 0;
+  padding: 0.3rem 0.65rem;
+  white-space: nowrap;
+}
+.ops-state::before {
+  content: "";
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+.ops-state[data-kind="active"] {
+  --state-color: var(--primary);
+}
+.ops-state:is([data-kind="offline"], [data-kind="maintenance"]) {
+  --state-color: #965800;
+}
+.dark .ops-state:is([data-kind="offline"], [data-kind="maintenance"]) {
+  --state-color: #ffce80;
+}
+.ops-calendar {
+  font-variant-numeric: tabular-nums;
+}
+.ops-calendar tbody tr:hover > th:first-child {
+  background: var(--ops-tint);
+}
+@container ops (min-width: 72rem) {
+  .ops-fields {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+@container ops (max-width: 58rem) {
+  .ops-nav[role="tablist"],
+  .ops-numbers,
+  .ops-record-fields,
+  .ops-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ops-heading {
+    align-items: flex-start;
+  }
+}
+@container ops (max-width: 39rem) {
+  .ops-heading {
+    padding: 1rem;
+  }
+  .ops-actions {
+    width: 100%;
+  }
+  .ops-actions > * {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .ops-title h1 {
+    font-size: 1.25rem;
+  }
+  .ops-numbers {
+    gap: 0.6rem;
+  }
+  .ops-workspace .erp-metric-content {
+    display: flex;
+    gap: 0.35rem;
+    padding: 0.8rem;
+  }
+  .ops-workspace .erp-metric-icon {
+    order: -1;
+    align-self: flex-start;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 0.6rem;
+  }
+  .ops-fields,
+  .ops-record-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ops-nav [role="tab"] {
+    font-size: 0.8rem;
+    flex-direction: column;
+  }
+  .ops-downloads button {
+    width: 100%;
+    justify-content: center;
+  }
+  .ops-devices [data-slot="card"]:not(.erp-metric) > div {
+    padding-inline: 0.85rem;
+  }
+  .ops-calendar :is(th, td).sticky:first-child {
+    min-width: 8rem;
+    max-width: 8rem;
+  }
+  .ops-calendar :is(th, td).sticky:first-child .truncate {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

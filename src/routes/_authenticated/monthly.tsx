@@ -1,3 +1,4 @@
+import "@/components/operations-workspace.css";
 import { PersonalPunchReport } from "@/components/PersonalPunchReport";
 import { direction, displayLocale, ui } from "@/lib/ui-language";
 import { useDirectorySearch } from "@/hooks/use-directory-search";
@@ -572,28 +573,27 @@ function MonthlyPage() {
   const dir = direction();
 
   return (
-    <div dir={dir} className="min-w-0 space-y-5">
-      {/* Executive Header Banner */}
-      <header className="operations-banner flex flex-col gap-4 rounded-2xl bg-slate-900 p-5 text-white sm:p-6 lg:flex-row lg:items-center lg:justify-between">
+    <div dir={dir} className="ops-workspace ops-monthly">
+      <header className="ops-heading">
+        <div className="ops-title"><span className="ops-emblem"><CalendarDays /></span>
         <div className="min-w-0 space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-2.5 py-0.5 font-semibold text-primary dark:bg-emerald-500/15 dark:text-emerald-300">
-              <CalendarDays className="h-3.5 w-3.5" />
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="ops-pill">
               {formatMonthHeading(month)}
             </span>
-            <span className="operations-date text-slate-300">{month}</span>
+              <bdi dir="ltr" className="tabular-nums text-muted-foreground">{month}</bdi>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+            <h1>
             {ui("كشف الحضور الشهري")}
           </h1>
-          <p className="operations-date text-sm text-slate-300">
-            {ui("متابعة حضور الموظفين، المركبات، والآليات يوماً بيوم · اضغط على أي يوم للتفاصيل أو الاعتماد")}
+            <p>
+              {ui("اختر يومًا لعرض تفاصيل الحضور أو الاعتماد")}
           </p>
-        </div>
+          </div></div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="ops-actions">
           <PersonalPunchReport month={month} employeeId={employeeId}/>
-          <div className="flex items-center rounded-xl border border-border/70 bg-background/90 p-1 text-foreground shadow-xs">
+          <div className="ops-month-switch">
             <Button
               type="button"
               variant="ghost"
@@ -642,7 +642,7 @@ function MonthlyPage() {
             </Button>
           </div>
           <Button
-            variant="secondary"
+            variant="default"
             size="sm"
             disabled={isFetching}
             onClick={() => qc.invalidateQueries({ queryKey: ["monthly"] })}
@@ -654,32 +654,32 @@ function MonthlyPage() {
         </div>
       </header>
 
-      <Tabs defaultValue="attendance" dir={dir} className="space-y-5">
-        <TabsList className="grid h-auto w-full grid-cols-2 gap-1.5 rounded-2xl border border-border/80 bg-muted/60 p-1.5 sm:grid-cols-4">
+      <Tabs defaultValue="attendance" dir={dir} className="ops-views">
+        <TabsList className="ops-nav" aria-label={ui("التقرير الشهري")}>
           <TabsTrigger
             value="attendance"
-            className="min-h-10 gap-2 rounded-xl text-xs font-semibold data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm sm:text-sm"
+            className="gap-2"
           >
             <CalendarDays className="h-4 w-4 text-primary" />
             <span>{ui("كشف حضور الموظفين")}</span>
           </TabsTrigger>
           <TabsTrigger
             value="vehicles"
-            className="min-h-10 gap-2 rounded-xl text-xs font-semibold data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm sm:text-sm"
+            className="gap-2"
           >
             <Truck className="h-4 w-4 text-primary" />
             <span>{ui("التقرير الشهري للمركبات")}</span>
           </TabsTrigger>
           <TabsTrigger
             value="machinery"
-            className="min-h-10 gap-2 rounded-xl text-xs font-semibold data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm sm:text-sm"
+            className="gap-2"
           >
             <Cog className="h-4 w-4 text-primary" />
             <span>{ui("حضور الآليات")}</span>
           </TabsTrigger>
           <TabsTrigger
             value="history"
-            className="min-h-10 gap-2 rounded-xl text-xs font-semibold data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm sm:text-sm"
+            className="gap-2"
           >
             <History className="h-4 w-4 text-primary" />
             <span>{ui("سجل التغييرات")}</span>
@@ -694,7 +694,7 @@ function MonthlyPage() {
           {/* Employee Attendance KPIs */}
           <section
             aria-label={ui("ملخص الكشف الشهري")}
-            className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4"
+            className="ops-numbers"
           >
             <MetricCard
               title={ui("نطاق الكشف الحالي")}
@@ -759,8 +759,8 @@ function MonthlyPage() {
 
           <Card className="min-w-0 overflow-hidden">
             {/* Refined Filter Bar */}
-            <div className="space-y-4 border-b bg-muted/15 p-4 sm:p-5">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+            <div className="ops-filters space-y-4">
+              <div className="ops-fields">
                 <div className="space-y-1.5">
                   <Label htmlFor="report-month" className="text-xs font-semibold">
                     {ui("الشهر")}
@@ -1130,7 +1130,7 @@ function MonthlyPage() {
                   role="region"
                   aria-label={ui("جدول الحضور الشهري، قابل للتمرير أفقيًا وعموديًا")}
                 >
-                  <table className="w-full border-separate border-spacing-0 text-right text-xs">
+                  <table className="ops-calendar w-full border-separate border-spacing-0 text-right text-xs">
                     <caption className="sr-only">
                       {ui("كشف الحضور لشهر ")}
                       {month}
@@ -1190,7 +1190,7 @@ function MonthlyPage() {
                           >
                             <button
                               type="button"
-                              className="block w-full text-right transition-colors hover:text-primary focus-visible:outline-primary"
+                              className="block w-full text-start transition-colors hover:text-primary focus-visible:outline-primary"
                               onClick={() =>
                                 setSelection({
                                   employeeId: row.employee.id,
@@ -1199,7 +1199,7 @@ function MonthlyPage() {
                               }
                             >
                               <span
-                                className="block truncate font-semibold"
+                                className="block truncate text-sm font-semibold"
                                 title={row.employee.full_name}
                               >
                                 {row.employee.full_name}
@@ -1300,7 +1300,7 @@ function MonthlyPage() {
 
         {/* Vehicles Tab */}
         <TabsContent value="vehicles" className="mt-0 space-y-5">
-          <section className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+          <section className="ops-numbers">
             <MetricCard
               title={ui("إجمالي المركبات")}
               tone="info"
@@ -1601,7 +1601,7 @@ function MonthlyPage() {
 
         {/* Machinery Tab */}
         <TabsContent value="machinery" className="mt-0 space-y-5">
-          <section className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+          <section className="ops-numbers">
             <MetricCard
               title={ui("إجمالي الآليات")}
               tone="info"

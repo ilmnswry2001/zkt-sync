@@ -1,3 +1,4 @@
+import "@/components/operations-workspace.css";
 import { VerificationRegister, type Movement, movementTime, statusLabel } from "@/components/VerificationRegister";
 import { direction, displayLocale, ui } from "@/lib/ui-language";
 import { formatErrorMessage } from "@/lib/error-message";
@@ -17,7 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { MetricCard } from "@/components/MetricCard";
 import { AssignDevicePinDialog } from "@/components/AssignDevicePinDialog";
-import { Trash2, Plus, Pencil, KeyRound, Copy, Download, RefreshCw, Ban, Smartphone } from "lucide-react";
+import { Trash2, Plus, Pencil, KeyRound, Copy, Download, RefreshCw, Ban, Smartphone, Fingerprint, Wifi, WifiOff, ScanLine, History, Server } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import agentScript from "../../../scripts/agent.py?raw";
@@ -225,25 +226,16 @@ function DevicesPage() {
   };
 
   return (
-    <Tabs defaultValue="devices" dir={direction()} className="space-y-5">
+    <Tabs defaultValue="devices" dir={direction()} className="ops-workspace ops-devices">
+      <header className="ops-heading">
+        <div className="ops-title"><span className="ops-emblem"><Fingerprint /></span><div>
+          <h1>{ui("الأجهزة")}</h1>
+          <p>{ui("إدارة أجهزة البصمة ZKTeco")}</p>
+        </div></div>
+        <div className="ops-actions">
       {(isHR || roles.some((role) => role === "supervisor" || role === "site_admin")) && (
         <Button asChild variant="outline"><Link to="/mobile-sync"><Smartphone className="size-4" />{ui(" سحب البصمة بالهاتف")}</Link></Button>
       )}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <MetricCard title={ui("الأجهزة المتصلة")} value={devicesError ? "—" : onlineCount} loading={devicesLoading} tone="success" detail={ui("آخر مزامنة خلال 15 دقيقة")} />
-        <MetricCard title={ui("الأجهزة غير المتصلة")} value={devicesError ? "—" : devices.length - onlineCount} loading={devicesLoading} tone="warning" detail={ui("تشمل الأجهزة التي لم تزامن بعد")} />
-      </div>
-      <TabsList className="h-auto flex-wrap bg-transparent p-0">
-        <TabsTrigger value="devices" className="min-h-10 rounded-xl border bg-card">{ui("الأجهزة والمزامنة")}</TabsTrigger>
-        <TabsTrigger value="verification" className="min-h-10 rounded-xl border bg-card">{ui("سجلات التحقق")}</TabsTrigger>
-      </TabsList>
-      <TabsContent value="devices" className="mt-0">
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-3xl font-bold">{ui("الأجهزة")}</h1>
-          <p className="text-muted-foreground mt-1">{ui("إدارة أجهزة البصمة ZKTeco")}</p>
-        </div>
         <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) setEditing(null); }}>
           <DialogTrigger asChild><Button onClick={() => setEditing(null)}><Plus className="w-4 h-4 ml-2" />{ui(" إضافة جهاز")}</Button></DialogTrigger>
           <DialogContent dir={direction()}>
@@ -270,15 +262,24 @@ function DevicesPage() {
             </form>
           </DialogContent>
         </Dialog>
+        </div></header>
+      <div className="ops-numbers ops-connections">
+        <MetricCard icon={Wifi} title={ui("الأجهزة المتصلة")} value={devicesError ? "—" : onlineCount} loading={devicesLoading} tone="success" detail={ui("آخر مزامنة خلال 15 دقيقة")} />
+        <MetricCard icon={WifiOff} title={ui("الأجهزة غير المتصلة")} value={devicesError ? "—" : devices.length - onlineCount} loading={devicesLoading} tone="warning" detail={ui("تشمل الأجهزة التي لم تزامن بعد")} />
       </div>
-
-      <Card className="border-primary/20 bg-primary/5">
+      <TabsList className="ops-nav" aria-label={ui("الأجهزة")}>
+        <TabsTrigger value="devices"><Server />{ui("الأجهزة والمزامنة")}</TabsTrigger>
+        <TabsTrigger value="verification"><ScanLine />{ui("سجلات التحقق")}</TabsTrigger>
+      </TabsList>
+      <TabsContent value="devices" className="mt-0">
+    <div className="space-y-4">
+      <Card className="ops-sync">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2"><RefreshCw className="h-5 w-5" />{ui(" المزامنة السحابية التلقائية")}</CardTitle>
+          <CardTitle className="ops-caption"><RefreshCw className="h-5 w-5" />{ui(" المزامنة السحابية التلقائية")}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
           <p>{ui("ضع ملفات الوكيل والإعدادات في مجلد ثابت على حاسوب متصل بشبكة جهاز البصمة والإنترنت، ثم شغّل مثبت الخلفية مرة واحدة. بعد تشغيل الوكيل، استخدم «سحب الآن» بجانب الجهاز لطلب قراءة السجلات دون أوامر يدوية.")}</p>
-          <div className="flex flex-wrap gap-x-5 gap-y-2">
+          <div className="ops-downloads">
             {isAdmin && <Button type="button" variant="outline" disabled={downloadAllAgents.isPending || createKey.isPending || !devices.some((device) => device.status === "active" && device.serial_number && device.ip_address)} onClick={() => {
               if (confirm(ui("سيتم تدوير مفاتيح ربط الأجهزة النشطة المكتملة، وستتوقف ملفات الوكلاء القديمة عن العمل. سيحتوي الملف المنزّل على المفاتيح الجديدة؛ احتفظ به سرياً. متابعة؟"))) downloadAllAgents.mutate();
             }}>
@@ -297,7 +298,7 @@ function DevicesPage() {
             <div className="space-y-2 rounded-lg border bg-background p-3">
               <p className="font-semibold">{ui("مفتاح جديد للجهاز ")}{createdKey.serial}{ui(" — يظهر مرة واحدة فقط:")}</p>
               <div className="flex flex-wrap gap-2">
-                <Input readOnly value={createdKey.key} className="min-w-[18rem] flex-1 font-mono" aria-label={ui("مفتاح مزامنة الجهاز")} />
+                <Input readOnly value={createdKey.key} className="min-w-0 w-full sm:min-w-64 flex-1 font-mono" aria-label={ui("مفتاح مزامنة الجهاز")} />
                 <Button type="button" variant="outline" onClick={copySyncKey}><Copy className="ml-2 h-4 w-4" />{ui(" نسخ المفتاح")}</Button>
                 {devices.find((device) => device.id === createdKey.deviceId) && (
                   <Button type="button" variant="outline" onClick={() => downloadAgentConfig(devices.find((device) => device.id === createdKey.deviceId)!)}><Download className="ml-2 h-4 w-4" />{ui(" تنزيل الإعدادات")}</Button>
@@ -308,8 +309,8 @@ function DevicesPage() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader><CardTitle>{ui("قائمة الأجهزة (")}{devices.length})</CardTitle></CardHeader>
+      <Card className="ops-list">
+        <CardHeader><CardTitle className="ops-caption"><Server />{ui("قائمة الأجهزة")}{!devicesLoading && !devicesError && <span className="ops-pill">{devices.length}</span>}</CardTitle></CardHeader>
         <CardContent>
           <Table>
             <TableHeader>
@@ -337,7 +338,7 @@ function DevicesPage() {
                       const runningExpired = command?.status === "running" && command.started_at && Date.now() - Date.parse(command.started_at) > 15 * 60_000;
                       const active = (command?.status === "pending" && !pendingExpired) || (command?.status === "running" && !runningExpired);
                       return <div className="flex min-w-40 flex-col items-start gap-1">
-                        <span>{d.name}</span>
+                      <span className="font-semibold text-foreground">{d.name}</span>
                         {isAdmin && <Button size="sm" variant="outline" disabled={!sync?.has_active_key || !d.serial_number || active || syncNow.isPending} onClick={() => syncNow.mutate(d.id)}>
                           <RefreshCw className={`ml-2 h-4 w-4 ${active ? "animate-spin" : ""}`} /> {active ? ui("الوكيل ينفذ الطلب") : ui("سحب الآن")}
                         </Button>}
@@ -348,10 +349,10 @@ function DevicesPage() {
                     })()}
                   </TableCell>
                   <TableCell className="font-mono text-sm">{d.serial_number ?? "-"}</TableCell>
-                  <TableCell>{d.ip_address ?? "-"}</TableCell>
+                  <TableCell><bdi dir="ltr">{d.ip_address ?? "-"}</bdi></TableCell>
                   <TableCell>{d.location ?? "-"}</TableCell>
                   <TableCell>
-                    <Badge variant={d.status === "active" ? "default" : "secondary"}>
+                    <Badge className="ops-state" data-kind={d.status} variant={d.status === "active" ? "default" : "secondary"}>
                       {d.status === "active" ? ui("نشط") : d.status === "maintenance" ? ui("صيانة") : ui("معطل")}
                     </Badge>
                   </TableCell>
@@ -359,7 +360,7 @@ function DevicesPage() {
                   {(() => {
                     const sync = syncByDevice.get(d.id);
                     const connected = isConnected(d);
-                    return <TableCell><Badge variant={connected ? "default" : "destructive"}>{connected ? ui("متصل") : !sync ? ui("غير متصل") : sync.has_active_key ? ui("متوقف") : ui("غير مربوط")}</Badge>{lastContact(d) > 0 && <div className="mt-1 text-xs text-muted-foreground">{new Date(lastContact(d)).toLocaleString(displayLocale())}</div>}</TableCell>;
+                    return <TableCell><Badge className="ops-state" data-kind={connected ? "active" : "offline"} variant={connected ? "default" : "destructive"}>{connected ? ui("متصل") : !sync ? ui("غير متصل") : sync.has_active_key ? ui("متوقف") : ui("غير مربوط")}</Badge>{lastContact(d) > 0 && <div className="mt-1 text-xs text-muted-foreground">{new Date(lastContact(d)).toLocaleString(displayLocale())}</div>}</TableCell>;
                   })()}
                   <TableCell>{(syncByDevice.get(d.id)?.auto_synced_logs_total ?? 0).toLocaleString(displayLocale())}</TableCell>
                   <TableCell>
@@ -380,13 +381,13 @@ function DevicesPage() {
                   </TableCell>
                 </TableRow>
               ))}
-              {!devices.length && <TableRow><TableCell colSpan={10} className="text-center text-muted-foreground py-8">{ui("لا توجد أجهزة بعد")}</TableCell></TableRow>}
+              {(devicesLoading || devicesError || !devices.length) && <TableRow><TableCell colSpan={10} className="text-center text-muted-foreground py-8"><span role={devicesError ? "alert" : "status"}>{devicesError ? ui("تعذر تحميل الأجهزة") : devicesLoading ? ui("جارٍ تحميل الأجهزة…") : ui("لا توجد أجهزة بعد")}</span></TableCell></TableRow>}
             </TableBody>
           </Table>
         </CardContent>
       </Card>
       <Card>
-        <CardHeader><CardTitle>{ui("آخر دفعات المزامنة")}</CardTitle></CardHeader>
+        <CardHeader><CardTitle className="ops-caption"><History />{ui("آخر دفعات المزامنة")}</CardTitle></CardHeader>
         <CardContent><Table><TableHeader><TableRow><TableHead>{ui("الجهاز")}</TableHead><TableHead>{ui("الوقت")}</TableHead><TableHead>{ui("الواردة")}</TableHead><TableHead>{ui("أُدرجت")}</TableHead><TableHead>{ui("مكررة")}</TableHead><TableHead>{ui("غير مطابقة")}</TableHead><TableHead>{ui("أخطاء")}</TableHead></TableRow></TableHeader>
           <TableBody>{(syncStatuses as SyncStatus[]).flatMap((sync) => sync.batches.map((batch) => <TableRow key={batch.id}><TableCell>{devices.find((device) => device.id === sync.device_id)?.name ?? "—"}</TableCell><TableCell>{new Date(batch.received_at).toLocaleString(displayLocale())}</TableCell><TableCell>{batch.record_count}</TableCell><TableCell>{batch.inserted_count}</TableCell><TableCell>{batch.duplicate_count}</TableCell><TableCell>{batch.unmatched_count}</TableCell><TableCell>
             <span>{batch.error_count}</span>
@@ -576,9 +577,9 @@ function DeviceSyncRecords({ devices, canView, canDelete }: { devices: Device[];
     onError: (error: Error) => toast.error(ui(formatErrorMessage(error, "تعذر تصدير الحركات"))),
   });
 
-  return <Card>
+  return <Card className="ops-records">
     <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4">
-      <div className="space-y-1"><CardTitle>{ui("سجلات التحقق من حركات الأجهزة والملفات")}</CardTitle></div>
+      <div className="space-y-1"><CardTitle className="ops-caption"><ScanLine />{ui("سجلات التحقق من حركات الأجهزة والملفات")}</CardTitle></div>
       {canView && <Button variant="outline" disabled={exportMovements.isPending} onClick={() => exportMovements.mutate()}>
         <Download className="ml-2 h-4 w-4" />{exportMovements.isPending ? ui("جارٍ تصدير الحركات…") : ui("تصدير جميع الحركات إلى Excel")}
       </Button>}
@@ -590,7 +591,7 @@ function DeviceSyncRecords({ devices, canView, canDelete }: { devices: Device[];
     </CardHeader>
     <CardContent className="space-y-4">
       {!canView ? <p className="text-sm text-muted-foreground">{ui("هذا السجل متاح لمدير النظام والموارد البشرية فقط.")}</p> : <>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="ops-record-fields">
           <Input placeholder={ui("رقم الجهاز أو الرقم الوظيفي")} value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} />
           <Input aria-label={ui("معرف الحركة في الجهاز")} placeholder={ui("معرف الحركة بالجهاز")} inputMode="numeric" value={externalId} onChange={(event) => { setExternalId(event.target.value.replace(/\D/g, "")); setPage(0); }} />
           <Select value={deviceId} onValueChange={(value) => { setDeviceId(value); setPage(0); }}>
