@@ -1,0 +1,379 @@
+.team-space {
+  --team-soft: color-mix(in srgb, var(--muted) 55%, var(--card));
+  --team-blue: #235aab;
+  --team-violet: #7042a5;
+  --team-amber: #925500;
+  color-scheme: light;
+}
+.dark .team-space {
+  --team-blue: #99c6ff;
+  --team-violet: #d6afff;
+  --team-amber: #ffd280;
+  color-scheme: dark;
+}
+.team-panel > div:first-child {
+  border-bottom: 1px solid var(--border);
+  padding: 1rem 1.25rem;
+}
+.team-panel > div:nth-child(2) {
+  padding: 1.25rem;
+}
+.team-space .team-bar,
+.shift-submit,
+.shift-range,
+.shift-meta,
+.shift-actions,
+.dispatch-summary,
+.dispatch-summary [role="status"],
+.dispatch-actions,
+.dispatch-breakdown,
+.dispatch-categories {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+.team-space .team-bar,
+.shift-submit {
+  flex-direction: row;
+  justify-content: space-between;
+  margin: 0;
+}
+.team-space .team-bar > * {
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+}
+.team-panel :is(input, select, textarea) {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  border-radius: 0.75rem;
+  background: var(--background);
+  color: var(--foreground);
+  min-height: 2.5rem;
+  font-size: 0.875rem;
+}
+.team-panel :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.team-space button {
+  max-width: 100%;
+  white-space: normal;
+  height: auto;
+  min-height: 2.35rem;
+  overflow-wrap: anywhere;
+}
+.team-space button[role="checkbox"] {
+  min-height: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+.team-space .team-empty {
+  text-align: center;
+  border: 1px dashed var(--border);
+  border-radius: 0.9rem;
+  font-size: 0.9rem;
+  color: var(--muted-foreground);
+  padding: 2rem 1rem;
+  background: var(--team-soft);
+}
+.dispatch-setup,
+.dispatch-lists,
+.dispatch-fields,
+.shift-scope,
+.shift-times {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.dispatch-setup {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.dispatch-fields > * {
+  min-width: 0;
+}
+.dispatch-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  padding: 0.25rem;
+  background: var(--team-soft);
+  border-radius: 0.8rem;
+}
+.dispatch-options button {
+  flex: 1 1 auto;
+  background: transparent;
+  color: var(--muted-foreground);
+  border: 1px solid transparent;
+  box-shadow: none;
+  min-height: 2rem;
+  padding: 0.25rem 0.6rem;
+}
+.dispatch-options button:hover,
+.dispatch-options button.bg-secondary {
+  color: var(--primary);
+  background: var(--card);
+  border-color: var(--border);
+}
+.dispatch-notes {
+  grid-column: 1/-1;
+}
+.dispatch-notes textarea {
+  min-height: 4.25rem;
+}
+.dispatch-summary {
+  padding: 0.9rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--card);
+  gap: 1rem;
+}
+.dispatch-summary [role="status"] {
+  font-weight: 600;
+}
+.dispatch-summary svg {
+  width: 1.25rem;
+  color: var(--primary);
+}
+.dispatch-summary strong {
+  font-variant-numeric: tabular-nums;
+  color: var(--primary);
+  font-size: 1.4rem;
+}
+.dispatch-breakdown {
+  gap: 0.5rem;
+}
+.dispatch-breakdown span,
+.night-tag,
+.shift-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.825rem;
+  border-radius: 2rem;
+  padding: 0.3rem 0.65rem;
+  overflow-wrap: anywhere;
+}
+.dispatch-breakdown span,
+.night-tag {
+  color: var(--chip, var(--team-violet));
+  background: color-mix(in srgb, currentColor 10%, var(--card));
+}
+.dispatch-breakdown span:nth-child(3n + 1) {
+  --chip: var(--team-blue);
+}
+.dispatch-breakdown span:nth-child(3n) {
+  --chip: var(--team-amber);
+}
+.dispatch-lists .team-bar {
+  min-height: 4.5rem;
+}
+.dispatch-categories button {
+  border-radius: 2rem;
+}
+.dispatch-categories button[aria-pressed="true"] {
+  background: var(--ops-tint);
+  color: var(--primary);
+  border: 1px solid var(--primary);
+}
+.dispatch-categories select {
+  flex: 1 1 10rem;
+}
+.dispatch-roster,
+.dispatch-selected {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.dispatch-roster {
+  display: grid;
+  gap: 0.35rem;
+}
+.dispatch-roster label {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.65rem 0.8rem;
+  cursor: pointer;
+  border-radius: 0.8rem;
+  border: 1px solid transparent;
+}
+.dispatch-roster label:hover {
+  background: var(--team-soft);
+}
+.dispatch-roster label[data-selected="true"] {
+  background: var(--ops-tint);
+  border-color: color-mix(in srgb, var(--primary) 28%, transparent);
+}
+.dispatch-roster label:focus-within {
+  border-color: var(--ring);
+}
+.dispatch-selected h2 {
+  background: var(--team-soft);
+  border-radius: 0.5rem 0.5rem 0 0;
+  color: var(--primary);
+  overflow-wrap: anywhere;
+}
+.dispatch-selected li:hover {
+  background: var(--team-soft);
+}
+.dispatch-actions {
+  border-top: 1px solid var(--border);
+  padding-top: 1rem;
+}
+.dispatch-actions button {
+  flex: 1 1 auto;
+}
+.dispatch-actions [role="status"] {
+  background: color-mix(in srgb, var(--team-amber) 9%, var(--card));
+  color: var(--team-amber);
+}
+.team-panel button[aria-pressed="true"]:has(strong) {
+  background: var(--ops-tint);
+  border-color: var(--primary);
+}
+.shift-fields {
+  display: grid;
+  gap: 1rem;
+}
+.shift-fields label {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.6rem;
+  min-width: 0;
+  line-height: 1.5;
+}
+.shift-fields select {
+  margin: 0;
+}
+.shift-scope {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+}
+.shift-times {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.shift-submit {
+  border-top: 1px solid var(--border);
+  padding-top: 1rem;
+}
+.shift-range {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.shift-range > svg {
+  width: 1.2rem;
+  color: var(--primary);
+}
+.shift-meta {
+  margin-block-start: 0.65rem;
+  gap: 0.4rem;
+}
+.shift-meta span {
+  background: var(--team-soft);
+  color: var(--muted-foreground);
+}
+.shift-meta span:first-child {
+  color: var(--team-blue);
+  background: color-mix(in srgb, var(--team-blue) 10%, var(--card));
+}
+.shift-meta svg,
+.night-tag svg,
+.shift-days svg {
+  width: 0.95rem;
+  height: 0.95rem;
+  flex-shrink: 0;
+}
+.shift-group {
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.95rem;
+  background: var(--card);
+}
+.shift-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.45rem;
+  margin-top: 1rem;
+}
+.shift-days li {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.65rem 0.25rem;
+  font-size: 0.85rem;
+  border-radius: 0.65rem;
+  background: var(--team-soft);
+  color: var(--muted-foreground);
+}
+.shift-days [data-scheduled="true"] {
+  background: var(--ops-tint);
+  color: var(--primary);
+  font-weight: 600;
+}
+.shift-space .shift-remove {
+  color: var(--destructive);
+  background: var(--card);
+  border-color: color-mix(in srgb, var(--destructive) 28%, var(--border));
+}
+.shift-space .shift-remove:hover {
+  background: color-mix(in srgb, var(--destructive) 9%, var(--card));
+}
+@container ops (max-width:60rem) {
+  .dispatch-lists {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shift-times {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .shift-days li {
+    flex-direction: column;
+  }
+}
+@container ops (max-width:43rem) {
+  .dispatch-fields,
+  .shift-scope {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .team-panel > div:first-child,
+  .team-panel > div:nth-child(2),
+  .dispatch-summary {
+    padding: 0.9rem;
+  }
+  .shift-days {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .shift-group {
+    padding: 0.8rem;
+  }
+  .shift-actions {
+    width: 100%;
+  }
+  .shift-actions button,
+  .shift-submit button,
+  .dispatch-actions button {
+    flex: 1 1 auto;
+  }
+}
+@container ops (max-width:28rem) {
+  .team-space .ops-heading > button,
+  .dispatch-actions button,
+  .shift-submit button {
+    width: 100%;
+  }
+  .shift-times {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shift-days {
+    gap: 0.3rem;
+  }
+  .shift-days li {
+    font-size: 0.75rem;
+  }
+  .shift-group details ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

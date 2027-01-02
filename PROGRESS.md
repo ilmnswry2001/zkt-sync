@@ -520,3 +520,7 @@ Electronic forms register, filters, status timeline and three print layouts insp
 ### Phase 5 - daily reports and workshop inventory
 - Refreshed /attendance navigation, site report fields, publication status filters, shutdown summary, workshop controls, responsive roster and report totals. Reused draft count near selection and separated pending/error states. No print, persistence, access or database changes.
 - 26/26 targeted workshop, shutdown and inventory tests passed. TypeScript and scoped ESLint clean after correcting the board wrapper. Isolated Chrome with mock data at 360/768/1280 in both themes: navigation, mark/unmark and count, roster and shutdown header without horizontal overflow. Full authenticated workflow, real saves, printing and production build not tested.
+
+### Phase 6 - staff dispatch and weekly schedules
+- Restyled /staff-dispatch and /shift-schedules with shared responsive light/dark panels, compact selection summary, highlighted roster selection, overnight preview and per-group weekday indicators. Existing access, save, deletion and printing logic retained.
+- 28/28 account-page, planning-staff, day-roster and monthly tests passed. TypeScript and scoped ESLint passed. Isolated Chrome fixture using route JSX with synthetic data and stubbed services at 360/768/1280 in both themes verified selection counts, details toggle and overnight preview with no measured horizontal overflow. No live sign-in, writes, printing or full production build tested.

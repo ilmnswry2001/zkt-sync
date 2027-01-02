@@ -1,9 +1,10 @@
+import "@/components/team-workspace.css";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Copy, Plus, Printer, UsersRound, X } from "lucide-react";
+import { ClipboardList, ListChecks, History, MapPin, UserRoundPlus, Save, Copy, Plus, Printer, UsersRound, X } from "lucide-react";
 import { toast } from "sonner";
-import { MetricCard } from "@/components/MetricCard";
+import "@/components/operations-workspace.css";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -268,7 +269,7 @@ function StaffDispatchEditor({ userId }: { userId: string }) {
   const destinationPicker = (
     <div className="flex min-w-0 flex-col gap-3">
       <Label htmlFor="dispatch-destination">{ui("الموقع / الورشة")}</Label>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 dispatch-options">
         {([["site", "موقع"], ["workshop", "ورشة"], ["custom", "اسم مخصص"]] as const).map(([kind, label]) =>
           <Button key={kind} size="sm" variant={destinationKind === kind ? "secondary" : "outline"}
             onClick={() => { if (kind !== destinationKind) changeDestination(kind); }}>{ui(label)}</Button>,
@@ -292,23 +293,23 @@ function StaffDispatchEditor({ userId }: { userId: string }) {
     </div>
   );
 
-  return <main dir={direction()} className="mx-auto max-w-7xl space-y-5">
-    <header className="flex flex-wrap items-start justify-between gap-3">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight">{ui("تنسيق الكوادر")}</h1>
+  return <main dir={direction()} className="ops-workspace team-space dispatch-space">
+    <header className="ops-heading">
+      <div className="ops-title"><span className="ops-emblem"><UsersRound aria-hidden /></span><div>
+        <h1>{ui("تنسيق الكوادر")}</h1>
         <p className="text-sm text-muted-foreground">{ui("جهّز قائمة الكادر المطلوب نشره في الموقع أو الورشة.")}</p>
-      </div>
+      </div></div>
       <Button variant="outline" disabled={busy} onClick={() => { if ((!employees.length && !notes && !destination) || confirm("بدء نشرة جديدة ومسح البيانات غير المحفوظة؟")) newDispatch(); }}><Plus className="size-4" />{ui("نشرة جديدة")}</Button>
     </header>
 
-    <fieldset disabled={busy} className="min-w-0 space-y-5">
-      <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
-        <Card>
-          <CardHeader><CardTitle>{ui("بيانات النشر")}</CardTitle></CardHeader>
-          <CardContent className="grid gap-5 sm:grid-cols-2">
+    <fieldset disabled={busy} className="min-w-0 space-y-4">
+      <div className="dispatch-setup">
+        <Card className="team-panel">
+          <CardHeader><CardTitle className="ops-caption"><MapPin />{ui("بيانات النشر")}</CardTitle></CardHeader>
+          <CardContent className="dispatch-fields">
             <div className="flex min-w-0 flex-col gap-3">
               <Label htmlFor="dispatch-date">{ui("تاريخ النشر")}</Label>
-              <div className="flex flex-wrap gap-2">
+              <div className="dispatch-options">
                 <Button size="sm" variant={date === todayInBaghdad() ? "secondary" : "outline"} onClick={() => changeDate(todayInBaghdad())}>{ui("اليوم")}</Button>
                 <Button size="sm" variant={date === tomorrowInBaghdad() ? "secondary" : "outline"} onClick={() => changeDate(tomorrowInBaghdad())}>{ui("الغد")}</Button>
                 <Button size="sm" variant="outline" onClick={() => {
@@ -331,28 +332,28 @@ function StaffDispatchEditor({ userId }: { userId: string }) {
                 {dispatchStatuses.map((value) => <option key={value} value={value}>{ui(dispatchStatusLabel[value])}</option>)}
               </select>
             </div>
-            <div className="flex flex-col gap-3 sm:col-span-2">
+            <div className="dispatch-notes flex flex-col gap-3">
               <Label htmlFor="dispatch-notes">{ui("ملاحظات")}</Label>
               <Textarea id="dispatch-notes" maxLength={3000} value={notes} onChange={(event) => setNotes(event.target.value)} />
             </div>
           </CardContent>
         </Card>
-        <MetricCard title={ui("إجمالي الكادر المحدد")} value={employees.length} icon={UsersRound}
-          detail={<div className="flex flex-wrap gap-2">{groups.map(([label, list]) =>
-            <span key={label} className="rounded-md border px-2 py-1">{ui(label)} · {list.length}</span>)}</div>} />
+        <div className="dispatch-summary"><div role="status"><UsersRound aria-hidden />{ui("إجمالي الكادر المحدد")} <strong>{employees.length}</strong></div>
+          <div className="dispatch-breakdown">{groups.map(([label, list]) =>
+            <span key={label}>{ui(label)} · <b>{list.length}</b></span>)}</div></div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="min-w-0">
-          <CardHeader className="gap-3"><CardTitle>{ui("اختيار الكوادر")}</CardTitle>
+      <div className="dispatch-lists">
+        <Card className="team-panel">
+          <CardHeader className="team-bar"><CardTitle className="ops-caption"><UserRoundPlus />{ui("اختيار الكوادر")}</CardTitle>
             <Button className="w-fit max-w-full whitespace-normal" variant="outline" onClick={() => { setDirectorySearch(""); setDirectoryOpen(true); }}>
               <Plus className="size-4" />{ui("إضافة موظف من قاعدة البيانات")}
             </Button>
           </CardHeader>
           <CardContent className="space-y-4">
             <SearchState waiting={categories.isPending} failed={categories.isError} empty={!categories.data?.length} retry={() => void categories.refetch()} />
-            <div className="flex flex-wrap gap-2">
-              {quickCategories.map((value) => <Button key={value} size="sm" variant={currentCategory === value ? "default" : "outline"}
+            <div className="dispatch-categories">
+              {quickCategories.map((value) => <Button key={value} aria-pressed={currentCategory === value} size="sm" variant={currentCategory === value ? "default" : "outline"}
                 onClick={() => { setCategory(value); setRosterPage(0); }}>{ui(value)}</Button>)}
               <select aria-label={ui("التخصص")} className="min-h-8 max-w-full rounded-md border bg-background px-2 text-sm"
                 value={currentCategory} onChange={(event) => { setCategory(event.target.value); setRosterPage(0); }}>
@@ -365,8 +366,8 @@ function StaffDispatchEditor({ userId }: { userId: string }) {
             {!rosterReady && rosterSearch.trim() && <SearchState waiting={roster.waiting} failed={false} empty={false} retry={() => {}} />}
             {rosterReady && <>
               <SearchState waiting={rosterQuery.isPending} failed={rosterQuery.isError} empty={!rosterQuery.data?.length} retry={() => void rosterQuery.refetch()} />
-              <div className="max-h-96 divide-y overflow-y-auto">
-                {rosterQuery.data?.slice(0, batch).map((employee) => <label key={employee.id} className="flex min-h-12 items-center gap-3 px-1 py-2">
+              <div className="dispatch-roster max-h-96 overflow-y-auto">
+                {rosterQuery.data?.slice(0, batch).map((employee) => <label key={employee.id} data-selected={selectedIds.has(employee.id)}>
                   <Checkbox checked={selectedIds.has(employee.id)} onCheckedChange={(checked) => toggleEmployee(employee, checked === true)} />
                   <span className="min-w-0 break-words text-sm"><b className="block">{employee.full_name}</b>
                     <span className="text-muted-foreground">{[employee.position, employee.employee_no].filter(Boolean).join(" · ")}</span></span>
@@ -377,11 +378,11 @@ function StaffDispatchEditor({ userId }: { userId: string }) {
           </CardContent>
         </Card>
 
-        <Card className="min-w-0">
-          <CardHeader><CardTitle>{ui("قائمة النشر")}</CardTitle></CardHeader>
+        <Card className="team-panel">
+          <CardHeader><CardTitle className="ops-caption"><ListChecks />{ui("قائمة النشر")} <span className="ops-pill">{employees.length}</span></CardTitle></CardHeader>
           <CardContent className="space-y-4">
-            {!groups.length && <p className="text-sm text-muted-foreground">{ui("لم تختر أي موظف للنشر بعد.")}</p>}
-            <div className="max-h-[32rem] space-y-4 overflow-y-auto">
+            {!groups.length && <p className="team-empty">{ui("لم تختر أي موظف للنشر بعد.")}</p>}
+            <div className="dispatch-selected max-h-[32rem] space-y-4 overflow-y-auto">
               {groups.map(([label, list]) => <section key={label} className="rounded-lg border">
                 <h2 className="bg-muted/40 px-3 py-2 text-sm font-semibold">{ui(label)} · {list.length}</h2>
                 <ul className="divide-y">{list.map((employee) => <li key={employee.id} className="flex items-start justify-between gap-2 px-3 py-2">
@@ -394,10 +395,10 @@ function StaffDispatchEditor({ userId }: { userId: string }) {
                 </li>)}</ul>
               </section>)}
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="dispatch-actions">
               {missing.length > 0 && <p role="status" className="w-full rounded-lg bg-muted p-3 text-sm">{missing.join(" · ")}</p>}
               {destination?.label.trim() && <p className="w-full break-words text-sm">الوجهة · {destination.label}</p>}
-              <Button disabled={!canStartSave} onClick={() => runAction("save")}>{busy ? "جارٍ المعالجة…" : saveLabel}</Button>
+              <Button disabled={!canStartSave} onClick={() => runAction("save")}><Save />{busy ? "جارٍ المعالجة…" : saveLabel}</Button>
               <Button variant="outline" disabled={!canStartExport} onClick={() => runAction("copy")}><Copy />{ui("نسخ رسالة واتساب")}</Button>
               <Button variant="outline" disabled={!canStartExport} onClick={printRoster}><Printer />{ui("طباعة / حفظ PDF")} · A4</Button>
             </div>
@@ -405,12 +406,12 @@ function StaffDispatchEditor({ userId }: { userId: string }) {
         </Card>
       </div>
 
-      <Card>
-        <CardHeader><CardTitle>{ui("النشرات المحفوظة للتاريخ المحدد")}</CardTitle></CardHeader>
+      <Card className="team-panel">
+        <CardHeader><CardTitle className="ops-caption"><History />{ui("النشرات المحفوظة للتاريخ المحدد")}</CardTitle></CardHeader>
         <CardContent className="space-y-3">
           {date && <SearchState waiting={records.isPending} failed={records.isError} empty={!records.data?.length} retry={() => void records.refetch()} />}
           <div className="grid gap-2 sm:grid-cols-2">{records.data?.slice(0, 10).map((record) => <Button key={record.id}
-            variant={saved?.id === record.id ? "secondary" : "outline"} className="h-auto flex-col items-start whitespace-normal text-start"
+            aria-pressed={saved?.id === record.id} variant={saved?.id === record.id ? "secondary" : "outline"} className="h-auto flex-col items-start whitespace-normal text-start"
             onClick={() => void openDispatch(record.id)}>
             <strong className="break-words">{record.title}</strong>
             <span className="break-words text-muted-foreground">{record.destination} · {ui(dispatchStatusLabel[record.status])}</span>
