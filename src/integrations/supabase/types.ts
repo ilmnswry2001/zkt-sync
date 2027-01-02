@@ -6038,6 +6038,7 @@ export type Database = {
           employee_id: string
           id: string
           kind: string
+          letter_id: string | null
           month: string
           updated_at: string
         }
@@ -6050,6 +6051,7 @@ export type Database = {
           employee_id: string
           id?: string
           kind?: string
+          letter_id?: string | null
           month: string
           updated_at?: string
         }
@@ -6061,6 +6063,7 @@ export type Database = {
           employee_id?: string
           id?: string
           kind?: string
+          letter_id?: string | null
           month?: string
           updated_at?: string
         }
@@ -8994,6 +8997,7 @@ export type Database = {
           work_date: string
         }[]
       }
+      letter_routing: { Args: { p: Json }; Returns: Json }
       list_employee_documents: {
         Args: {
           p_document_type: string
@@ -9140,6 +9144,7 @@ export type Database = {
         Args: { p_title: string }
         Returns: string
       }
+      official_letters: { Args: { p: Json }; Returns: Json }
       pay_payroll_with_advances: {
         Args: { p_method: string; p_reference?: string; p_run: string }
         Returns: undefined
