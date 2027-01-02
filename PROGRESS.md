@@ -516,3 +516,7 @@ Electronic forms register, filters, status timeline and three print layouts insp
 ### Phase 4 - devices and monthly reporting
 - Fast-forwarded main to 56ca1cc. Shared responsive light/dark headers, navigation, metrics, tables and filters. Device load errors and pending state distinct from empty. Preserved data, permissions and print paths.
 - 16/16 focused monthly and device tests passed, TypeScript passed. ESLint 0 errors, existing machineryRows dependency warning. Chrome isolated headers, tabs and metric cards with mock data at 360/768/1280 passed width checks in both themes, switched tabs and previous month. No authenticated live workflow, physical sync or full build tested.
+
+### Phase 5 - daily reports and workshop inventory
+- Refreshed /attendance navigation, site report fields, publication status filters, shutdown summary, workshop controls, responsive roster and report totals. Reused draft count near selection and separated pending/error states. No print, persistence, access or database changes.
+- 26/26 targeted workshop, shutdown and inventory tests passed. TypeScript and scoped ESLint clean after correcting the board wrapper. Isolated Chrome with mock data at 360/768/1280 in both themes: navigation, mark/unmark and count, roster and shutdown header without horizontal overflow. Full authenticated workflow, real saves, printing and production build not tested.

@@ -1,0 +1,310 @@
+.daily-hub {
+  --daily-soft: color-mix(in srgb, var(--muted) 56%, var(--card));
+  --daily-blue: #255caa;
+  --daily-violet: #7646ac;
+  --daily-amber: #935610;
+  color-scheme: light;
+}
+.dark .daily-hub {
+  --daily-blue: #91c7ff;
+  --daily-violet: #d5afff;
+  --daily-amber: #ffd087;
+  color-scheme: dark;
+}
+.daily-nav,
+.daily-totals,
+.daily-roster,
+.daily-stats,
+.daily-site-fields,
+.daily-workshop-fields {
+  display: grid;
+  gap: 0.75rem;
+}
+.daily-nav {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.daily-nav button,
+.daily-entry,
+.daily-publishing > div:first-child,
+.daily-shutdown {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  box-shadow: var(--ops-shadow);
+}
+.daily-nav button,
+.daily-stats > div {
+  --tone: var(--primary);
+}
+.daily-nav button:first-child,
+.daily-stats > div:first-child {
+  --tone: var(--daily-blue);
+}
+.daily-nav button:nth-child(2),
+.daily-stats > div:nth-child(3):not(:last-child) {
+  --tone: var(--daily-violet);
+}
+.daily-nav button:last-child,
+.daily-stats > div:nth-child(4) {
+  --tone: var(--daily-amber);
+}
+.daily-nav button {
+  text-align: start;
+  cursor: pointer;
+  padding: 1rem;
+  color: var(--foreground);
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+.daily-nav svg {
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0.6rem;
+  border-radius: 0.8rem;
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--tone) 12%, var(--card));
+  color: var(--tone);
+}
+.daily-nav button:hover,
+.daily-nav button[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--tone) 45%, var(--border));
+  background: color-mix(in srgb, var(--tone) 6%, var(--card));
+}
+.daily-nav button[aria-pressed="true"] {
+  box-shadow: inset 0 -3px var(--tone);
+}
+.daily-nav button:focus-visible,
+.daily-member:focus-within {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.daily-nav .text-xs {
+  margin-top: 0.2rem;
+  line-height: 1.55;
+}
+.daily-inventory .ops-nav[role="tablist"] {
+  background: var(--daily-soft);
+  box-shadow: none;
+}
+.daily-inventory .ops-nav [role="tab"][data-state="active"] {
+  background: var(--card);
+  box-shadow: var(--ops-shadow);
+}
+.daily-panel > div:first-child {
+  border-bottom: 1px solid var(--border);
+  padding: 1.1rem 1.25rem;
+}
+.daily-panel > div:nth-child(2) {
+  padding: 1.25rem;
+}
+.daily-panel :is(input:not([type="checkbox"]), select, textarea, [role="combobox"]) {
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 0.7rem;
+  background: var(--card);
+}
+.daily-panel :is(input[type="date"], select) {
+  min-height: 2.5rem;
+}
+.daily-site-fields,
+.daily-workshop-fields,
+.daily-roster-head,
+.daily-actions {
+  background: var(--daily-soft);
+  border: 1px solid var(--border);
+  border-radius: 0.85rem;
+  padding: 1rem;
+}
+.daily-site-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.daily-workshop-fields {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.daily-section-title,
+.daily-actions,
+.daily-roster-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+.daily-section-title {
+  margin-block-end: 0.85rem;
+}
+.daily-section-title svg {
+  color: var(--primary);
+}
+.daily-actions {
+  justify-content: flex-end;
+}
+.daily-actions p {
+  margin-inline-end: auto;
+}
+.daily-roster-head {
+  justify-content: space-between;
+  background: var(--card);
+}
+.daily-roster-head [role="status"] {
+  margin-top: 0.4rem;
+}
+.daily-roster-head .ops-pill {
+  margin-inline-end: 0.4rem;
+}
+.daily-roster {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.daily-member {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid var(--border);
+  border-radius: 0.85rem;
+  cursor: pointer;
+  min-height: 4rem;
+  padding: 0.85rem;
+}
+.daily-member:hover {
+  background: var(--daily-soft);
+}
+.daily-member[data-present="true"] {
+  background: color-mix(in srgb, var(--primary) 6%, var(--card));
+  border-color: color-mix(in srgb, var(--primary) 38%, var(--border));
+}
+.daily-member input {
+  accent-color: var(--primary);
+  flex-shrink: 0;
+}
+.daily-member .daily-role {
+  max-width: 36%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.daily-member[data-present="true"] .daily-role {
+  color: var(--primary);
+  background: var(--ops-tint);
+}
+.daily-entry {
+  padding: 1rem;
+}
+.daily-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.daily-shutdown .daily-stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.daily-stats > div {
+  min-width: 0;
+  background: color-mix(in srgb, var(--tone) 6%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--tone) 18%, var(--border));
+  padding: 1rem;
+  border-radius: 0.9rem;
+}
+.daily-stats > div > :last-child {
+  color: var(--tone);
+  font-variant-numeric: tabular-nums;
+}
+.daily-panel table th {
+  background: var(--daily-soft);
+  color: var(--muted-foreground);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.daily-panel table td {
+  font-variant-numeric: tabular-nums;
+}
+.daily-panel table tbody tr:hover {
+  background: var(--ops-tint);
+}
+.daily-site table:has(input) {
+  min-width: 38rem;
+}
+.daily-totals {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.daily-hub .daily-status-filters {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.daily-status-filters button[aria-pressed="true"] .erp-metric {
+  background: var(--ops-tint);
+}
+@container ops (min-width:78rem) {
+  .daily-hub .daily-status-filters {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+@container ops (max-width:64rem) {
+  .daily-nav,
+  .daily-totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .daily-roster {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container ops (max-width:48rem) {
+  .daily-hub .daily-status-filters,
+  .daily-shutdown .daily-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .daily-site-fields,
+  .daily-workshop-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .daily-panel > div:first-child,
+  .daily-panel > div:nth-child(2) {
+    padding: 0.85rem;
+  }
+  .daily-nav button {
+    padding: 0.7rem;
+  }
+  .daily-nav button > div {
+    gap: 0.5rem;
+  }
+  .daily-nav svg {
+    width: 2rem;
+    height: 2rem;
+    padding: 0.4rem;
+  }
+}
+@container ops (max-width:32rem) {
+  .daily-nav {
+    gap: 0.5rem;
+  }
+  .daily-nav button > div {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .daily-nav .font-semibold {
+    font-size: 0.9rem;
+  }
+  .daily-hub .daily-stats {
+    gap: 0.45rem;
+  }
+  .daily-stats > div {
+    padding: 0.6rem;
+  }
+  .daily-stats > div > :last-child {
+    font-size: 1.2rem;
+    overflow-wrap: anywhere;
+  }
+  .daily-member {
+    padding: 0.65rem;
+    gap: 0.4rem;
+  }
+  .daily-panel button:not([role="checkbox"], [role="switch"]) {
+    white-space: normal;
+    height: auto;
+    min-height: 2.5rem;
+  }
+  .daily-actions button,
+  .daily-panel .daily-scan {
+    width: 100%;
+  }
+  .daily-roster-head button {
+    flex: 1 1 auto;
+  }
+}

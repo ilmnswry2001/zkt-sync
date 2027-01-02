@@ -364,20 +364,20 @@ export function ShutdownReport({ uid }: { uid: string }) {
 
   return (
     <section dir="rtl" className="space-y-4">
-      <header className="rounded-2xl bg-gradient-to-l from-slate-950 to-teal-900 p-5 text-white">
+      <header className="daily-shutdown rounded-2xl border bg-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2 text-xs text-teal-200">
+            <div className="flex items-center gap-2 text-xs text-primary">
               <Clock3 size={16} />
               التشغيل الميداني • المحطة الخامسة
             </div>
             <h2 className="my-2 text-2xl font-bold">تقرير الشداون</h2>
-            {valid && <p className="mb-1 text-sm font-semibold text-teal-100">{period}</p>}
-            <p className="text-xs text-slate-200">
+            {valid && <p className="mb-1 text-sm font-semibold text-primary">{period}</p>}
+            <p className="text-xs text-muted-foreground">
               سجل استثنائي مستقل عن الرواتب والحضور الاعتيادي
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="secondary"
               disabled={!visible.length || report.isError}
@@ -396,7 +396,7 @@ export function ShutdownReport({ uid }: { uid: string }) {
             </Button>
           </div>
         </div>
-        <div className="mt-4 grid grid-cols-2 gap-3 border-t border-white/20 pt-4 md:grid-cols-4">
+        <div className="daily-stats mt-4">
           {[
             ["الورديات", visible.length],
             ["حضور معتمد", approved.length],
@@ -404,7 +404,7 @@ export function ShutdownReport({ uid }: { uid: string }) {
             ["بانتظار التحقق", visible.filter((r) => !r.kind && !r.decision).length],
           ].map(([title, n]) => (
             <div key={title}>
-              <div className="text-xs text-teal-100">{title}</div>
+              <div className="text-xs text-muted-foreground">{title}</div>
               <strong className="text-2xl">{n}</strong>
             </div>
           ))}

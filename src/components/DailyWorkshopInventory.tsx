@@ -511,6 +511,7 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
     [savedLines],
   );
   const attendedByEmployee: Record<string, boolean> = drafts[workshopId]?.attended ?? savedAttended;
+  const markedPresent = activeRoster.filter(({ employee }) => attendedByEmployee[employee!.id]).length;
   const notes = drafts[workshopId]?.notes ?? savedReport?.notes ?? "";
   const updateDraft = (patch: { attended?: Record<string, boolean>; notes?: string }) =>
     setDrafts((current) => ({
@@ -953,7 +954,7 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
   const totalRostered = allReportLines.length;
 
   return (
-    <div className="space-y-4">
+    <div className="daily-inventory space-y-4">
       {(workshopsQuery.error ||
         membersQuery.error ||
         reportQuery.error) && (
@@ -967,21 +968,21 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
         </p>
       )}
       <Tabs value={tab} onValueChange={setTab} dir={direction()} className="space-y-4">
-        <TabsList className="grid h-auto w-full grid-cols-4 gap-2 bg-transparent p-0">
-          <TabsTrigger value="inventory" className="min-h-11 rounded-xl border bg-card">
-            <ClipboardCheck className="ml-2 h-4 w-4" />{ui(" تسجيل الجرد")}</TabsTrigger>
-          <TabsTrigger value="workshops" className="min-h-11 rounded-xl border bg-card">
-            <HardHat className="ml-2 h-4 w-4" />{ui(" إعداد الورش")}</TabsTrigger>
-          <TabsTrigger value="reports" className="min-h-11 rounded-xl border bg-card">
-            <Printer className="ml-2 h-4 w-4" />{ui(" سجل وتقارير اليوم")}</TabsTrigger>
-          <TabsTrigger value="allocation" className="min-h-11 rounded-xl border bg-card">
-            <UsersRound className="ml-2 h-4 w-4" />{ui(" تقسيم الكادر")}</TabsTrigger>
+        <TabsList className="ops-nav" aria-label={ui("الجرد اليومي")}>
+          <TabsTrigger value="inventory">
+            <ClipboardCheck className="h-4 w-4" />{ui(" تسجيل الجرد")}</TabsTrigger>
+          <TabsTrigger value="workshops">
+            <HardHat className="h-4 w-4" />{ui(" إعداد الورش")}</TabsTrigger>
+          <TabsTrigger value="reports">
+            <Printer className="h-4 w-4" />{ui(" سجل وتقارير اليوم")}</TabsTrigger>
+          <TabsTrigger value="allocation">
+            <UsersRound className="h-4 w-4" />{ui(" تقسيم الكادر")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="inventory" className="space-y-4">
-          <Card>
+          <Card className="daily-panel">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2">
+              <CardTitle className="ops-caption">
                 <ClipboardCheck className="h-5 w-5 text-primary" />{ui("تسجيل الحضور يدوياً أو بالبصمة")}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -1006,7 +1007,7 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
                   setWorkshopId(workshop);
                   setSearchTarget(employee ? null : workshop);
                 }} />
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="daily-workshop-fields">
                 <div className="space-y-1.5">
                   <Label htmlFor="workshop-inventory-date">{ui("التاريخ")}</Label>
                   <Input
@@ -1100,7 +1101,7 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
                   {ui(formatErrorMessage(activeWorkshopMembersQuery.error))}
                 </p>
               )}
-              <Button
+              <Button className="daily-scan"
                 size="sm"
                 variant="outline"
                 onClick={() => void markRosterFromBiometrics()}
@@ -1110,10 +1111,10 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
                 {markingBiometrics ? ui("جارٍ فحص بصمات الورش…") : ui("تأشير جميع الورش بالبصمة")}
               </Button>
               {selectedWorkshop && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/20 p-3">
+                <div className="daily-roster-head">
                   <div>
                     <p id="inventory-roster-heading" tabIndex={-1} className="font-semibold">{selectedWorkshop.name}</p>
-                    <p className="text-xs text-muted-foreground">{ui("علّم الموظفين الذين حضروا لتسجيل البصمة")}</p>
+                    <p className="text-sm text-muted-foreground" role="status">{membersQuery.isSuccess && <span className="ops-pill">{ui("الحاضرون")} {markedPresent} / {activeRoster.length}</span>} {ui("حدّد الحاضرين قبل حفظ الجرد")}</p>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <Button
@@ -1133,18 +1134,20 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
               )}
               {!workshopId ? (
                 <p className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">{ui("اختر ورشة، أو أضف ورشة من تبويب إعداد الورش.")}</p>
+              ) : membersQuery.isError ? (
+                <p className="p-4 text-center text-destructive">{ui("تعذر تحميل كادر الورشة")}</p>
               ) : membersQuery.isLoading ? (
                 <p className="p-8 text-center text-muted-foreground">{ui("جارٍ تحميل كادر الورشة...")}</p>
               ) : !activeRoster.length ? (
                 <p className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">{ui("لا يوجد موظفون في هذه الورشة. أضف الكادر من تبويب إعداد الورش.")}</p>
               ) : (
-                <div className="space-y-2">
+                <div className="daily-roster">
                   {activeRoster.map(({ id, employee, role_label }) => (
                     <label
                       key={id}
                       id={`inventory-member-${employee!.id}`}
                       tabIndex={-1}
-                      className={`focus-visible:ring-2 focus-visible:ring-primary flex cursor-pointer items-center justify-between gap-3 rounded-xl border p-3 transition ${attendedByEmployee[employee!.id] ? "border-emerald-500/50 bg-emerald-500/5" : "hover:bg-muted/30"}`}
+                      data-present={!!attendedByEmployee[employee!.id]} className="daily-member"
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         <input
@@ -1160,7 +1163,7 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
                         />
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            <p className="truncate font-medium">{employee!.full_name}</p>
+                            <p className="break-words font-semibold">{employee!.full_name}</p>
                             {attendedByEmployee[employee!.id] === true &&
                               punchByEmployeeId.get(employee!.id) && (
                                 <Badge
@@ -1178,7 +1181,7 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
                           <p className="text-xs text-muted-foreground">{employee!.employee_no}</p>
                         </div>
                       </div>
-                      <Badge variant="secondary">
+                      <Badge className="daily-role" variant="secondary">
                         {workshopDisplayRole(employee!.position, role_label) || ui("بدون صفة")}
                       </Badge>
                     </label>
@@ -1360,10 +1363,10 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
                 </div>
               )}
               {(activeRoster.length > 0 || draftCount > 0) && (
-                <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="daily-actions">
                   <p className="text-sm text-muted-foreground">
                     {activeRoster.length > 0
-                      ? (ui("الحاضرون: ") + (activeRoster.filter(({ employee }) => attendedByEmployee[employee!.id]).length) + ui(" من ") + (activeRoster.length))
+                      ? (ui("الحاضرون: ") + (markedPresent) + ui(" من ") + (activeRoster.length))
                       : (ui("مسودات الجرد: ") + (draftCount))}
                     {activeRoster.length > 0 && savedReport ? ui(" · يوجد سجل محفوظ لهذا اليوم") : ""}
                     {!online ? ui(" · وضع عدم الاتصال") : ""}
@@ -1386,9 +1389,9 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
         <TabsContent value="workshops" className="space-y-6">
           <WorkshopManagement date={date} onDateChange={setDate} onSelect={id => { setWorkshopId(id); document.getElementById("workshop-roster-management")?.scrollIntoView({ behavior: "smooth" }); }} />
           <div id="workshop-roster-management" />
-          <Card>
+          <Card className="daily-panel">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2">
+              <CardTitle className="ops-caption">
                 <UsersRound className="h-5 w-5 text-primary" />{ui(" إدارة كادر الورشة")}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -1527,10 +1530,10 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
         </TabsContent>
 
         <TabsContent value="reports" className="space-y-4">
-          <Card>
+          <Card className="daily-panel">
             <CardHeader>
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <CardTitle>{ui("الجرد اليومي للورش")}</CardTitle>
+                <CardTitle className="ops-caption"><ClipboardCheck />{ui("الجرد اليومي للورش")}</CardTitle>
                 <div className="flex items-center gap-2">
                   <Label htmlFor="workshop-archive-date">{ui("التاريخ")}</Label>
                   <Input
@@ -1618,18 +1621,18 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
               </div>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="daily-stats">
                 <div className="rounded-xl border p-3">
                   <p className="text-xs text-muted-foreground">{ui("ورش سجلت اليوم")}</p>
-                  <p className="mt-1 text-2xl font-bold">{reportQuery.data?.reports.length ?? 0}</p>
+                  <p className="mt-1 text-2xl font-bold">{!reportQuery.isSuccess ? "—" : reportQuery.data?.reports.length ?? 0}</p>
                 </div>
                 <div className="rounded-xl border p-3">
                   <p className="text-xs text-muted-foreground">{ui("إجمالي الكادر المسجل")}</p>
-                  <p className="mt-1 text-2xl font-bold">{totalRostered}</p>
+                  <p className="mt-1 text-2xl font-bold">{!reportQuery.isSuccess ? "—" : totalRostered}</p>
                 </div>
                 <div className="rounded-xl border p-3">
                   <p className="text-xs text-muted-foreground">{ui("الحاضرون")}</p>
-                  <p className="mt-1 text-2xl font-bold text-emerald-600">{totalPresent}</p>
+                  <p className="mt-1 text-2xl font-bold text-primary">{!reportQuery.isSuccess ? "—" : totalPresent}</p>
                 </div>
               </div>
               {detailsLoading && !detailsError && (
@@ -1652,7 +1655,7 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
                 const present = lines.filter((line) => line.attended);
                 const absent = lines.length - present.length;
                 return (
-                  <section key={report.id} className="rounded-xl border p-4">
+                  <section key={report.id} className="daily-entry">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
                         <h3 className="font-bold">{workshop?.name ?? ui("ورشة")}</h3>
@@ -1683,7 +1686,8 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
                   </section>
                 );
               })}
-              {!reportQuery.isLoading && !reportQuery.data?.reports.length && (
+              {reportQuery.isLoading && <p role="status">{ui("جارٍ تحميل الجرد…")}</p>}
+              {reportQuery.isSuccess && !reportQuery.data?.reports.length && (
                 <p className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">{ui("لا توجد جردات محفوظة لهذا التاريخ.")}</p>
               )}
             </CardContent>
@@ -1691,9 +1695,9 @@ export function DailyWorkshopInventory({initialWorkshopId=""}:{initialWorkshopId
         </TabsContent>
 
         <TabsContent value="allocation" className="space-y-4">
-          <Card>
+          <Card className="daily-panel">
             <CardHeader>
-              <CardTitle>{ui("تقسيم الكادر الحاضر على مراكز التكلفة")}</CardTitle>
+              <CardTitle className="ops-caption"><UsersRound />{ui("تقسيم الكادر الحاضر على مراكز التكلفة")}</CardTitle>
               <p className="text-sm text-muted-foreground">{ui("يعرض الموظفين المسجل حضورهم في جرد هذا اليوم فقط. اختر CTR لحساب كلفة العامل ضمن متابعة نشر الموقع.")}</p>
             </CardHeader>
             <CardContent className="space-y-3">

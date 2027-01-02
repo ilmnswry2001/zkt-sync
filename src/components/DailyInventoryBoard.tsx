@@ -194,7 +194,7 @@ export function DailyInventoryBoard({ cost = false, date, onDate, onMatch, initi
       <Pill state={r.state} />
     );
   return (
-    <section dir={direction()} className="min-w-0 space-y-4">
+    <section dir={direction()} className="daily-publishing min-w-0 space-y-4">
       <div className="space-y-3 rounded-2xl border bg-card p-3 shadow-sm sm:space-y-5 sm:p-5">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0 space-y-1">
@@ -290,7 +290,7 @@ export function DailyInventoryBoard({ cost = false, date, onDate, onMatch, initi
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+          <div className="daily-status-filters grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
             {statuses
               .filter((key) => key !== "uploaded")
               .map((key) => (

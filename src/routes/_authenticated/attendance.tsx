@@ -1,3 +1,5 @@
+import "@/components/operations-workspace.css";
+import "@/components/daily-workspace.css";
 import { OutsidePlan } from "@/components/OutsidePlan";
 import { DailyInventoryBoard } from "@/components/DailyInventoryBoard";
 import { useAuth } from "@/hooks/use-auth";
@@ -920,11 +922,11 @@ function AttendancePage() {
       ));
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">{ui("التقارير اليومية")}</h1>
-        <p className="text-muted-foreground mt-1">{ui("تقارير الحضور وأعمال المواقع حسب التاريخ")}</p>
-      </div>
+    <div dir={direction()} className="ops-workspace daily-hub">
+      <header className="ops-heading"><div className="ops-title"><span className="ops-emblem"><ClipboardList aria-hidden /></span><div>
+        <h1>{ui("التقارير اليومية")}</h1>
+        <p>{ui("تقارير المواقع ومتابعة النشر وجرد الورش والورديات")}</p>
+      </div></div></header>
       {usingCatalogFallback && (
         <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
@@ -939,10 +941,10 @@ function AttendancePage() {
         <p className="text-destructive">{ui("تعذر تحميل التقارير المحفوظة: ")}{reportsQuery.error.message}
         </p>
       )}
-      <div className="grid grid-cols-2 gap-2 max-sm:[&_button]:p-2.5 max-sm:[&_button]:text-sm max-sm:[&_button>div]:gap-1.5 max-sm:[&_button_.text-xs]:hidden sm:gap-3 xl:grid-cols-4">
+      <nav className="daily-nav" aria-label={ui("التقارير اليومية")}>
         <button
           onClick={() => setActiveTab("sites")}
-          className={`rounded-xl border p-4 text-right transition ${activeTab === "sites" ? "border-primary bg-accent shadow-sm" : "bg-card hover:bg-muted/50"}`}
+          type="button" aria-pressed={activeTab === "sites"}
         >
           <div className="flex items-center gap-3">
             <ClipboardList className="w-5 h-5 text-primary" />
@@ -954,7 +956,7 @@ function AttendancePage() {
         </button>
         <button
           onClick={() => { setPublishSite(""); setActiveTab("publish"); }}
-          className={`rounded-xl border p-4 text-right transition ${activeTab === "publish" ? "border-primary bg-accent shadow-sm" : "bg-card hover:bg-muted/50"}`}
+          type="button" aria-pressed={activeTab === "publish"}
         >
           <div className="flex items-center gap-3">
             <FileText className="w-5 h-5 text-primary" />
@@ -966,7 +968,7 @@ function AttendancePage() {
         </button>
         <button
           onClick={() => setActiveTab("inventory")}
-          className={`rounded-xl border p-4 text-right transition ${activeTab === "inventory" ? "border-primary bg-accent shadow-sm" : "bg-card hover:bg-muted/50"}`}
+          type="button" aria-pressed={activeTab === "inventory"}
         >
           <div className="flex items-center gap-3">
             <ClipboardCheck className="w-5 h-5 text-primary" />
@@ -978,7 +980,7 @@ function AttendancePage() {
         </button>
         <button
           onClick={() => { setActiveTab("attendance"); setOrdinary(false); }}
-          className={`rounded-xl border p-4 text-right transition ${activeTab === "attendance" ? "border-primary bg-accent shadow-sm" : "bg-card hover:bg-muted/50"}`}
+          type="button" aria-pressed={activeTab === "attendance"}
         >
           <div className="flex items-center gap-3">
             <UsersRound className="w-5 h-5 text-primary" />
@@ -988,13 +990,13 @@ function AttendancePage() {
             </div>
           </div>
         </button>
-      </div>
+      </nav>
       {activeTab === "inventory" ? (
         <DailyWorkshopInventory initialWorkshopId={search.workshop} />
       ) : activeTab === "publish" && !publishSite ? (
         <DailyInventoryBoard initialState={search.exception} date={date} onDate={setPublishDate} onMatch={setPublishSite} />
       ) : activeTab === "publish" ? (
-        <Card className="border-primary/20">
+        <Card className="daily-panel">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <FileText className="w-5 h-5 text-primary" />{ui("متابعة النشر")}</CardTitle>
@@ -1115,7 +1117,7 @@ function AttendancePage() {
                           </div>
                         </div>
                       </div>
-                      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
+                      <div className="daily-totals mb-4">
                         {[
                           ["الكادر المطلوب", req],
                           [biometricMatch ? "الحاضر بالبصمة" : "الحضور المبلغ", comparisonWorkers.reduce((s, i) => s + i.reported, 0)],
@@ -1234,7 +1236,7 @@ function AttendancePage() {
                     0,
                   );
                   return (
-                    <section className="overflow-hidden rounded-2xl border bg-gradient-to-l from-emerald-50/70 via-background to-teal-50/60 shadow-sm dark:from-emerald-950/20 dark:via-card dark:to-teal-950/20">
+                    <section className="overflow-hidden rounded-2xl border bg-card">
                       <div className="flex flex-col gap-3 border-b px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                         <div className="flex items-center gap-3">
                           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">
@@ -1284,7 +1286,7 @@ function AttendancePage() {
         </Card>
       ) : activeTab === "sites" ? (
         <>
-          <Card className="border-primary/20">
+          <Card className="daily-panel daily-site">
             <CardHeader>
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <CardTitle className="flex items-center gap-2">
@@ -1305,7 +1307,7 @@ function AttendancePage() {
               </div>
             </CardHeader>
             <CardContent className="space-y-5">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="daily-site-fields">
                 <div>
                   <Label>{ui("الموقع")}</Label>
                   <select
@@ -1385,7 +1387,7 @@ function AttendancePage() {
                   </>}
               </div>}
               <div>
-                <div className="flex items-center gap-2 mb-2">
+                <div className="daily-section-title">
                   <HardHat className="w-5 h-5 text-primary" />
                   <h2 className="font-semibold">{ui("العاملون")}</h2>
                   <span className="text-xs text-muted-foreground">{ui("كل تخصص نشط يظهر تلقائياً")}</span>
@@ -1411,7 +1413,7 @@ function AttendancePage() {
                 </Table>
               </div>
               <div>
-                <div className="flex items-center gap-2 mb-2">
+                <div className="daily-section-title">
                   <Truck className="w-5 h-5 text-primary" />
                   <h2 className="font-semibold">{ui("الآليات والمركبات")}</h2>
                   <span className="text-xs text-muted-foreground">{ui("الأعداد غير المعبأة تُحفظ كصفر")}</span>
@@ -1443,7 +1445,7 @@ function AttendancePage() {
                   placeholder={ui("الأعمال المنجزة أو الملاحظات التشغيلية...")}
                 />
               </div>
-              <div className="flex flex-wrap justify-end gap-2 rounded-xl border bg-muted/30 p-3">
+              <div className="daily-actions">
                 <Button variant="outline" disabled={!ready || !selectedSite} onClick={() => exportDailyPdf()}>
                   <FileDown className="w-4 h-4 ml-2" />{ui("معاينة الإدخال الحالي")}</Button>
                 <Button disabled={savingReport || reportsQuery.isError || reportsQuery.isLoading} onClick={() => void saveReport()}>
@@ -1454,9 +1456,9 @@ function AttendancePage() {
               </>}
             </CardContent>
           </Card>
-          <Card>
+          <Card className="daily-panel daily-saved">
             <CardHeader>
-              <CardTitle>{ui("التقارير المحفوظة")}</CardTitle>
+              <CardTitle className="ops-caption"><ClipboardList />{ui("التقارير المحفوظة")}</CardTitle>
             </CardHeader>
             <CardContent>
               <Table>
@@ -1508,7 +1510,7 @@ function AttendancePage() {
                   ))}
                   {!reports.length && (
                     <TableRow>
-                      <TableCell colSpan={4} className="py-8 text-center text-muted-foreground">{ui("لا توجد تقارير محفوظة")}</TableCell>
+                      <TableCell colSpan={4} className="py-8 text-center text-muted-foreground"><span role="status">{reportsQuery.isError ? ui("تعذر تحميل التقارير") : reportsQuery.isPending ? ui("جارٍ تحميل التقارير…") : ui("لا توجد تقارير محفوظة")}</span></TableCell>
                     </TableRow>
                   )}
                 </TableBody>
